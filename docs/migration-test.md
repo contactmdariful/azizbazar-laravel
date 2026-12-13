@@ -1,27 +1,27 @@
-# Migration test on MariaDB 11.4 (2026-12-13T19:41:04Z)
+# Migration test on MariaDB 11.4 (2026-12-13T19:43:52Z)
 RESULT=failed
 
-   Error 
+   Illuminate\Database\QueryException 
 
-  Call to undefined function integer()
+  SQLSTATE[42000]: Syntax error or access violation: 1061 Duplicate key name 'orders_created_at_index' (Connection: mariadb, Host: 127.0.0.1, Port: 3306, Database: azizbazar_test, SQL: alter table `orders` add index `orders_created_at_index`(`created_at`))
 
-  at database/migrations/2026_12_14_000105_create_banners_table.php:20
-     16▕             $table->text('subtitle_en')->nullable();
-     17▕             $table->text('image_url');
-     18▕             $table->text('link_url')->nullable();
-     19▕             $table->boolean('is_active')->default(true);
-  ➜  20▕             integer('sort_order')->default(0);
-     21▕             $table->dateTime('created_at', 6)->useCurrent();
-     22▕             $table->dateTime('updated_at', 6)->useCurrent();
-     23▕         });
-     24▕     }
+  at vendor/laravel/framework/src/Illuminate/Database/Connection.php:856
+    852▕             $exceptionType = ($isUniqueConstraintError = $this->isUniqueConstraintError($e))
+    853▕                 ? UniqueConstraintViolationException::class
+    854▕                 : QueryException::class;
+    855▕ 
+  ➜ 856▕             $exception = new $exceptionType(
+    857▕                 $this->getNameWithReadWriteType(),
+    858▕                 $query,
+    859▕                 $this->prepareBindings($bindings),
+    860▕                 $e,
 
-      [2m+4 vendor frames [22m
+      [2m+9 vendor frames [22m
 
-  5   database/migrations/2026_12_14_000105_create_banners_table.php:13
+  10  database/migrations/2026_12_14_000142_create_orders_table.php:13
       Illuminate\Support\Facades\Facade::__callStatic()
       [2m+38 vendor frames [22m
 
-  44  artisan:16
+  49  artisan:16
       Illuminate\Foundation\Application::handleCommand()
 
