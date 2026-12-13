@@ -1,0 +1,108 @@
+# Data migration report 2026-12-13T20:54:08Z commit fbfd4fc
+tables 76 rows 31697 objects 1133 failed 6
+== files
+bucket branding: 19 files, 2.1M
+bucket product-images: 1108 files, 173M
+bucket reseller-avatars: 0 files, 0
+== database
+abandoned_checkouts                source=6      imported=6      failed=0    ok
+activity_logs                      source=816    imported=816    failed=0    ok
+ad_consent_choices                 source=4557   imported=4557   failed=0    ok
+announcement_bar                   source=0      imported=0      failed=0    ok
+users                              source=111    imported=111    failed=0    ok
+banners                            source=1      imported=1      failed=0    ok
+blocked_entries                    source=0      imported=0      failed=0    ok
+brands                             source=6      imported=6      failed=0    ok
+categories                         source=29     imported=29     failed=0    ok
+colors                             source=8      imported=8      failed=0    ok
+contact_messages                   source=0      imported=0      failed=0    ok
+courier_sync_runs                  source=144    imported=144    failed=0    ok
+courier_tracking_events            source=6574   imported=6574   failed=0    ok
+couriers                           source=1      imported=1      failed=0    ok
+customer_auth_tokens               source=0      imported=0      failed=0    ok
+customer_otps                      source=72     imported=72     failed=0    ok
+customers                          source=155    imported=155    failed=0    ok
+email_logs                         source=28     imported=28     failed=0    ok
+email_settings                     source=1      imported=1      failed=0    ok
+expense_categories                 source=10     imported=10     failed=0    ok
+expenses                           source=0      imported=0      failed=0    ok
+footer_links                       source=9      imported=9      failed=0    ok
+footer_settings                    source=1      imported=1      failed=0    ok
+fraud_check_cache                  source=5      imported=5      failed=0    ok
+homepage_sections                  source=5      imported=5      failed=0    ok
+income_categories                  source=4      imported=4      failed=0    ok
+incomes                            source=0      imported=0      failed=0    ok
+inventory_movements                source=50     imported=50     failed=0    ok
+manual_payment_methods             source=3      imported=3      failed=0    ok
+menu_items                         source=0      imported=0      failed=0    ok
+menus                              source=0      imported=0      failed=0    ok
+meta_event_logs                    source=191    imported=191    failed=0    ok
+meta_tracking_config               source=0      imported=0      failed=0    ok
+newsletter_subscribers             source=3      imported=3      failed=0    ok
+order_advance_payments             source=0      imported=0      failed=0    ok
+order_courier_notes                source=215    imported=215    failed=0    ok
+order_events                       source=1546   imported=1546   failed=0    ok
+order_items                        source=143    imported=143    failed=0    ok
+order_limit_notifications          source=0      imported=0      failed=0    ok
+order_return_items                 source=0      imported=0      failed=0    ok
+order_returns                      source=10     imported=10     failed=0    ok
+order_tracking                     source=126    imported=126    failed=0    ok
+orders                             source=139    imported=139    failed=0    ok
+payments                           source=0      imported=0      failed=0    ok
+permissions                        source=49     imported=49     failed=0    ok
+pickup_batch_items                 source=0      imported=0      failed=0    ok
+pickup_batches                     source=0      imported=0      failed=0    ok
+product_categories                 source=631    imported=631    failed=0    ok
+product_images                     source=705    imported=705    failed=0    ok
+product_reseller_prices            source=108    imported=108    failed=0    ok
+product_reviews                    source=4      imported=4      failed=0    ok
+product_sizes                      source=0      imported=0      failed=0    ok
+product_specifications             source=358    imported=358    failed=0    ok
+product_variants                   source=187    imported=187    failed=0    ok
+products                           source=164    imported=164    failed=0    ok
+purchase_notification_entries      source=3      imported=3      failed=0    ok
+purchase_notification_settings     source=1      imported=1      failed=0    ok
+reseller_email_otps                source=0      imported=0      failed=0    ok
+reseller_notices                   source=0      imported=0      failed=0    ok
+reseller_payout_accounts           source=3      imported=3      failed=0    ok
+reseller_payout_otps               source=0      imported=0      failed=0    ok
+reseller_phone_otps                source=2      imported=2      failed=0    ok
+reseller_settings                  source=1      imported=1      failed=0    ok
+reseller_tutorials                 source=1      imported=1      failed=0    ok
+reseller_withdrawals               source=1      imported=1      failed=0    ok
+resellers                          source=14     imported=14     failed=0    ok
+role_permissions                   source=124    imported=124    failed=0    ok
+site_settings                      source=15     imported=15     failed=0    ok
+sizes                              source=5      imported=5      failed=0    ok
+sms_logs                           source=578    imported=578    failed=0    ok
+static_pages                       source=0      imported=0      failed=0    ok
+stock_adjustments                  source=0      imported=0      failed=0    ok
+team_profiles                      source=1      imported=1      failed=0    ok
+theme_settings                     source=0      imported=0      failed=0    ok
+user_permissions                   source=0      imported=0      failed=0    ok
+user_roles                         source=2      imported=2      failed=0    ok
+webhook_logs                       source=13771  imported=13771  failed=0    ok
+check orders_total_sum       source=123390 target=123390.000000 ok
+check order_items_qty_sum    source=197 target=197 ok
+
+In Connection.php line 856:
+                                                                               
+  SQLSTATE[42S22]: Column not found: 1054 Unknown column 'stock' in 'SELECT'   
+  (Connection: mariadb, Host: localhost, Port: 3306, Database: zabelyco_azizb  
+  azar, SQL: select coalesce(sum(stock),0) as v from `products` limit 1)       
+                                                                               
+
+In Connection.php line 440:
+                                                                              
+  SQLSTATE[42S22]: Column not found: 1054 Unknown column 'stock' in 'SELECT'  
+                                                                              
+
+files source={"branding":19,"product-images":1108,"reseller-avatars":6} failed={"reseller-avatars":6}
+  missing: reseller-avatars/41f39c2b-08b7-4bc5-bb0d-1eeb8bfa74f5/profile-1792731987970.jpg
+  missing: reseller-avatars/57d9ae41-3906-4787-9d4c-f8e1fe2c5632/profile-1794936770821.png
+  missing: reseller-avatars/5dd817bf-9f3f-4ee0-b70f-5acd752b878e/profile-1791029065224.jpg
+  missing: reseller-avatars/abd1b099-926d-4660-8552-72d7b196af84/profile-1791113898635.jpg
+  missing: reseller-avatars/abd1b099-926d-4660-8552-72d7b196af84/profile-1791367105003.jpg
+  missing: reseller-avatars/f1c400fb-6460-41eb-9be2-23c1469dbc70/profile-1796130772607.jpg
+IMPORT_EXIT=1
+exit=0
