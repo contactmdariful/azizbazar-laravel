@@ -1,7 +1,21 @@
-# Server probe, 2026-12-13T19:18:54Z
+# Server probe, 2026-12-13T19:22:36Z
 Warning: Permanently added '[<host>]:41' (ED25519) to the list of known hosts.
 ** WARNING: connection is not using a post-quantum key exchange algorithm.
 ** This session may be vulnerable to "store now, decrypt later" attacks.
 ** The server may need to be upgraded. See https://openssh.com/pq.html
-<user>@<host>: Permission denied (publickey,gssapi-keyex,gssapi-with-mic,password).
-SSH_RESULT=failed (exit 255)
+whoami_set=yes
+php_default: PHP 8.2.36 (cli) (built: Nov 19 2026 03:40:10) (NTS)
+php_8.4_cpanel: available
+php_8.3_cpanel: available
+php_8.2_cpanel: available
+composer: 
+git: git version 2.56.0
+node: none
+mysql_client: mysql from 11.4.12-MariaDB, client 15.2 for Linux (x86_64) using  EditLine wrapper
+uapi_available: yes
+cron_available: yes
+cpu_cores: 88
+memory_mb: 257310
+disk_free: 642G
+home_has_public_html: yes
+SSH_RESULT=ok
