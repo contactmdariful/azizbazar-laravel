@@ -1,5 +1,9 @@
-# Deploy report 2026-12-13T20:40:52Z commit 4e58a49
+# Deploy report 2026-12-13T20:45:11Z commit 03955c8
 DOCROOT=azizbazar.com
+  errors: ~
+  messages: ~
+  status: 1
+PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Nothing to migrate.  
 
@@ -17,12 +21,8 @@ CRON=installed
 INSTALL_OK
 exit=0
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
-/api/health -> 500 text/html; charset=UTF-8
+/api/health -> 200 application/json
 / -> 200 text/html
-/sitemap.xml -> 500 text/html; charset=UTF-8
-/storage/v1/object/public/product-images/none.png -> 500 text/html; charset=UTF-8
-Composer detected issues in your platform:
-
-Your Composer dependencies require a PHP version ">= 8.3.0". 
-
-
+/sitemap.xml -> 200 application/xml
+/storage/v1/object/public/product-images/none.png -> 404 text/html; charset=utf-8
+{"ok":true,"app":"azizbazar","db":true}
