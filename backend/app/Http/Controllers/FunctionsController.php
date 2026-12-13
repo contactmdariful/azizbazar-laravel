@@ -22,6 +22,9 @@ class FunctionsController extends Controller
         'ad-consent' => \App\Functions\AdConsent::class,
         'courier' => \App\Functions\Courier::class,
         'courier-webhook' => \App\Functions\CourierWebhook::class,
+        'courier-auto-sync' => \App\Functions\CourierAutoSync::class,
+        'uddoktapay' => \App\Functions\Uddoktapay::class,
+        'low-stock-notification' => \App\Functions\LowStockNotification::class,
         'meta-capi' => \App\Functions\MetaCapiFn::class,
     ];
 

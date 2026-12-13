@@ -65,4 +65,19 @@ class CourierTest extends TestCase
         $this->assertSame('delivered', DB::table('orders')->where('id', $oid)->value('status'));
         $this->assertSame('paid', DB::table('orders')->where('id', $oid)->value('payment_status'));
     }
+
+    public function test_uddoktapay_webhook_is_verified_with_gateway(): void
+    {
+        $oid = (string) Str::uuid();
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'payment_gateway', 'value' => json_encode(['is_enabled' => true, 'uddoktapay_api_key' => 'k', 'uddoktapay_api_url' => 'https://pay.test/api'])]);
+        DB::table('orders')->insert(['id' => $oid, 'customer_id' => $this->cust(), 'order_number' => 'AB4', 'customer_name' => 'X', 'customer_phone' => '01700000000', 'customer_address' => 'D', 'status' => 'pending', 'total' => 500, 'subtotal' => 500]);
+        DB::table('payments')->insert(['id' => (string) Str::uuid(), 'order_id' => $oid, 'amount' => 100, 'method' => 'uddoktapay', 'transaction_id' => 'INV1', 'status' => 'pending']);
+        $hook = ['status' => 'COMPLETED', 'invoice_id' => 'INV1', 'metadata' => ['order_id' => $oid]];
+        Http::fake(['pay.test/*' => Http::sequence()->push(['status' => 'PENDING'])->push(['status' => 'COMPLETED'])]);
+        $this->postJson('/api/functions/uddoktapay/webhook', $hook)->assertOk();
+        $this->assertSame('pending', DB::table('orders')->where('id', $oid)->value('status'));
+        $this->postJson('/api/functions/uddoktapay/webhook', $hook)->assertOk();
+        $this->assertSame('confirmed', DB::table('orders')->where('id', $oid)->value('status'));
+        $this->assertSame('paid', DB::table('orders')->where('id', $oid)->value('advance_payment_status'));
+    }
 }
