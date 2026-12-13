@@ -1,0 +1,52 @@
+name: Diagnose deployed site (read-only)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/diagnose.yml"
+      - "deploy/diagnose.sh"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare SSH key
+        env:
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          PASS: ${{ secrets.SSH_KEY_PASSPHRASE }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -n "$PASS" ]; then
+            ssh-keygen -p -P "$PASS" -N "" -f ~/.ssh/id_deploy >/dev/null 2>&1 && echo "key unlocked" || echo "KEY_UNLOCK_FAILED (wrong passphrase or unsupported key format)"
+          fi
+      - name: Run probe on server (reads versions only, changes nothing)
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER_NAME: ${{ secrets.SSH_USER }}
+        run: |
+          mkdir -p deploy/status
+          {
+            echo "# Server probe, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            if ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 "$USER_NAME@$HOST" 'bash -s' < deploy/diagnose.sh 2>&1; then
+              echo "SSH_RESULT=ok"
+            else
+              echo "SSH_RESULT=failed (exit $?)"
+            fi
+          } > deploy/status/diagnose.txt 2>&1 || true
+          cat deploy/status/diagnose.txt | sed -E "s#${HOST}#<host>#g"
+      - name: Save report to repo
+        run: |
+          sed -i -E "s#${{ secrets.SSH_HOST }}#<host>#g; s#${{ secrets.SSH_USER }}#<user>#g" deploy/status/diagnose.txt
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add deploy/status/diagnose.txt
+          git commit -m "Server probe report" || echo "no change"
+          git pull --rebase -q origin main || true
+          git push || true
