@@ -33,6 +33,19 @@ def ref_table(name):
         return "users"
     return n.split(".")[-1]
 
+def parse_index(d):
+    """-> (is_unique, [cols], where) or None. ASC/DESC dropped; partial indexes become full indexes."""
+    m = re.search(r"USING (\w+) \((.*?)\)(\s+WHERE (.*))?$", d)
+    if not m or m.group(1) != "btree":
+        return None
+    cols_ = []
+    for p in re.split(r",\s*", m.group(2)):
+        p = re.sub(r"\s+(ASC|DESC)(\s+NULLS\s+(FIRST|LAST))?$", "", p.strip(), flags=re.I).strip().strip('"')
+        if not re.fullmatch(r"[a-z_0-9]+", p):
+            return None
+        cols_.append(p)
+    return ("UNIQUE INDEX" in d, cols_, m.group(4))
+
 # ---- pass 1: key columns (need bounded text) ----
 keycols = collections.defaultdict(set)
 for t in tables:
@@ -42,12 +55,9 @@ for t in tables:
         if c["contype"] == "f":
             keycols[ref_table(c["reftbl"])].update(c["refcols"])
     for i in idxs[t]:
-        m = re.search(r"USING \w+ \((.*)\)", i["indexdef"])
-        if m:
-            for part in re.split(r",\s*", m.group(1)):
-                part = part.strip().strip('"')
-                if re.fullmatch(r"[a-z_0-9]+", part):
-                    keycols[t].add(part)
+        parts = parse_index(i["indexdef"])
+        if parts:
+            keycols[t].update(parts[1])
 
 def php_str(s):
     return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
@@ -59,6 +69,14 @@ def default_expr(c, kind):
     d = d.strip()
     if re.match(r"(now\(\)|CURRENT_TIMESTAMP|timezone\('utc'.*\)|\(now\(\) AT TIME ZONE.*\))", d, re.I) or d.lower().startswith("now()"):
         return ("current", None)
+    if d.upper() == "CURRENT_DATE":
+        return ("expr", "(CURRENT_DATE)")
+    ma = re.fullmatch(r"ARRAY\[(.*)\](::[\w\[\]\s]+)?", d)
+    if ma and ma.group(1).strip():
+        items = re.findall(r"'((?:[^']|'')*)'", ma.group(1))
+        return ("expr", "('" + json.dumps([i.replace("''", "'") for i in items]).replace("'", "''") + "')")
+    if d.startswith("auth.uid("):
+        return ("authuid", None)
     if d.startswith("nextval("):
         return ("serial", None)
     if "gen_random_uuid" in d or "uuid_generate" in d:
@@ -150,6 +168,8 @@ def col_line(t, c, pk_single, pk_cols):
         k, v = de
         if k == "current":
             line += "->useCurrent()"
+        elif k == "authuid":
+            notes["auth_uid_default_app_side"].append(f"{t}.{n}")
         elif k == "uuid":
             notes["uuid_default_app_side"].append(f"{t}.{n}")
         elif k == "lit":
@@ -186,16 +206,22 @@ for t in tables:
     uniq_cols = {tuple(c["cols"]) for c in cons[t] if c["contype"] in ("u", "p")}
     for i in idxs[t]:
         d = i["indexdef"]
-        m = re.search(r"USING (\w+) \((.*?)\)(\s+WHERE (.*))?$", d)
-        if not m:
+        pi = parse_index(d)
+        if not pi:
             notes["unported_indexes"].append(f"{t}: {d}"); continue
-        method, inner, _, where = m.groups()
-        parts = [p.strip().strip('"') for p in re.split(r",\s*", inner)]
-        if where or method != "btree" or not all(re.fullmatch(r"[a-z_0-9]+", p) for p in parts):
-            notes["unported_indexes"].append(f"{t}: {d}"); continue
-        if tuple(parts) in uniq_cols and "UNIQUE" in d:
+        is_u, parts, where = pi
+        if tuple(parts) in uniq_cols and is_u and not where:
             continue
-        kw = "unique" if "UNIQUE INDEX" in d else "index"
+        if where:
+            only_notnull = re.fullmatch(r"\(?\(?\w+ IS NOT NULL\)?\)?", where.strip())
+            if is_u and not only_notnull:
+                notes["partial_unique_needs_app_rule"].append(f"{t}: {d}")
+                is_u = False
+            elif is_u:
+                notes["partial_unique_not_null_as_plain_unique"].append(f"{t}: {d}")
+            else:
+                notes["partial_index_as_full_index"].append(f"{t}: {d}")
+        kw = "unique" if is_u else "index"
         lines.append(f"$table->{kw}([" + ", ".join(php_str(x) for x in parts) + "]);")
     for c in cons[t]:
         if c["contype"] == "f":
