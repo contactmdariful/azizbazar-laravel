@@ -1,11 +1,13 @@
-# Deploy report 2026-12-13T22:11:59Z commit bbd138a
+# Deploy report 2026-12-13T22:19:34Z commit 22be329
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
+
+  2026_12_14_000200_add_smtp_to_email_settings .................. 14.94ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -16,7 +18,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Events cached successfully.  
 
-MIGRATIONS: 81 ran
+MIGRATIONS: 82 ran
 CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
