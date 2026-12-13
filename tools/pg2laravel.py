@@ -100,7 +100,7 @@ def col_line(t, c, pk_single, pk_cols):
     elif dt in ("integer", "smallint", "bigint"):
         is_serial = (c["column_default"] or "").startswith("nextval(") or c.get("is_identity") == "YES"
         if is_serial and pk_single == n:
-            line = {"integer": "increments", "smallint": "smallIncrements", "bigint": "bigIncrements"}[dt] + f"({php_str(n)})"
+            line = "$table->" + {"integer": "increments", "smallint": "smallIncrements", "bigint": "bigIncrements"}[dt] + f"({php_str(n)})"
             auto = True
         else:
             line = {"integer": "integer", "smallint": "smallInteger", "bigint": "bigInteger"}[dt] + f"({php_str(n)})"
