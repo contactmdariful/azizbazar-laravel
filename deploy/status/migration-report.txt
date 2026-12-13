@@ -1,4 +1,4 @@
-# Data migration report 2026-12-13T20:54:08Z commit fbfd4fc
+# Data migration report 2026-12-13T20:59:32Z commit 52e448f
 tables 76 rows 31697 objects 1133 failed 6
 == files
 bucket branding: 19 files, 2.1M
@@ -84,19 +84,8 @@ user_roles                         source=2      imported=2      failed=0    ok
 webhook_logs                       source=13771  imported=13771  failed=0    ok
 check orders_total_sum       source=123390 target=123390.000000 ok
 check order_items_qty_sum    source=197 target=197 ok
-
-In Connection.php line 856:
-                                                                               
-  SQLSTATE[42S22]: Column not found: 1054 Unknown column 'stock' in 'SELECT'   
-  (Connection: mariadb, Host: localhost, Port: 3306, Database: zabelyco_azizb  
-  azar, SQL: select coalesce(sum(stock),0) as v from `products` limit 1)       
-                                                                               
-
-In Connection.php line 440:
-                                                                              
-  SQLSTATE[42S22]: Column not found: 1054 Unknown column 'stock' in 'SELECT'  
-                                                                              
-
+check variants_stock_sum     source=39439 target=39439 ok
+IMPORT_OK
 files source={"branding":19,"product-images":1108,"reseller-avatars":6} failed={"reseller-avatars":6}
   missing: reseller-avatars/41f39c2b-08b7-4bc5-bb0d-1eeb8bfa74f5/profile-1792731987970.jpg
   missing: reseller-avatars/57d9ae41-3906-4787-9d4c-f8e1fe2c5632/profile-1794936770821.png
@@ -104,5 +93,5 @@ files source={"branding":19,"product-images":1108,"reseller-avatars":6} failed={
   missing: reseller-avatars/abd1b099-926d-4660-8552-72d7b196af84/profile-1791113898635.jpg
   missing: reseller-avatars/abd1b099-926d-4660-8552-72d7b196af84/profile-1791367105003.jpg
   missing: reseller-avatars/f1c400fb-6460-41eb-9be2-23c1469dbc70/profile-1796130772607.jpg
-IMPORT_EXIT=1
+IMPORT_EXIT=0
 exit=0
