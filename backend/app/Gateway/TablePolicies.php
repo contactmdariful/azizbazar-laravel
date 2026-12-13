@@ -91,10 +91,39 @@ final class TablePolicies
             $map[$t] = self::merge($allStaff, $orStaff($col));
         }
         foreach (['blocked_entries', 'couriers', 'expense_categories', 'expenses', 'income_categories', 'incomes', 'fraud_check_cache',
-                  'meta_tracking_config', 'order_limit_notifications', 'payments', 'role_permissions', 'stock_adjustments',
-                  'team_profiles', 'theme_settings', 'user_permissions', 'user_roles', 'webhook_logs'] as $t) {
+                  'meta_tracking_config', 'order_limit_notifications', 'payments', 'stock_adjustments',
+                  'theme_settings', 'webhook_logs'] as $t) {
             $map[$t] = $allStaff;
         }
+        // Role/permission/team-account tables grant real access (including self-escalation to super_admin), so
+        // writes go only through the admin-gated manage-team function, never the open gateway. This mirrors the
+        // ORIGINAL intended Supabase RLS design (admin/super_admin manage, staff view, self reads/updates own row) --
+        // a later, broader "authenticated can manage" policy had silently overridden those on the live site.
+        $teamAdmin = fn (Access $a) => $a->isTeamAdmin();
+        $selfOrStaff = fn (Access $a) => $a->isStaff() ? true : (fn (Builder $q) => $q->where('user_id', $a->userId));
+        $selfOrTeamAdmin = fn (Access $a) => $a->isTeamAdmin() ? true : (fn (Builder $q) => $q->where('user_id', $a->userId));
+        $map['user_roles'] = [
+            'select' => [self::p('public', $selfOrStaff)],
+            'insert' => [], 'update' => [], 'delete' => [], // no direct writes at all -- manage-team only
+        ];
+        $map['role_permissions'] = [
+            'select' => [self::p('public', $staff)],
+            'insert' => [self::p('public', null, fn (Access $a, array $row) => $teamAdmin($a))],
+            'update' => [self::p('public', $teamAdmin, fn (Access $a, array $row) => $teamAdmin($a))],
+            'delete' => [self::p('public', $teamAdmin)],
+        ];
+        $map['user_permissions'] = [
+            'select' => [self::p('public', $selfOrTeamAdmin)],
+            'insert' => [self::p('public', null, fn (Access $a, array $row) => $teamAdmin($a))],
+            'update' => [self::p('public', $teamAdmin, fn (Access $a, array $row) => $teamAdmin($a))],
+            'delete' => [self::p('public', $teamAdmin)],
+        ];
+        $map['team_profiles'] = [
+            'select' => [self::p('public', $staff)],
+            'insert' => [self::p('public', null, fn (Access $a, array $row) => $teamAdmin($a))],
+            'update' => [self::p('public', $selfOrTeamAdmin, fn (Access $a, array $row) => $teamAdmin($a) || ($row['user_id'] ?? null) === $a->userId)],
+            'delete' => [self::p('public', $teamAdmin)],
+        ];
         foreach (['footer_links', 'menu_items'] as $t) {
             $map[$t] = self::merge($allStaff, $coalesceActive('is_active'));
         }

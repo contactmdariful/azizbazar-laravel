@@ -13,6 +13,7 @@ final class Access
     private ?array $reseller = null;
     private bool $resellerLoaded = false;
     private array $perm = [];
+    private ?bool $teamActive = null;
 
     public function __construct(public readonly ?string $userId = null) {}
 
@@ -22,11 +23,25 @@ final class Access
         return $this->userId ? 'authenticated' : 'anon';
     }
 
+    /**
+     * team_profiles.is_active: the "Status" toggle in Team Management is meant to deactivate a staff
+     * member outright, not just hide a display flag. A missing team_profiles row (not every seeded/
+     * imported user has one) is treated as active, matching the original design's default.
+     */
+    private function teamActive(): bool
+    {
+        if ($this->teamActive !== null) { return $this->teamActive; }
+        if (! $this->userId) { return $this->teamActive = false; }
+        $v = DB::table('team_profiles')->where('user_id', $this->userId)->value('is_active');
+        return $this->teamActive = ($v === null || (bool) $v);
+    }
+
     /** Same check ManageTeam uses: only admin/super_admin manage other staff accounts (and their avatars). */
     public function isTeamAdmin(): bool
     {
         if (! $this->userId) { return false; }
-        return DB::table('user_roles')->where('user_id', $this->userId)->whereIn('role', ['super_admin', 'admin'])->exists();
+        return $this->teamActive()
+            && DB::table('user_roles')->where('user_id', $this->userId)->whereIn('role', ['super_admin', 'admin'])->exists();
     }
 
     public function isStaff(): bool
@@ -34,8 +49,8 @@ final class Access
         if (! $this->userId) {
             return false;
         }
-        return $this->staff ??= DB::table('user_roles')
-            ->where('user_id', $this->userId)->whereIn('role', self::STAFF_ROLES)->exists();
+        return $this->staff ??= ($this->teamActive() && DB::table('user_roles')
+            ->where('user_id', $this->userId)->whereIn('role', self::STAFF_ROLES)->exists());
     }
 
     private function reseller(): ?array
@@ -68,6 +83,9 @@ final class Access
         }
         if (array_key_exists($key, $this->perm)) {
             return $this->perm[$key];
+        }
+        if (! $this->teamActive()) {
+            return $this->perm[$key] = false;
         }
         $uid = $this->userId;
         if (DB::table('user_roles')->where('user_id', $uid)->where('role', 'super_admin')->exists()) {

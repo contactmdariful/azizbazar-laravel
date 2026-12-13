@@ -200,6 +200,51 @@ class GatewayTest extends TestCase
         $this->assertSame(['en' => 'Aziz'], $s, 'json columns come back decoded');
     }
 
+    public function test_low_privilege_staff_cannot_self_escalate_via_the_raw_gateway(): void
+    {
+        $support = $this->user('support@example.com');
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $support, 'role' => 'support']);
+
+        // a low-privilege staff member must not be able to grant themselves super_admin directly
+        $r = $this->gw($support, ['table' => 'user_roles', 'action' => 'insert', 'values' => ['user_id' => $support, 'role' => 'super_admin']]);
+        $this->assertNotNull($r['error']);
+        $this->assertFalse(DB::table('user_roles')->where('user_id', $support)->where('role', 'super_admin')->exists());
+
+        // ...nor grant themselves an arbitrary permission override
+        DB::table('permissions')->insert(['id' => Str::uuid(), 'key' => 'team.manage', 'label' => 'Manage team', 'group_name' => 'team']);
+        $r = $this->gw($support, ['table' => 'user_permissions', 'action' => 'insert', 'values' => ['user_id' => $support, 'permission_key' => 'team.manage', 'override_type' => 'grant']]);
+        $this->assertNotNull($r['error']);
+        $this->assertFalse(DB::table('user_permissions')->where('user_id', $support)->exists());
+
+        // ...nor rewrite what their own role is allowed to do
+        $r = $this->gw($support, ['table' => 'role_permissions', 'action' => 'insert', 'values' => ['role' => 'support', 'permission_key' => 'team.manage']]);
+        $this->assertNotNull($r['error']);
+        $this->assertFalse(DB::table('role_permissions')->where('role', 'support')->exists());
+
+        // ...nor edit a colleague's team profile
+        $other = $this->user('colleague@example.com');
+        DB::table('team_profiles')->insert(['id' => Str::uuid(), 'user_id' => $other, 'display_name' => 'Colleague', 'is_active' => 1]);
+        $r = $this->gw($support, ['table' => 'team_profiles', 'action' => 'update', 'values' => ['display_name' => 'Hijacked'], 'filters' => [['col' => 'user_id', 'op' => 'eq', 'val' => $other]]]);
+        $this->assertSame('Colleague', DB::table('team_profiles')->where('user_id', $other)->value('display_name'));
+
+        // not even an admin can write user_roles through the raw gateway -- role changes only go through
+        // the admin-gated manage-team function (covered by ResellerFunctionsTest::test_team_management),
+        // so a compromised or buggy frontend request can never hand out a role on its own
+        $r = $this->gw($this->staffId, ['table' => 'user_roles', 'action' => 'insert', 'values' => ['user_id' => $support, 'role' => 'manager']]);
+        $this->assertNotNull($r['error']);
+        $this->assertFalse(DB::table('user_roles')->where('user_id', $support)->where('role', 'manager')->exists());
+
+        // but an admin CAN manage role_permissions and team_profiles directly (narrower, lower-stakes tables)
+        $r = $this->gw($this->staffId, ['table' => 'role_permissions', 'action' => 'insert', 'values' => ['role' => 'support', 'permission_key' => 'team.manage']]);
+        $this->assertNull($r['error']);
+        $this->assertTrue(DB::table('role_permissions')->where('role', 'support')->exists());
+
+        // and every logged-in user can still read their own role (how the frontend decides if someone is staff at all)
+        $r = $this->gw($support, ['table' => 'user_roles', 'select' => 'role', 'filters' => [['col' => 'user_id', 'op' => 'eq', 'val' => $support]]]);
+        $this->assertNull($r['error']);
+        $this->assertNotEmpty($r['data']);
+    }
+
     public function test_http_endpoint_anonymous_and_with_token(): void
     {
         $this->postJson('/api/db', ['table' => 'products', 'select' => 'id'])->assertOk()->assertJsonCount(1, 'data');

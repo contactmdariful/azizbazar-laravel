@@ -64,6 +64,10 @@ final class ManageTeam
                 if (array_key_exists('is_active', $b)) { $up['is_active'] = $b['is_active'] ? 1 : 0; }
                 if (array_key_exists('display_name', $b)) { $up['display_name'] = $b['display_name']; }
                 if ($up) { self::upsertProfile($uid, $up); }
+                // Deactivating isn't just a display flag: it must actually end their access right away.
+                if (array_key_exists('is_active', $up) && $up['is_active'] === 0 && ($t = User::find($uid))) {
+                    AuthService::revokeAll($t);
+                }
                 return FunctionContext::ok(['success' => true]);
 
             case 'update_profile':
@@ -103,6 +107,7 @@ final class ManageTeam
                 if (in_array('super_admin', self::roles($uid), true)) { return self::fail('Cannot remove a Super Admin', 403); }
                 DB::table('user_roles')->where('user_id', $uid)->delete();
                 DB::table('team_profiles')->where('user_id', $uid)->update(['is_active' => 0]);
+                if ($t = User::find($uid)) { AuthService::revokeAll($t); }
                 return FunctionContext::ok(['success' => true]);
 
             case 'get_emails':

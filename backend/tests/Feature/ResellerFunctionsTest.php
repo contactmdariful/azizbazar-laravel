@@ -55,6 +55,31 @@ class ResellerFunctionsTest extends TestCase
             ->assertStatus(502); // SMTP configured but unreachable in tests, so it fails at send time -- not at the "is it configured" gate
     }
 
+    public function test_deactivating_a_staff_member_actually_revokes_their_access(): void
+    {
+        $ah = $this->admin();
+        $r = $this->postJson('/api/functions/manage-team', ['action' => 'invite', 'email' => 's@example.com', 'password' => 'spass123', 'role' => 'support'], $ah)->assertOk();
+        $uid = $r->json('user_id');
+        $sh = $this->login('s@example.com', 'spass123');
+
+        // while active, the support account can use its own session normally
+        $this->postJson('/api/functions/my-profile', ['action' => 'get'], $sh)->assertOk();
+
+        // flipping the "Status" switch off must end their access immediately -- not just change a display flag
+        $this->postJson('/api/functions/manage-team', ['action' => 'update', 'user_id' => $uid, 'is_active' => false], $ah)->assertOk();
+        $this->assertSame(0, DB::table('team_profiles')->where('user_id', $uid)->value('is_active'));
+        $this->assertSame(1, DB::table('user_roles')->where('user_id', $uid)->where('role', 'support')->count()); // role is untouched
+        $this->postJson('/api/functions/my-profile', ['action' => 'get'], $sh)->assertStatus(401); // old session token was revoked
+        // logging back in (login itself is role-agnostic, shared with customers/resellers) still works,
+        // but every staff-only action is blocked downstream because the account is now inactive
+        $sh2 = $this->login('s@example.com', 'spass123');
+        $this->postJson('/api/functions/my-profile', ['action' => 'get'], $sh2)->assertStatus(403);
+
+        // re-activating restores access
+        $this->postJson('/api/functions/manage-team', ['action' => 'update', 'user_id' => $uid, 'is_active' => true], $ah)->assertOk();
+        $this->postJson('/api/functions/my-profile', ['action' => 'get'], $sh2)->assertOk();
+    }
+
     public function test_reseller_register_approve_order_and_wallet(): void
     {
         $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'r@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01712345678', 'business_name' => 'RS Shop'])->assertOk();
