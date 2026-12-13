@@ -25,6 +25,7 @@ return new class extends Migration
             $table->uuid('processed_by')->nullable();
             $table->dateTime('created_at', 6)->useCurrent();
             $table->dateTime('updated_at', 6)->useCurrent();
+            $table->index(['reseller_id', 'created_at']);
         });
     }
 

@@ -15,8 +15,8 @@ return new class extends Migration
             $table->uuid('category_id')->nullable();
             $table->decimal('amount', 20, 6)->default(0);
             $table->text('description')->nullable();
-            $table->date('date');
-            $table->date('expense_date')->nullable();
+            $table->date('date')->default(DB::raw('(CURRENT_DATE)'));
+            $table->date('expense_date')->nullable()->default(DB::raw('(CURRENT_DATE)'));
             $table->text('reference')->nullable();
             $table->boolean('is_paid')->nullable()->default(true);
             $table->text('payment_method')->nullable();

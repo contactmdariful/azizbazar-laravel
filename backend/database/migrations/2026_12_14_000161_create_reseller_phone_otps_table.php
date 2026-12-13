@@ -18,6 +18,7 @@ return new class extends Migration
             $table->dateTime('expires_at', 6);
             integer('attempts')->default(0);
             $table->dateTime('created_at', 6)->useCurrent();
+            $table->index(['user_id', 'created_at']);
         });
     }
 

@@ -29,6 +29,9 @@ return new class extends Migration
             $table->uuid('provider_event_id')->nullable();
             $table->text('provider')->nullable();
             $table->dateTime('occurred_at', 6)->nullable();
+            $table->index(['order_id', 'created_at']);
+            $table->index(['order_id']);
+            $table->unique(['provider_event_id']);
         });
     }
 

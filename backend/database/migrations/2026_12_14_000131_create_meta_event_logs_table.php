@@ -21,6 +21,7 @@ return new class extends Migration
             $table->decimal('value', 20, 6)->nullable();
             $table->json('response')->nullable();
             $table->dateTime('created_at', 6)->useCurrent();
+            $table->index(['order_id', 'created_at']);
         });
     }
 

@@ -28,8 +28,8 @@ return new class extends Migration
             integer('risk_score')->default(0);
             $table->boolean('is_flagged')->default(false);
             $table->uuid('courier_id')->nullable();
-            $table->text('consignment_id')->nullable();
-            $table->text('tracking_code')->nullable();
+            $table->string('consignment_id', 255)->nullable();
+            $table->string('tracking_code', 255)->nullable();
             $table->boolean('is_deleted')->default(false);
             $table->dateTime('deleted_at', 6)->nullable();
             $table->boolean('requires_advance_payment')->default(false);
@@ -53,7 +53,7 @@ return new class extends Migration
             $table->text('fulfillment_status')->default(DB::raw('(\'none\')'));
             $table->dateTime('ready_to_ship_at', 6)->nullable();
             $table->dateTime('label_created_at', 6)->nullable();
-            $table->text('pickup_status')->default(DB::raw('(\'none\')'));
+            $table->string('pickup_status', 255)->default('none');
             $table->dateTime('pickup_requested_at', 6)->nullable();
             $table->dateTime('picked_up_at', 6)->nullable();
             $table->text('pickup_source')->nullable();
@@ -61,7 +61,7 @@ return new class extends Migration
             $table->text('courier_status_raw')->nullable();
             $table->dateTime('courier_status_at', 6)->nullable();
             $table->dateTime('courier_last_sync_at', 6)->nullable();
-            $table->text('return_status')->default(DB::raw('(\'none\')'));
+            $table->string('return_status', 255)->default('none');
             $table->boolean('has_open_exception')->default(false);
             $table->decimal('courier_delivery_charge', 20, 6)->nullable();
             $table->decimal('courier_return_charge', 20, 6)->nullable();
@@ -73,11 +73,19 @@ return new class extends Migration
             $table->text('held_by_name')->nullable();
             $table->unique(['order_number']);
             $table->unique(['invoice_share_token']);
+            $table->index(['invoice_share_token']);
             $table->index(['reseller_id']);
+            $table->index(['status', 'created_at']);
+            $table->index(['created_at']);
             $table->index(['order_number']);
+            $table->index(['tracking_code']);
+            $table->index(['consignment_id']);
             $table->index(['courier_id']);
             $table->index(['shipping_zone']);
+            $table->index(['pickup_status']);
+            $table->index(['return_status']);
             $table->index(['customer_phone']);
+            $table->index(['created_at']);
         });
     }
 

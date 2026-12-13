@@ -78,27 +78,7 @@ Tables converted: 76; foreign keys: 53
 - user_roles.id
 - webhook_logs.id
 
-## unported_indexes (18)
-- ad_consent_choices: CREATE INDEX ad_consent_latest ON public.ad_consent_choices USING btree (visitor_id, created_at DESC)
-- courier_tracking_events: CREATE INDEX idx_courier_events_order ON public.courier_tracking_events USING btree (order_id, event_at DESC)
-- inventory_movements: CREATE INDEX idx_inventory_movements_variant ON public.inventory_movements USING btree (variant_id, created_at DESC)
-- meta_event_logs: CREATE INDEX meta_event_logs_order_idx ON public.meta_event_logs USING btree (order_id, created_at DESC)
-- order_courier_notes: CREATE INDEX idx_courier_notes_order ON public.order_courier_notes USING btree (order_id, created_at DESC)
-- order_courier_notes: CREATE INDEX idx_courier_notes_open ON public.order_courier_notes USING btree (order_id) WHERE (requires_follow_up AND (resolved_at IS NULL))
-- order_courier_notes: CREATE UNIQUE INDEX order_courier_notes_provider_event ON public.order_courier_notes USING btree (provider_event_id) WHERE (provider_event_id IS NOT NULL)
-- order_events: CREATE INDEX idx_order_events_order ON public.order_events USING btree (order_id, created_at DESC)
-- orders: CREATE INDEX idx_orders_invoice_share_token ON public.orders USING btree (invoice_share_token) WHERE (invoice_share_token IS NOT NULL)
-- orders: CREATE INDEX idx_orders_status_created ON public.orders USING btree (status, created_at DESC) WHERE (NOT is_deleted)
-- orders: CREATE INDEX idx_orders_created ON public.orders USING btree (created_at DESC)
-- orders: CREATE INDEX idx_orders_tracking_code ON public.orders USING btree (tracking_code) WHERE (tracking_code IS NOT NULL)
-- orders: CREATE INDEX idx_orders_consignment ON public.orders USING btree (consignment_id) WHERE (consignment_id IS NOT NULL)
-- orders: CREATE INDEX idx_orders_pickup_status ON public.orders USING btree (pickup_status) WHERE (NOT is_deleted)
-- orders: CREATE INDEX idx_orders_return_status ON public.orders USING btree (return_status) WHERE (return_status <> 'none'::text)
-- orders: CREATE INDEX idx_orders_active_created ON public.orders USING btree (created_at DESC) WHERE (NOT is_deleted)
-- reseller_phone_otps: CREATE INDEX reseller_phone_otps_user_created_idx ON public.reseller_phone_otps USING btree (user_id, created_at DESC)
-- reseller_withdrawals: CREATE INDEX idx_rw_reseller ON public.reseller_withdrawals USING btree (reseller_id, created_at DESC)
-
-## text_to_string255 (19)
+## text_to_string255 (23)
 - brands.slug
 - categories.slug
 - courier_tracking_events.dedupe_key
@@ -111,7 +91,11 @@ Tables converted: 76; foreign keys: 53
 - orders.status
 - orders.shipping_zone
 - orders.customer_phone
+- orders.consignment_id
+- orders.tracking_code
 - orders.invoice_share_token
+- orders.pickup_status
+- orders.return_status
 - permissions.key
 - pickup_batches.batch_number
 - products.slug
@@ -158,16 +142,24 @@ Tables converted: 76; foreign keys: 53
 - resellers.pending_balance
 - resellers.total_withdrawn
 
-## unported_defaults (6)
-- expenses.date = CURRENT_DATE
-- expenses.expense_date = CURRENT_DATE
-- incomes.date = CURRENT_DATE
-- incomes.income_date = CURRENT_DATE
-- purchase_notification_settings.real_statuses = ARRAY['delivered'::text]
-- reseller_tutorials.created_by = auth.uid()
+## partial_index_as_full_index (8)
+- order_courier_notes: CREATE INDEX idx_courier_notes_open ON public.order_courier_notes USING btree (order_id) WHERE (requires_follow_up AND (resolved_at IS NULL))
+- orders: CREATE INDEX idx_orders_invoice_share_token ON public.orders USING btree (invoice_share_token) WHERE (invoice_share_token IS NOT NULL)
+- orders: CREATE INDEX idx_orders_status_created ON public.orders USING btree (status, created_at DESC) WHERE (NOT is_deleted)
+- orders: CREATE INDEX idx_orders_tracking_code ON public.orders USING btree (tracking_code) WHERE (tracking_code IS NOT NULL)
+- orders: CREATE INDEX idx_orders_consignment ON public.orders USING btree (consignment_id) WHERE (consignment_id IS NOT NULL)
+- orders: CREATE INDEX idx_orders_pickup_status ON public.orders USING btree (pickup_status) WHERE (NOT is_deleted)
+- orders: CREATE INDEX idx_orders_return_status ON public.orders USING btree (return_status) WHERE (return_status <> 'none'::text)
+- orders: CREATE INDEX idx_orders_active_created ON public.orders USING btree (created_at DESC) WHERE (NOT is_deleted)
+
+## partial_unique_not_null_as_plain_unique (1)
+- order_courier_notes: CREATE UNIQUE INDEX order_courier_notes_provider_event ON public.order_courier_notes USING btree (provider_event_id) WHERE (provider_event_id IS NOT NULL)
 
 ## array_to_json (3)
 - order_return_items.photos
 - purchase_notification_settings.page_targets
 - purchase_notification_settings.real_statuses
+
+## auth_uid_default_app_side (1)
+- reseller_tutorials.created_by
 

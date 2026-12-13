@@ -24,6 +24,7 @@ return new class extends Migration
             $table->text('actor_name')->nullable();
             $table->json('metadata')->nullable();
             $table->dateTime('created_at', 6)->useCurrent();
+            $table->index(['order_id', 'created_at']);
         });
     }
 

@@ -18,6 +18,7 @@ return new class extends Migration
             $table->text('region');
             $table->text('notice_version');
             $table->dateTime('created_at', 6)->useCurrent();
+            $table->index(['visitor_id', 'created_at']);
         });
     }
 

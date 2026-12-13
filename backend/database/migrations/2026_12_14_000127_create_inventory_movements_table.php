@@ -28,6 +28,7 @@ return new class extends Migration
             $table->text('actor_name')->nullable();
             $table->dateTime('created_at', 6)->useCurrent();
             $table->unique(['idempotency_key']);
+            $table->index(['variant_id', 'created_at']);
             $table->index(['source_order_id']);
         });
     }

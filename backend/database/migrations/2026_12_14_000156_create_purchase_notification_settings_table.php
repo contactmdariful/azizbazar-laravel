@@ -20,7 +20,7 @@ return new class extends Migration
             integer('interval_seconds')->default(25);
             integer('max_per_session')->default(5);
             $table->json('page_targets')->default(DB::raw('(\'{}\')'));
-            $table->json('real_statuses');
+            $table->json('real_statuses')->default(DB::raw('(\'["delivered"]\')'));
             integer('real_lookback_days')->default(14);
             $table->boolean('show_location')->default(true);
             $table->dateTime('updated_at', 6)->useCurrent();

@@ -26,6 +26,7 @@ return new class extends Migration
             $table->json('raw_payload')->nullable();
             $table->uuid('recorded_by')->nullable();
             $table->unique(['dedupe_key']);
+            $table->index(['order_id', 'event_at']);
         });
     }
 
