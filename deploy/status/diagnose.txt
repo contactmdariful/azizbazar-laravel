@@ -1,21 +1,48 @@
-# Server probe, 2026-12-13T20:39:44Z
+# Server probe, 2026-12-13T20:41:40Z
 Warning: Permanently added '[<host>]:41' (ED25519) to the list of known hosts.
 ** WARNING: connection is not using a post-quantum key exchange algorithm.
 ** This session may be vulnerable to "store now, decrypt later" attacks.
 ** The server may need to be upgraded. See https://openssh.com/pq.html
-server_ip_known=yes
-/ -> 200 text/html size=8059
-/robots.txt -> 200 text/plain size=239
-/index.php -> 429  size=0
-/api/health -> 429  size=0
-/sitemap.xml -> 429  size=0
-/storage/v1/object/public/product-images/none.png -> 500 text/html; charset=UTF-8 size=107
-/nonexistent-xyz -> 200 text/html size=8059
-/admin -> 429  size=0
---- health body
+=== /api/health
+HTTP/2 500 
+content-type: text/html; charset=UTF-8
+date: Sun, 13 Dec 2026 20:42:04 GMT
+server: LiteSpeed
+alt-svc: h3=":443"; ma=2592000, h3-29=":443"; ma=2592000
 
---- index title
---- tls cert subject
-subject=CN = azizbazar.com.zabely.com
-notAfter=Dec 13 18:31:41 2027 GMT
+Composer detected issues in your platform:
+
+Your Composer dependencies require a PHP version ">= 8.3.0". 
+
+
+=== /storage/v1/object/public/product-images/none.png
+HTTP/2 500 
+content-type: text/html; charset=UTF-8
+date: Sun, 13 Dec 2026 20:42:09 GMT
+server: LiteSpeed
+alt-svc: h3=":443"; ma=2592000, h3-29=":443"; ma=2592000
+
+Composer detected issues in your platform:
+
+Your Composer dependencies require a PHP version ">= 8.3.0". 
+
+
+=== /api/sitemap.xml
+HTTP/2 500 
+content-type: text/html; charset=UTF-8
+date: Sun, 13 Dec 2026 20:42:14 GMT
+server: LiteSpeed
+alt-svc: h3=":443"; ma=2592000, h3-29=":443"; ma=2592000
+
+Composer detected issues in your platform:
+
+Your Composer dependencies require a PHP version ">= 8.3.0". 
+
+
+--- laravel log
+--- php.ini limits
+
+[PHP]
+error_log = "/home/<user>/logs/php.error.log"
+log_errors = On
 SSH_RESULT=ok
