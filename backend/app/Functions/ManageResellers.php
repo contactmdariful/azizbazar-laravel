@@ -288,7 +288,7 @@ final class ManageResellers
             $s = Mailer::settings(); $cd = self::code();
             DB::table('reseller_email_otps')->where('user_id', $uid)->delete();
             DB::table('reseller_email_otps')->insert(['id' => (string) Str::uuid(), 'user_id' => $uid, 'new_email' => $cur, 'code_hash' => hash('sha256', "$uid:$cur:$cd"), 'expires_at' => now()->utc()->addMinutes(10)->format('Y-m-d H:i:s.u')]);
-            if ($s && $s->enabled && $s->resend_api_key && $s->from_email) {
+            if ($s && $s->enabled && $s->smtp_host && $s->from_email) {
                 $brand = $s->from_name ?: 'Aziz Bazar';
                 Mailer::send($cur, "$brand - Email verification code: $cd", Mailer::render($brand, 'Verify your email', "Your verification code is: $cd\n\nThis code expires in 10 minutes."), 'general', $s);
             }
@@ -311,7 +311,7 @@ final class ManageResellers
             $last = DB::table('reseller_email_otps')->where('user_id', $uid)->orderByDesc('created_at')->first();
             if (self::resendLeft($last)) { return FunctionContext::fail('Please wait 60 seconds before requesting a new code', 429); }
             $s = Mailer::settings();
-            if (! $s || ! $s->enabled || ! $s->resend_api_key || ! $s->from_email) { return FunctionContext::fail('Email service is not set up yet. Please contact support.', 503); }
+            if (! $s || ! $s->enabled || ! $s->smtp_host || ! $s->from_email) { return FunctionContext::fail('Email service is not set up yet. Please contact support.', 503); }
             $cd = self::code();
             DB::table('reseller_email_otps')->where('user_id', $uid)->delete();
             DB::table('reseller_email_otps')->insert(['id' => (string) Str::uuid(), 'user_id' => $uid, 'new_email' => $new, 'code_hash' => hash('sha256', "$uid:$new:$cd"), 'expires_at' => now()->utc()->addMinutes(10)->format('Y-m-d H:i:s.u')]);

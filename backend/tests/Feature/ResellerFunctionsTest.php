@@ -40,6 +40,21 @@ class ResellerFunctionsTest extends TestCase
         $this->assertSame(0, DB::table('user_roles')->where('user_id', $uid)->count());
     }
 
+    public function test_reseller_email_change_otp_is_gated_on_smtp_not_the_old_resend_key(): void
+    {
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'emailchange@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01799999999', 'business_name' => 'RS Shop'])->assertOk();
+        $rh = $this->login('emailchange@example.com', 'rpass12');
+
+        // no email_settings row at all yet: the OTP request must be refused, not silently pass
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'email_otp_request', 'new_email' => 'new@example.com'], $rh)
+            ->assertStatus(503)->assertJsonFragment(['error' => 'Email service is not set up yet. Please contact support.']);
+
+        // configuring SMTP (the replacement for the old Resend API key) must open the gate
+        DB::table('email_settings')->insert(['id' => (string) Str::uuid(), 'provider' => 'smtp', 'enabled' => 1, 'from_email' => 'noreply@azizbazar.com', 'from_name' => 'Aziz Bazar', 'smtp_host' => '127.0.0.1', 'smtp_port' => 1, 'smtp_encryption' => 'none']);
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'email_otp_request', 'new_email' => 'new@example.com'], $rh)
+            ->assertStatus(502); // SMTP configured but unreachable in tests, so it fails at send time -- not at the "is it configured" gate
+    }
+
     public function test_reseller_register_approve_order_and_wallet(): void
     {
         $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'r@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01712345678', 'business_name' => 'RS Shop'])->assertOk();

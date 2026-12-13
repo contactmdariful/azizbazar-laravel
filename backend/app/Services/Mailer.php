@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Symfony\Component\Mailer\Mailer as SymfonyMailer;
+use Symfony\Component\Mailer\Transport;
+use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Email;
 
-/** Resend e-mail helper (settings live in email_settings, same as before). */
+/** Custom-SMTP e-mail helper (settings live in email_settings — a cPanel-provided SMTP account, or any mail host). */
 final class Mailer
 {
     public static function settings(): ?object
@@ -29,23 +31,38 @@ final class Mailer
         return "<!doctype html><html><body style=\"margin:0;background:#ffffff;font-family:Arial,'Hind Siliguri',sans-serif\">\n<div style=\"max-width:560px;margin:0 auto;padding:28px 24px\">\n<h2 style=\"margin:0 0 6px;color:#16a34a\">$b</h2>\n<h3 style=\"margin:0 0 18px;color:#111\">" . self::esc($heading) . "</h3>\n{$paras}{$btn}\n<hr style=\"border:none;border-top:1px solid #eee;margin:24px 0\">\n<p style=\"font-size:12px;color:#888;margin:0\">$b</p>\n</div></body></html>";
     }
 
+    /** DSN scheme/port Symfony Mailer needs for a plain TLS (465) vs STARTTLS (587/25) connection. */
+    private static function transport(object $s): SymfonyMailer
+    {
+        $enc = strtolower((string) ($s->smtp_encryption ?: 'tls'));
+        $scheme = $enc === 'ssl' ? 'smtps' : 'smtp';
+        $port = (int) ($s->smtp_port ?: ($scheme === 'smtps' ? 465 : 587));
+        $dsn = sprintf(
+            '%s://%s:%s@%s:%d',
+            $scheme,
+            rawurlencode((string) ($s->smtp_username ?? '')),
+            rawurlencode((string) ($s->smtp_password ?? '')),
+            rawurlencode((string) $s->smtp_host),
+            $port,
+        );
+        if ($enc === 'none') { $dsn .= '?verify_peer=0'; }
+        return new SymfonyMailer(Transport::fromDsn($dsn));
+    }
+
     /** @return array{sent: bool, error?: string, id?: string} */
     public static function send(string $to, string $subject, string $html, string $category, ?object $settings = null): array
     {
         $s = $settings ?? self::settings();
-        if (! $s || ! $s->enabled || ! $s->resend_api_key || ! $s->from_email) {
-            return ['sent' => false, 'error' => 'Email (Resend) is not configured or disabled'];
+        if (! $s || ! $s->enabled || ! $s->smtp_host || ! $s->from_email) {
+            return ['sent' => false, 'error' => 'Email (SMTP) is not configured or disabled'];
         }
         try {
-            $res = Http::withToken($s->resend_api_key)->timeout(20)->post('https://api.resend.com/emails', array_filter([
-                'from' => ($s->from_name ?: 'Store') . ' <' . $s->from_email . '>', 'to' => [$to], 'subject' => $subject, 'html' => $html, 'reply_to' => $s->reply_to ?: null,
-            ]));
-            if (! $res->successful()) {
-                $msg = $res->json('message') ?: $res->body();
-                $out = ['sent' => false, 'error' => 'Resend ' . $res->status() . ': ' . $msg];
-            } else {
-                $out = ['sent' => true, 'id' => $res->json('id')];
-            }
+            $email = (new Email())
+                ->from(new Address($s->from_email, $s->from_name ?: 'Store'))
+                ->to($to)->subject($subject)->html($html);
+            if (! empty($s->reply_to)) { $email->replyTo($s->reply_to); }
+            self::transport($s)->send($email);
+            $out = ['sent' => true, 'id' => (string) Str::uuid()];
         } catch (\Throwable $e) {
             $out = ['sent' => false, 'error' => $e->getMessage()];
         }
@@ -59,14 +76,10 @@ final class Mailer
         $s = self::settings();
         $brand = $s->from_name ?? 'Aziz Bazar';
         $html = self::render($brand, 'পাসওয়ার্ড রিসেট করুন', "আপনার অ্যাকাউন্টের পাসওয়ার্ড রিসেট করার অনুরোধ পাওয়া গেছে। নিচের বোতামে ক্লিক করে নতুন পাসওয়ার্ড সেট করুন।\n\nআপনি অনুরোধ না করে থাকলে এই ইমেইলটি উপেক্ষা করুন।", 'নতুন পাসওয়ার্ড সেট করুন', $link);
-        if ($s && $s->enabled && $s->resend_api_key && $s->from_email && $s->send_password_reset) {
+        if ($s && $s->enabled && $s->smtp_host && $s->from_email && $s->send_password_reset) {
             self::send($email, "$brand - পাসওয়ার্ড রিসেট / Password reset", $html, 'password_reset', $s);
             return;
         }
-        try { // fallback: the server's own mailer (SMTP / mail), as the old default mailer did
-            Mail::html($html, fn ($m) => $m->to($email)->subject("$brand - Password reset"));
-        } catch (\Throwable $e) {
-            Log::warning('password reset mail failed: ' . $e->getMessage());
-        }
+        Log::warning('password reset mail not sent: SMTP is not configured or password-reset emails are disabled');
     }
 }

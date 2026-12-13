@@ -6,7 +6,7 @@ use App\Services\Meta\Capi;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** Port of order-status-notification: SMS to customer/admins, Resend e-mail, Meta Purchase (CAPI). */
+/** Port of order-status-notification: SMS to customer/admins, e-mail via SMTP, Meta Purchase (CAPI). */
 final class OrderNotifier
 {
     private const EMAIL_TEXT = [

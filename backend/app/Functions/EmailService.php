@@ -34,11 +34,10 @@ final class EmailService
 
         if ($action === 'get_settings') {
             if (! $s) { return FunctionContext::ok(['settings' => null]); }
-            $key = (string) ($s->resend_api_key ?? '');
+            $pw = (string) ($s->smtp_password ?? '');
             $arr = (array) $s;
-            unset($arr['resend_api_key']);
-            $arr['has_api_key'] = $key !== '';
-            $arr['api_key_hint'] = $key !== '' ? substr($key, 0, 5) . '••••' . substr($key, -4) : '';
+            unset($arr['smtp_password']);
+            $arr['has_password'] = $pw !== '';
             return FunctionContext::ok(['settings' => $arr]);
         }
         if ($action === 'save_settings') {
@@ -47,14 +46,20 @@ final class EmailService
             $from = trim((string) ($p['from_email'] ?? '')); $reply = trim((string) ($p['reply_to'] ?? ''));
             if ($from !== '' && ! preg_match(self::EMAIL, $from)) { return FunctionContext::fail('Invalid sender email'); }
             if ($reply !== '' && ! preg_match(self::EMAIL, $reply)) { return FunctionContext::fail('Invalid reply-to email'); }
-            $u = ['enabled' => ! empty($p['enabled']) ? 1 : 0, 'from_name' => mb_substr(trim((string) ($p['from_name'] ?? '')), 0, 100) ?: 'Aziz Bazar', 'from_email' => $from ?: null, 'reply_to' => $reply ?: null,
+            $host = trim((string) ($p['smtp_host'] ?? ''));
+            if ($host !== '' && (strlen($host) > 255 || preg_match('#^https?://#i', $host))) { return FunctionContext::fail('Invalid SMTP host'); }
+            $port = $p['smtp_port'] ?? null;
+            if ($port !== null && $port !== '' && (! is_numeric($port) || (int) $port < 1 || (int) $port > 65535)) { return FunctionContext::fail('Invalid SMTP port'); }
+            $enc = strtolower(trim((string) ($p['smtp_encryption'] ?? 'tls')));
+            if (! in_array($enc, ['tls', 'ssl', 'none'], true)) { return FunctionContext::fail('Invalid encryption type'); }
+            $u = ['provider' => 'smtp', 'enabled' => ! empty($p['enabled']) ? 1 : 0, 'from_name' => mb_substr(trim((string) ($p['from_name'] ?? '')), 0, 100) ?: 'Aziz Bazar', 'from_email' => $from ?: null, 'reply_to' => $reply ?: null,
+                'smtp_host' => $host ?: null, 'smtp_port' => ($port !== null && $port !== '') ? (int) $port : null, 'smtp_encryption' => $enc,
+                'smtp_username' => trim((string) ($p['smtp_username'] ?? '')) ?: null,
                 'send_password_reset' => ! empty($p['send_password_reset']) ? 1 : 0, 'send_order_updates' => ! empty($p['send_order_updates']) ? 1 : 0, 'send_reseller_notices' => ! empty($p['send_reseller_notices']) ? 1 : 0];
-            if (is_string($p['resend_api_key'] ?? null) && trim($p['resend_api_key']) !== '') {
-                $k = trim($p['resend_api_key']);
-                if (! str_starts_with($k, 're_') || strlen($k) > 200) { return FunctionContext::fail('Resend API key should start with re_'); }
-                $u['resend_api_key'] = $k;
+            if (is_string($p['smtp_password'] ?? null) && trim($p['smtp_password']) !== '') {
+                $u['smtp_password'] = trim($p['smtp_password']);
             }
-            if (! empty($p['clear_api_key'])) { $u['resend_api_key'] = null; }
+            if (! empty($p['clear_password'])) { $u['smtp_password'] = null; }
             $u['updated_at'] = now()->utc()->format('Y-m-d H:i:s.u');
             if ($s) { DB::table('email_settings')->where('id', $s->id)->update($u); } else { DB::table('email_settings')->insert($u + ['id' => (string) Str::uuid()]); }
             return FunctionContext::ok(['ok' => true]);
@@ -64,7 +69,7 @@ final class EmailService
             if (! preg_match(self::EMAIL, $to)) { return FunctionContext::fail('Valid recipient email required'); }
             if ($action === 'send_test') {
                 $subject = "$brand - Test email";
-                $text = "অভিনন্দন! আপনার Resend ইমেইল সেটআপ সঠিকভাবে কাজ করছে।\n\nYour Resend email setup is working.";
+                $text = "অভিনন্দন! আপনার SMTP ইমেইল সেটআপ সঠিকভাবে কাজ করছে।\n\nYour SMTP email setup is working.";
             } else {
                 $subject = mb_substr(trim((string) ($b['subject'] ?? '')), 0, 200);
                 $text = mb_substr(trim((string) ($b['message'] ?? '')), 0, 10000);
