@@ -54,7 +54,7 @@ class ResellerFunctionsTest extends TestCase
         $p = (string) Str::uuid(); $v = (string) Str::uuid();
         DB::table('products')->insert(['id' => $p, 'name_en' => 'Mug', 'slug' => 'mug', 'price' => 200, 'is_active' => 1]);
         DB::table('product_variants')->insert(['id' => $v, 'product_id' => $p, 'stock' => 10]);
-        DB::table('reseller_settings')->insert(['id' => true, 'packaging_cost' => 10]);
+        DB::table('reseller_settings')->insert(['id' => (string) Str::uuid(), 'packaging_cost' => 10]);
         $body = ['action' => 'create_order', 'customer_name' => 'Cust', 'customer_phone' => '01811111111', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
             'items' => [['product_id' => $p, 'variant_id' => $v, 'quantity' => 2]], 'sale_amount' => 500];
         $this->postJson('/api/functions/manage-resellers', ['sale_amount' => 100] + $body, $rh)->assertStatus(400); // below base+packaging (410)

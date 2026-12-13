@@ -128,7 +128,7 @@ class RpcTest extends TestCase
         DB::table('resellers')->insert(['id' => $rid, 'user_id' => $ru, 'full_name' => 'R', 'phone' => '1', 'business_name' => 'B', 'status' => 'approved', 'wallet_balance' => 1000]);
         $acc = (string) Str::uuid();
         DB::table('reseller_payout_accounts')->insert(['id' => $acc, 'reseller_id' => $rid, 'method' => 'bkash', 'account_number' => '0171', 'account_name' => 'R']);
-        DB::table('reseller_settings')->insert(['id' => true, 'min_withdraw_amount' => 200]);
+        DB::table('reseller_settings')->insert(['id' => (string) Str::uuid(), 'min_withdraw_amount' => 200]);
         $this->assertSame(400, $this->rpc('request_reseller_withdrawal', ['_amount' => 100, '_account_id' => $acc], $ru)['status']);
         $w = $this->rpc('request_reseller_withdrawal', ['_amount' => 600, '_account_id' => $acc], $ru);
         $this->assertSame(200, $w['status'], json_encode($w));
