@@ -109,7 +109,7 @@ class DataImport extends Command
     private function convert(mixed $v, string $type, bool $isJson, string $newBase): mixed
     {
         if ($v === null) { return null; }
-        if ($isJson) { return json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); }
+        if ($isJson) { return str_replace([self::OLD_PUBLIC, str_replace('/', '\\/', self::OLD_PUBLIC)], $newBase, json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
         if (is_array($v)) { $v = json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); }
         if (is_bool($v)) { return $v ? 1 : 0; }
         if (is_string($v)) {
