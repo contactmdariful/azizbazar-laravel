@@ -12,6 +12,16 @@ final class ReportRpc
 {
     private const REASONS = ['customer_refused', 'later_delivery', 'customer_unavailable', 'phone_unreachable', 'incorrect_address', 'delivery_attempt_failed', 'parcel_damaged'];
 
+    /** Staff-only: arg `o` is the order row (as the old SQL function took the orders row type). */
+    public static function order_has_pickup_evidence(array $a): mixed
+    {
+        Ctx::require('orders.view');
+        $o = $a['o'] ?? null;
+        if (! is_array($o) || empty($o['id'])) { throw new DomainException('Order is required', '22023'); }
+        $row = DB::table('orders')->where('id', $o['id'])->first();
+        return $row ? OrderService::pickupEvidence((array) $row) : false;
+    }
+
     public static function pickup_reconciliation(array $a): mixed
     {
         Ctx::require('orders.view');

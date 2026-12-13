@@ -103,7 +103,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           supabase.from('role_permissions').select('permission_key').in('role', typedRoles),
           supabase.from('user_permissions').select('permission_key, permission, override_type').eq('user_id', userId),
         ]);
-        const rolePerms = new Set(rolePermsRes.data?.map((rp: any) => rp.permission_key as string) || []);
+        const rolePerms = new Set<string>(rolePermsRes.data?.map((rp: any) => rp.permission_key as string) || []);
         // Apply user-level overrides: add grants, remove revokes
         const userOverrides = userPermsRes.data || [];
         userOverrides.forEach((uo: any) => {

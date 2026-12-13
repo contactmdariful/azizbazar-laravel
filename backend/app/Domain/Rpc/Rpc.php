@@ -20,7 +20,7 @@ final class Rpc
         'receive_selected_order_return' => ReturnRpc::class, 'inspect_return_item' => ReturnRpc::class, 'apply_return_disposition' => ReturnRpc::class,
         'request_reseller_withdrawal' => ResellerRpc::class, 'process_reseller_withdrawal' => ResellerRpc::class,
         'pickup_reconciliation' => ReportRpc::class, 'logistics_report' => ReportRpc::class, 'courier_outcomes_report' => ReportRpc::class,
-        'get_purchase_notifications' => ReportRpc::class, 'pn_district' => ReportRpc::class,
+        'get_purchase_notifications' => ReportRpc::class, 'pn_district' => ReportRpc::class, 'order_has_pickup_evidence' => ReportRpc::class,
     ];
     /** Only the store notification feed is open to anonymous visitors (as before). */
     private const ANON_OK = ['get_purchase_notifications', 'pn_district'];

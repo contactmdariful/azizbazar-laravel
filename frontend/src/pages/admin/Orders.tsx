@@ -6,7 +6,7 @@ import { customerOrderNote } from '@/lib/orderNotes';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, FUNCTIONS_URL } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { Button } from '@/components/ui/button';
@@ -1826,9 +1826,8 @@ const Orders = () => {
                 return;
               }
 
-              const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://anrlqqvuxfsktjwgzisj.supabase.co';
               const response = await fetch(
-                `${supabaseUrl}/functions/v1/courier/create-consignment`,
+                `${FUNCTIONS_URL}/courier/create-consignment`,
                 {
                   method: 'POST',
                   headers: {

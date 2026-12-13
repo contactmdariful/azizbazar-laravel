@@ -3,15 +3,14 @@ export async function deliverMetaCapi(
   payload: Record<string, unknown>,
   canSend: () => boolean,
 ): Promise<void> {
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/meta-capi`;
-  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const url = `${(import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')}/functions/meta-capi`;
   const body = JSON.stringify(payload);
   for (let attempt = 0; attempt < 3; attempt++) {
     if (!canSend()) return;
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
+        headers: { 'Content-Type': 'application/json' },
         body,
         // Browsers cap keepalive requests at 64 KiB.
         keepalive: new TextEncoder().encode(body).byteLength < 60000,

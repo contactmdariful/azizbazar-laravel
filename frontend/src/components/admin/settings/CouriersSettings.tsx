@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, absoluteFunctionsUrl } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -45,7 +45,7 @@ const COURIER_GUIDES: Record<string, string> = {
   redx: 'Go to RedX Merchant Dashboard → API Settings → Webhook URL → Paste Callback URL',
 };
 
-const WEBHOOK_URL = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/courier-webhook`;
+const WEBHOOK_URL = `${absoluteFunctionsUrl()}/courier-webhook`;
 
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_\-.=]{16,200}$/;

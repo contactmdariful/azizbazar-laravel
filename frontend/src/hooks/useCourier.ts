@@ -38,7 +38,7 @@ interface TrackingResponse {
   courier: string;
 }
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://anrlqqvuxfsktjwgzisj.supabase.co';
+import { FUNCTIONS_URL } from '@/integrations/supabase/client';
 
 export const useCreateConsignment = () => {
   const { toast } = useToast();
@@ -53,7 +53,7 @@ export const useCreateConsignment = () => {
       }
 
       const response = await fetch(
-        `${SUPABASE_URL}/functions/v1/courier/create-consignment`,
+        `${FUNCTIONS_URL}/courier/create-consignment`,
         {
           method: 'POST',
           headers: {
@@ -100,7 +100,7 @@ export const useTrackConsignment = () => {
       }
 
       const response = await fetch(
-        `${SUPABASE_URL}/functions/v1/courier/track`,
+        `${FUNCTIONS_URL}/courier/track`,
         {
           method: 'POST',
           headers: {

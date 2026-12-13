@@ -1380,7 +1380,7 @@ const Settings = () => {
                             ✓ Scheduled: Daily alerts at {scheduledTime} (BST)
                           </p>
                           <p className="text-muted-foreground mb-2">
-                            To activate scheduled alerts, you need to run a SQL command in your Supabase dashboard:
+                            Scheduled alerts run from the server scheduler. Copy the setup note if you need it:
                           </p>
                           <div className="flex gap-2">
                             <Button
@@ -1392,26 +1392,12 @@ const Settings = () => {
                                 navigator.clipboard.writeText(setupSql);
                                 toast({
                                   title: 'SQL copied to clipboard',
-                                  description: 'Paste it in your Supabase SQL Editor',
+                                  description: 'Server cron entry copied',
                                 });
                               }}
                             >
                               <Copy className="h-4 w-4 mr-1" />
-                              Copy Setup SQL
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              asChild
-                            >
-                              <a
-                                href="https://supabase.com/dashboard/project/sbacmnvdafjupoxjbjsj/sql/new"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <ExternalLink className="h-4 w-4 mr-1" />
-                                Open SQL Editor
-                              </a>
+                              Copy setup note
                             </Button>
                           </div>
                         </div>
