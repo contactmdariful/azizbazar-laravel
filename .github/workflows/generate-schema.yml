@@ -1,0 +1,44 @@
+name: Generate Laravel migrations from live schema (schema only, read-only)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/pg2laravel.py"
+      - ".github/workflows/generate-schema.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install psql and jq
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client jq
+      - name: Read catalog (table/column definitions only, no row data)
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          q() { psql "$DB_URL" -v ON_ERROR_STOP=1 -At -c "$1"; }
+          BASES="select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE'"
+          q "select coalesce(json_agg(x),'[]') from (select table_name, column_name, ordinal_position, data_type, udt_name, character_maximum_length, numeric_precision, numeric_scale, is_nullable, column_default, is_identity, is_generated from information_schema.columns where table_schema='public' and table_name in ($BASES) order by table_name, ordinal_position) x" > /tmp/columns.json
+          q "select coalesce(json_agg(x),'[]') from (select t.typname, json_agg(e.enumlabel order by e.enumsortorder) as labels from pg_type t join pg_enum e on e.enumtypid=t.oid join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' group by t.typname) x" > /tmp/enums.json
+          q "select coalesce(json_agg(x),'[]') from (select c.conrelid::regclass::text as tbl, c.conname, c.contype::text as contype, pg_get_constraintdef(c.oid) as def, array(select a.attname::text from unnest(c.conkey) with ordinality k(n,o) join pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.o) as cols, c.confrelid::regclass::text as reftbl, array(select a.attname::text from unnest(c.confkey) with ordinality k(n,o) join pg_attribute a on a.attrelid=c.confrelid and a.attnum=k.n order by k.o) as refcols, c.confdeltype::text as deltype, c.confupdtype::text as updtype from pg_constraint c join pg_namespace n on n.oid=c.connamespace join pg_class r on r.oid=c.conrelid where n.nspname='public' and r.relkind='r' and c.contype in ('p','u','f','c')) x" > /tmp/constraints.json
+          q "select coalesce(json_agg(x),'[]') from (select tablename, indexname, indexdef from pg_indexes where schemaname='public' and tablename in ($BASES)) x" > /tmp/indexes.json
+          jq -n --slurpfile c /tmp/columns.json --slurpfile e /tmp/enums.json --slurpfile k /tmp/constraints.json --slurpfile i /tmp/indexes.json '{columns:$c[0],enums:$e[0],constraints:$k[0],indexes:$i[0]}' > /tmp/catalog.json
+          echo "catalog bytes: $(wc -c < /tmp/catalog.json)"
+      - name: Generate migrations
+        run: |
+          rm -f backend/database/migrations/2026_12_14_*.php
+          python3 tools/pg2laravel.py /tmp/catalog.json backend/database/migrations docs/schema-report.md
+      - name: Commit generated files
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add backend/database/migrations docs/schema-report.md
+          git commit -m "Generate migrations from live schema" || echo "no change"
+          git pull --rebase -q origin main || true
+          git push || true
