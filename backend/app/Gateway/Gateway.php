@@ -19,8 +19,12 @@ final class Gateway
     /** @return array{data: mixed, count: ?int, error: ?array} */
     public function run(array $req): array
     {
+        \App\Domain\Ctx::begin($this->access);
         try {
             return $this->dispatch($req);
+        } catch (\App\Domain\DomainException $e) {
+            $e = new GatewayException($e->getMessage(), $e->pgCode);
+            return ['data' => null, 'count' => null, 'error' => ['message' => $e->getMessage(), 'code' => $e->pgCode, 'details' => null, 'hint' => null]];
         } catch (GatewayException $e) {
             return ['data' => null, 'count' => null, 'error' => ['message' => $e->getMessage(), 'code' => $e->pgCode, 'details' => $e->details, 'hint' => null]];
         }
@@ -462,8 +466,8 @@ final class Gateway
                         throw new GatewayException("new row violates row-level security policy for table \"$table\"", '42501');
                     }
                     unset($row[$pk[0] ?? '']);
-                    if ($uq->update($row)) {
-                        $id = []; foreach ($pk as $c) { $id[$c] = $existingArr[$c]; }
+                    $id = []; foreach ($pk as $c) { $id[$c] = $existingArr[$c]; }
+                    if (\App\Domain\Writer::update($table, $id, $row)) {
                         $new = $this->fetchByPk($table, $id);
                         if (! $this->checkRow($table, 'update', $new)) { throw new GatewayException("new row violates row-level security policy for table \"$table\"", '42501'); }
                         $result[] = $new;
@@ -471,12 +475,12 @@ final class Gateway
                     continue;
                 }
                 try {
-                    DB::table($table)->insert($row);
+                    $written = \App\Domain\Writer::insert($table, $row);
                 } catch (\Illuminate\Database\QueryException $e) {
                     throw $this->mapDbError($e, $table);
                 }
                 $id = [];
-                foreach ($pk as $c) { $id[$c] = $row[$c] ?? DB::getPdo()->lastInsertId(); }
+                foreach ($pk as $c) { $id[$c] = $written[$c] ?? $row[$c]; }
                 $new = $pk ? $this->fetchByPk($table, $id) : $this->castOut($table, $row);
                 if (! $new || ! $this->checkRow($table, 'insert', $new)) {
                     throw new GatewayException("new row violates row-level security policy for table \"$table\"", '42501');
@@ -511,10 +515,8 @@ final class Gateway
         DB::transaction(function () use ($table, $req, $pk, $vals, &$result) {
             $ids = $this->writeQuery($table, $req, 'update')->get($pk ?: ['*'])->map(fn ($r) => (array) $r)->all();
             foreach ($ids as $id) {
-                $uq = DB::table($table);
-                foreach ($pk as $c) { $uq->where($c, $id[$c]); }
                 try {
-                    $uq->update($vals);
+                    \App\Domain\Writer::update($table, array_intersect_key($id, array_flip($pk)), $vals);
                 } catch (\Illuminate\Database\QueryException $e) {
                     throw $this->mapDbError($e, $table);
                 }
@@ -535,10 +537,8 @@ final class Gateway
         DB::transaction(function () use ($table, $req, $pk, &$result) {
             $rows = $this->writeQuery($table, $req, 'delete')->get()->map(fn ($r) => $this->castOut($table, (array) $r))->all();
             foreach ($rows as $r) {
-                $dq = DB::table($table);
-                foreach ($pk as $c) { $dq->where($c, $r[$c]); }
                 try {
-                    $dq->delete();
+                    \App\Domain\Writer::delete($table, array_intersect_key($r, array_flip($pk)));
                 } catch (\Illuminate\Database\QueryException $e) {
                     throw $this->mapDbError($e, $table);
                 }
