@@ -48,7 +48,7 @@ MANIFEST="$WEB/.azizbazar-manifest"
 if [ -f "$MANIFEST" ]; then
   while IFS= read -r f; do [ -n "$f" ] && [ "$f" != "storage" ] && rm -rf "$WEB/$f"; done < "$MANIFEST"
 else
-  others=$(find "$WEB" -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known ! -name default_index.html ! -name index.html ! -name .htaccess -printf '%f ' 2>/dev/null || true)
+  others=$(find "$WEB" -mindepth 1 -maxdepth 1 ! -name cgi-bin ! -name .well-known ! -name default_index.html ! -name index.html ! -name .htaccess ! -name php.ini ! -name .user.ini ! -name error_log -printf '%f ' 2>/dev/null || true)
   if [ -n "$others" ]; then echo "ABORT: $WEB already has files not from this project ($others). Not touching it."; exit 4; fi
   rm -f "$WEB/index.html" "$WEB/default_index.html" "$WEB/.htaccess"
 fi
