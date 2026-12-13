@@ -17,3 +17,9 @@ Route::prefix('auth')->middleware('throttle:60,1')->group(function () {
     Route::post('/recover', [\App\Http\Controllers\AuthController::class, 'recover']);
     Route::post('/verify-recovery', [\App\Http\Controllers\AuthController::class, 'verifyRecovery']);
 });
+
+Route::post('/storage/{bucket}/upload', [\App\Http\Controllers\StorageController::class, 'upload'])->middleware('throttle:120,1');
+Route::post('/storage/{bucket}/remove', [\App\Http\Controllers\StorageController::class, 'remove']);
+Route::post('/storage/{bucket}/list', [\App\Http\Controllers\StorageController::class, 'list']);
+Route::post('/storage/{bucket}/sign', [\App\Http\Controllers\StorageController::class, 'sign']);
+Route::get('/storage/signed/{bucket}/{path}', [\App\Http\Controllers\StorageController::class, 'signed'])->where('path', '.*');

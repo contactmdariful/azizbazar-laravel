@@ -1,0 +1,49 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class StorageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function login(string $email, ?string $role = null): array
+    {
+        $u = User::create(['email' => $email, 'password' => 'pass1234']);
+        if ($role) { DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $u->id, 'role' => $role]); }
+        return [$u, ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'pass1234'])->json('data.session.access_token')]];
+    }
+
+    public function test_buckets_follow_the_live_policies(): void
+    {
+        Storage::fake('public'); Storage::fake('local');
+        [, $staff] = $this->login('s@example.com', 'super_admin');
+        [$u, $reseller] = $this->login('r@example.com');
+        $img = UploadedFile::fake()->image('a.jpg');
+        // anonymous / non-staff cannot upload product images
+        $this->post('/api/storage/product-images/upload', ['path' => 'x/a.jpg', 'file' => $img])->assertStatus(403);
+        $this->post('/api/storage/product-images/upload', ['path' => 'x/a.jpg', 'file' => $img], $reseller)->assertStatus(403);
+        $this->post('/api/storage/product-images/upload', ['path' => 'x/a.jpg', 'file' => $img], $staff)->assertOk();
+        $this->post('/api/storage/product-images/upload', ['path' => 'x/a.jpg', 'file' => $img], $staff)->assertStatus(409);
+        $this->post('/api/storage/product-images/upload', ['path' => 'x/a.jpg', 'file' => $img, 'upsert' => 'true'], $staff)->assertOk();
+        $this->get('/storage/v1/object/public/product-images/x/a.jpg')->assertOk();
+        $this->get('/storage/v1/object/public/reseller-avatars/x')->assertStatus(404);
+        // reseller avatar: only own folder, private, signed URL works
+        $this->post('/api/storage/reseller-avatars/upload', ['path' => "{$u->id}/me.png", 'file' => UploadedFile::fake()->image('me.png')], $reseller)->assertOk();
+        $this->post('/api/storage/reseller-avatars/upload', ['path' => 'someone-else/me.png', 'file' => UploadedFile::fake()->image('me.png')], $reseller)->assertStatus(403);
+        $url = $this->postJson('/api/storage/reseller-avatars/sign', ['path' => "{$u->id}/me.png"], $reseller)->assertOk()->json('signedURL');
+        $this->get($url)->assertOk();
+        $this->get(str_replace('sig=', 'sig=00', $url))->assertStatus(403);
+        $this->postJson('/api/storage/return-inspections/sign', ['path' => 'a.jpg'], $reseller)->assertStatus(404);
+        $this->assertCount(1, $this->postJson('/api/storage/product-images/list', ['path' => 'x'], $staff)->assertOk()->json());
+        $this->postJson('/api/storage/product-images/remove', ['paths' => ['x/a.jpg']], $staff)->assertOk();
+        $this->get('/storage/v1/object/public/product-images/x/a.jpg')->assertStatus(404);
+    }
+}
