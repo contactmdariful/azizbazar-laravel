@@ -26,6 +26,13 @@ const browserNew = await chromium.launch({ args: [`--host-resolver-rules=MAP ${H
 
 const viewports = { desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } };
 
+{
+  const t = await open(browserNew, true, viewports.desktop);
+  const r = await t.page.goto(`${BASE}/api/health`, { timeout: 60000 }).catch((e) => ({ err: String(e) }));
+  const addr = r.serverAddr ? await r.serverAddr() : null;
+  log(`new-server health: status=${r.status ? r.status() : r.err} body=${r.text ? (await r.text()).slice(0, 80) : ''} server-addr-matches-new-ip=${addr ? addr.ipAddress === NEW_IP : 'n/a'}`);
+  await t.ctx.close();
+}
 // discover real pages from the live home page
 const probe = await open(browserLive, false, viewports.desktop);
 await probe.page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 });
