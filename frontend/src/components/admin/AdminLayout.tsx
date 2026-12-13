@@ -10,7 +10,8 @@ import AdminBreadcrumb from './AdminBreadcrumb';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useMyProfile } from '@/hooks/useMyProfile';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,6 +30,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   const isMobile = useIsMobile();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, signOut, userRoles } = useAuth();
+  const { profile } = useMyProfile();
   
   const primaryRole = userRoles.includes('super_admin') ? 'Super Admin' 
     : userRoles.includes('admin') ? 'Admin'
@@ -38,7 +40,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     
     : 'Member';
 
-  const userInitials = user?.email?.slice(0, 2).toUpperCase() || 'AD';
+  const userInitials = (profile?.display_name || user?.email || 'AD').slice(0, 2).toUpperCase();
 
   if (isMobile) {
     return (
@@ -60,11 +62,14 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           
           <OrderNotificationBell />
           
-          <Avatar className="h-8 w-8">
-            <AvatarFallback className="bg-primary text-primary-foreground text-xs">
-              {userInitials}
-            </AvatarFallback>
-          </Avatar>
+          <Link to="/admin/my-profile">
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={profile?.avatar_url || undefined} />
+              <AvatarFallback className="bg-primary text-primary-foreground text-xs">
+                {userInitials}
+              </AvatarFallback>
+            </Avatar>
+          </Link>
         </header>
         
         <main className="flex-1 p-4 overflow-auto">
@@ -104,6 +109,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="gap-2 pl-2 pr-3">
                     <Avatar className="h-8 w-8">
+                      <AvatarImage src={profile?.avatar_url || undefined} />
                       <AvatarFallback className="bg-primary text-primary-foreground text-xs font-medium">
                         {userInitials}
                       </AvatarFallback>
@@ -124,6 +130,9 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/admin/my-profile">আমার প্রোফাইল</Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/admin/settings">Settings</Link>
                   </DropdownMenuItem>

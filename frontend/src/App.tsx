@@ -100,6 +100,7 @@ const AdminIncome = lazyRetry(() => import("./pages/admin/Income"));
 const AdminExpenses = lazyRetry(() => import("./pages/admin/Expenses"));
 const AdminReports = lazyRetry(() => import("./pages/admin/Reports"));
 const AdminTeamManagement = lazyRetry(() => import("./pages/admin/TeamManagement"));
+const AdminMyProfile = lazyRetry(() => import("./pages/admin/MyProfile"));
 const AdminRolesPermissions = lazyRetry(() => import("./pages/admin/RolesPermissions"));
 const AdminActivityLog = lazyRetry(() => import("./pages/admin/ActivityLog"));
 const AdminResellers = lazyRetry(() => import("./pages/admin/Resellers"));
@@ -337,6 +338,14 @@ const App = () => (
                       element={
                         <ProtectedRoute requireAdmin>
                           <AdminReports />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/my-profile"
+                      element={
+                        <ProtectedRoute>
+                          <AdminMyProfile />
                         </ProtectedRoute>
                       }
                     />

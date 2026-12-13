@@ -17,6 +17,7 @@ class FunctionsController extends Controller
         'email-service' => \App\Functions\EmailService::class,
         'send-sms' => \App\Functions\SendSms::class,
         'manage-team' => \App\Functions\ManageTeam::class,
+        'my-profile' => \App\Functions\MyProfile::class,
         'manage-resellers' => \App\Functions\ManageResellers::class,
         'order-status-notification' => \App\Functions\OrderStatusNotification::class,
         'ad-consent' => \App\Functions\AdConsent::class,

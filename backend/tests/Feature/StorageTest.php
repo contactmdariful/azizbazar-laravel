@@ -21,6 +21,23 @@ class StorageTest extends TestCase
         return [$u, ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'pass1234'])->json('data.session.access_token')]];
     }
 
+    public function test_team_avatars_own_folder_or_admin(): void
+    {
+        Storage::fake('public');
+        [$support, $supportH] = $this->login('sup@example.com', 'support');
+        [, $adminH] = $this->login('admin@example.com', 'admin');
+        $img = UploadedFile::fake()->image('a.jpg');
+
+        // a staff member can upload their own avatar
+        $this->post('/api/storage/team-avatars/upload', ['path' => "{$support->id}/avatar.jpg", 'file' => $img], $supportH)->assertOk();
+        // but not into someone else's folder
+        $this->post('/api/storage/team-avatars/upload', ['path' => 'someone-else/avatar.jpg', 'file' => UploadedFile::fake()->image('b.jpg')], $supportH)->assertStatus(403);
+        // an admin (team.manage) can manage any staff member's avatar
+        $this->post('/api/storage/team-avatars/upload', ['path' => "{$support->id}/avatar.jpg", 'file' => UploadedFile::fake()->image('c.jpg'), 'upsert' => 'true'], $adminH)->assertOk();
+        // it's a public bucket: anyone can read it, even signed out
+        $this->get("/storage/v1/object/public/team-avatars/{$support->id}/avatar.jpg")->assertOk();
+    }
+
     public function test_buckets_follow_the_live_policies(): void
     {
         Storage::fake('public'); Storage::fake('local');

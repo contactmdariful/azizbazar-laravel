@@ -22,6 +22,13 @@ final class Access
         return $this->userId ? 'authenticated' : 'anon';
     }
 
+    /** Same check ManageTeam uses: only admin/super_admin manage other staff accounts (and their avatars). */
+    public function isTeamAdmin(): bool
+    {
+        if (! $this->userId) { return false; }
+        return DB::table('user_roles')->where('user_id', $this->userId)->whereIn('role', ['super_admin', 'admin'])->exists();
+    }
+
     public function isStaff(): bool
     {
         if (! $this->userId) {
