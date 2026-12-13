@@ -69,10 +69,16 @@ cd "$APP"
 "$PHP" artisan event:cache || true
 echo "MIGRATIONS: $("$PHP" artisan migrate:status --no-interaction 2>/dev/null | grep -c Ran) ran"
 
-# ---- scheduler cron (idempotent): courier sync, stock alerts
+# ---- scheduler cron: ONLY after cut-over (before that the old system still runs courier sync / SMS;
+# running both would double-notify customers). Marker file is created by the cut-over workflow.
 LINE="* * * * * $PHP $APP/artisan schedule:run >> /dev/null 2>&1 # azizbazar-scheduler"
-( crontab -l 2>/dev/null | grep -v 'azizbazar-scheduler' || true; echo "$LINE" ) | crontab -
-echo "CRON=installed"
+if [ -f ~/"$APP_DIR"/shared/CUTOVER_DONE ]; then
+  ( crontab -l 2>/dev/null | grep -v 'azizbazar-scheduler' || true; echo "$LINE" ) | crontab -
+  echo "CRON=installed (live)"
+else
+  ( crontab -l 2>/dev/null | grep -v 'azizbazar-scheduler' || true ) | crontab -
+  echo "CRON=not installed (staging: old system still owns courier sync and SMS)"
+fi
 
 rm -rf "$IN"
 echo "INSTALL_OK"
