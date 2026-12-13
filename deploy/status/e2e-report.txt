@@ -1,0 +1,20 @@
+# Live vs new server 2026-12-13T21:00:27Z commit a059cb2
+pages: / /shop?featured=true /cart /checkout /track-order /login /reseller /contact
+desktop /                            pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+desktop /shop?featured=true          pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+desktop /cart                        pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+desktop /checkout                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+desktop /track-order                 pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+desktop /login                       pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+desktop /reseller                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+desktop /contact                     pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+mobile  /                            pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+mobile  /shop?featured=true          pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+mobile  /cart                        pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+mobile  /checkout                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+mobile  /track-order                 pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+mobile  /login                       pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+mobile  /reseller                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+mobile  /contact                     pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
+worst pixel diff 0%  pages-with-problems=14
+E2E_REVIEW
