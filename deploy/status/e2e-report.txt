@@ -1,65 +1,37 @@
-# Live vs new server 2026-12-13T21:24:29Z commit 3a4566f
+# Live vs new server 2026-12-13T21:32:07Z commit ee00640
 new-server health: status=200 body={"ok":true,"app":"azizbazar","db":true} server-addr-matches-new-ip=true
 pages: / /shop?featured=true /cart /checkout /track-order /login /reseller /contact
-    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com,anrlqqvuxfsktjwgzisj.supabase.co,images.unsplash.com api-calls-new=17 api-calls-live=17 images-new=28 images-live=28 text-len=3325/3325
-desktop /                            pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=15 api-calls-live=15 images-new=52 images-live=52 text-len=17936/17936
-desktop /shop?featured=true          pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1259/1259
-desktop /cart                        pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1259/1259
-desktop /checkout                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com,anrlqqvuxfsktjwgzisj.supabase.co api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1290/1290
-desktop /track-order                 pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com,images.unsplash.com api-calls-new=17 api-calls-live=17 images-new=38 images-live=28 text-len=3325/3325
+desktop /                            pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=15 api-calls-live=15 images-new=52 images-live=52 text-len=17936/17936
+desktop /shop?featured=true          pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1259/1259
+desktop /cart                        pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1259/1259
+desktop /checkout                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1290/1290
+desktop /track-order                 pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
     hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=2 api-calls-live=2 images-new=0 images-live=0 text-len=41/41
 desktop /login                       pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1388/1388
-desktop /reseller                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com,anrlqqvuxfsktjwgzisj.supabase.co api-calls-new=13 api-calls-live=13 images-new=2 images-live=2 text-len=1507/1507
-desktop /contact                     pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com,anrlqqvuxfsktjwgzisj.supabase.co,images.unsplash.com api-calls-new=17 api-calls-live=17 images-new=28 images-live=28 text-len=3251/3251
-mobile  /                            pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=15 api-calls-live=15 images-new=24 images-live=24 text-len=17498/17498
-mobile  /shop?featured=true          pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1185/1185
-mobile  /cart                        pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1185/1185
-mobile  /checkout                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com,anrlqqvuxfsktjwgzisj.supabase.co api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1216/1216
-mobile  /track-order                 pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1388/1388
+desktop /reseller                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=13 api-calls-live=13 images-new=2 images-live=2 text-len=1507/1507
+desktop /contact                     pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com,images.unsplash.com api-calls-new=17 api-calls-live=17 images-new=28 images-live=28 text-len=3251/3251
+mobile  /                            pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=15 api-calls-live=15 images-new=24 images-live=24 text-len=17498/17498
+mobile  /shop?featured=true          pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1185/1185
+mobile  /cart                        pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1185/1185
+mobile  /checkout                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1216/1216
+mobile  /track-order                 pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
     hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=2 api-calls-live=2 images-new=0 images-live=0 text-len=41/41
 mobile  /login                       pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1314/1314
-mobile  /reseller                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-    hosts-new=azizbazar.com,fonts.googleapis.com,anrlqqvuxfsktjwgzisj.supabase.co,fonts.gstatic.com api-calls-new=13 api-calls-live=13 images-new=2 images-live=2 text-len=1433/1433
-mobile  /contact                     pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=1
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474808969.png
-    supabase-url /storage/v1/object/public/branding/logo/logo-1792474812847.png
-worst pixel diff 0%  pages-with-problems=14
-E2E_REVIEW
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=12 api-calls-live=12 images-new=2 images-live=2 text-len=1314/1314
+mobile  /reseller                    pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+    hosts-new=azizbazar.com,fonts.googleapis.com,fonts.gstatic.com api-calls-new=13 api-calls-live=13 images-new=2 images-live=2 text-len=1433/1433
+mobile  /contact                     pixel-diff=0.00%  new-server-errors=0 js-errors=0 supabase-hosts-called=0
+worst pixel diff 0%  pages-with-problems=0
+E2E_OK
