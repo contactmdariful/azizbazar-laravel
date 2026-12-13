@@ -1,0 +1,73 @@
+name: Migrate data from Supabase (read-only source) to the new server
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/export_supabase.py"
+      - "deploy/remote-import.sh"
+      - ".github/workflows/migrate-data.yml"
+      - "deploy/migrate.trigger"
+
+concurrency:
+  group: migrate
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary
+
+      - name: Export from Supabase (SELECT only, read-only transaction)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python tools/export_supabase.py "$RUNNER_TEMP/export" | tee /tmp/export.log
+
+      - name: Prepare SSH key
+        env:
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          PASS: ${{ secrets.SSH_KEY_PASSPHRASE }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -n "$PASS" ]; then ssh-keygen -p -P "$PASS" -N "" -f ~/.ssh/id_deploy >/dev/null 2>&1 || echo "KEY_UNLOCK_FAILED"; fi
+
+      - name: Ship over SSH and import
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER_NAME: ${{ secrets.SSH_USER }}
+        run: |
+          SSH="ssh -i $HOME/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=30 $USER_NAME@$HOST"
+          $SSH 'rm -rf ~/azizbazar-data && mkdir -p ~/azizbazar-data'
+          tar cf - -C "$RUNNER_TEMP/export" . | $SSH 'tar xf - -C ~/azizbazar-data'
+          set +e
+          $SSH 'bash -s' < deploy/remote-import.sh > /tmp/import.log 2>&1
+          echo "exit=$?" >> /tmp/import.log
+          set -e
+          {
+            echo "# Data migration report $(date -u +%Y-%m-%dT%H:%M:%SZ) commit ${GITHUB_SHA::7}"
+            cat /tmp/export.log
+            sed -E "s#${HOST}#<host>#g; s#/home/[A-Za-z0-9_]+#~#g" /tmp/import.log | grep -v "post-quantum\|store now\|openssh.com\|upgraded"
+          } > migration-report.txt
+          cat migration-report.txt
+
+      - name: Save report to repo (counts only, no data)
+        if: always()
+        run: |
+          mkdir -p deploy/status
+          [ -f migration-report.txt ] && cp migration-report.txt deploy/status/migration-report.txt || echo "failed before report (export or ssh step)" > deploy/status/migration-report.txt
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add deploy/status/migration-report.txt
+          git commit -m "Migration report" || echo "no change"
+          git pull --rebase -q origin main || true
+          git push || true
