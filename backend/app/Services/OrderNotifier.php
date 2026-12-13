@@ -81,7 +81,7 @@ final class OrderNotifier
                 $claimed = DB::table('order_tracking')->where('order_id', $orderId)->whereNull('purchase_sent_at')->update(['purchase_sent_at' => self::now(), 'purchase_event_time' => $tr->purchase_event_time ?: self::now()]);
                 if (! $claimed) { return; }
             } else {
-                try { DB::table('order_tracking')->insert(['id' => (string) Str::uuid(), 'order_id' => $orderId, 'purchase_sent_at' => self::now()]); } catch (\Throwable) { return; }
+                try { DB::table('order_tracking')->insert(['order_id' => $orderId, 'purchase_sent_at' => self::now()]); } catch (\Throwable) { return; }
                 $tr = DB::table('order_tracking')->where('order_id', $orderId)->first();
             }
             $items = DB::table('order_items')->where('order_id', $orderId)->get(['product_id', 'quantity', 'product_price'])->filter(fn ($i) => $i->product_id)->values();
@@ -165,7 +165,7 @@ final class OrderNotifier
                     if (DB::table('order_tracking')->where('order_id', $oid)->exists()) {
                         DB::table('order_tracking')->where('order_id', $oid)->update(['consent_choice_id' => $cid]);
                     } else {
-                        DB::table('order_tracking')->insert(['id' => (string) Str::uuid(), 'order_id' => $oid, 'consent_choice_id' => $cid, 'purchase_event_time' => DB::table('orders')->where('id', $oid)->value('created_at') ?: self::now()]);
+                        DB::table('order_tracking')->insert(['order_id' => $oid, 'consent_choice_id' => $cid, 'purchase_event_time' => DB::table('orders')->where('id', $oid)->value('created_at') ?: self::now()]);
                     }
                 }
                 self::sendPurchase($oid, ! empty($p['chat_consent']) ? 'staff_consent' : 'manual_retry');

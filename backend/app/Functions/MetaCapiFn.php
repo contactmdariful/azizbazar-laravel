@@ -28,7 +28,7 @@ final class MetaCapiFn
         if ($name === 'OrderPlaced' && $order) {
             $o = DB::table('orders')->where('id', $order)->first(['id', 'created_at']);
             if ($o && time() - strtotime($o->created_at . ' UTC') < 1800 && ! DB::table('order_tracking')->where('order_id', $o->id)->exists()) {
-                DB::table('order_tracking')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'fbp' => $user['fbp'] ?? null, 'fbc' => $user['fbc'] ?? null, 'client_ip' => $ip ?: null, 'user_agent' => $ua ?: null,
+                DB::table('order_tracking')->insert(['order_id' => $o->id, 'fbp' => $user['fbp'] ?? null, 'fbc' => $user['fbc'] ?? null, 'client_ip' => $ip ?: null, 'user_agent' => $ua ?: null,
                     'event_source_url' => $b['event_source_url'] ?? null, 'external_id' => $consent['matching'] ? ($user['external_id'] ?? null) : null, 'consent_choice_id' => $b['consent_choice_id'], 'placed_event_id' => $eid]);
             }
         }
