@@ -18,3 +18,9 @@ echo "home_has_public_html: $([ -d ~/public_html ] && echo yes || echo no)"
 echo "--- database server (cPanel UAPI, no credentials used) ---"
 uapi Mysql get_server_information 2>/dev/null | grep -E "^\s+(type|version|host|port):|status:" | sed 's/^ *//' | head -8
 echo "mysql_service_banner: $(mysqladmin version 2>/dev/null | grep -iE 'Server version|Server:' | head -2 | tr '\n' ' ')"
+# probe v4: domains and docroots of this cPanel account (read-only)
+echo "--- domains / docroots ---"
+uapi DomainInfo domains_data 2>/dev/null | grep -E "^\s+(domain|documentroot|type|ip|ipv4|php_version|homedir):|main_domain|addon_domains|sub_domains|parked_domains" | sed 's/^ *//' | head -60
+echo "home_dirs: $(ls -1 ~ 2>/dev/null | head -40 | tr '\n' ' ')"
+echo "ssh_php83_ext: $(/opt/cpanel/ea-php83/root/usr/bin/php -m 2>/dev/null | grep -iE '^(pdo_mysql|mbstring|openssl|curl|zip|gd|intl|fileinfo|bcmath|xml|tokenizer|ctype)$' | tr '\n' ' ')"
+echo "php83_proc_open: $(/opt/cpanel/ea-php83/root/usr/bin/php -r 'echo function_exists("proc_open")?"yes":"no";')"
