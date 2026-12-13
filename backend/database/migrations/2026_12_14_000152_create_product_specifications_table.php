@@ -15,7 +15,7 @@ return new class extends Migration
             $table->uuid('product_id');
             $table->text('spec_key');
             $table->text('spec_value');
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->dateTime('created_at', 6)->useCurrent();
         });
     }

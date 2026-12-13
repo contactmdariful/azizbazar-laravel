@@ -25,7 +25,7 @@ return new class extends Migration
             $table->text('customer_address');
             $table->text('notes')->nullable();
             $table->text('admin_notes')->nullable();
-            integer('risk_score')->default(0);
+            $table->integer('risk_score')->default(0);
             $table->boolean('is_flagged')->default(false);
             $table->uuid('courier_id')->nullable();
             $table->string('consignment_id', 255)->nullable();

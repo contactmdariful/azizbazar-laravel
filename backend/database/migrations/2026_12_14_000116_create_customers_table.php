@@ -19,13 +19,13 @@ return new class extends Migration
             $table->text('city')->nullable();
             $table->text('area')->nullable();
             $table->text('ip_address')->nullable();
-            integer('risk_score')->default(0);
+            $table->integer('risk_score')->default(0);
             $table->boolean('is_blocked')->default(false);
             $table->text('block_reason')->nullable();
             $table->text('notes')->nullable();
-            integer('total_orders')->default(0);
-            integer('successful_orders')->default(0);
-            integer('cancelled_orders')->default(0);
+            $table->integer('total_orders')->default(0);
+            $table->integer('successful_orders')->default(0);
+            $table->integer('cancelled_orders')->default(0);
             $table->boolean('is_deleted')->default(false);
             $table->dateTime('deleted_at', 6)->nullable();
             $table->dateTime('created_at', 6)->useCurrent();

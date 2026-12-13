@@ -15,9 +15,9 @@ return new class extends Migration
             $table->uuid('token');
             $table->dateTime('created_at', 6)->useCurrent();
             $table->dateTime('used_at', 6)->nullable();
-            integer('checked')->nullable();
-            integer('updated')->nullable();
-            integer('errors')->nullable();
+            $table->integer('checked')->nullable();
+            $table->integer('updated')->nullable();
+            $table->integer('errors')->nullable();
             $table->unique(['token']);
         });
     }

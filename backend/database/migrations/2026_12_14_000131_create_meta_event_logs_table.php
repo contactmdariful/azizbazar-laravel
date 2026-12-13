@@ -17,7 +17,7 @@ return new class extends Migration
             $table->text('event_id')->nullable();
             $table->text('trigger')->nullable();
             $table->text('result');
-            integer('http_status')->nullable();
+            $table->integer('http_status')->nullable();
             $table->decimal('value', 20, 6)->nullable();
             $table->json('response')->nullable();
             $table->dateTime('created_at', 6)->useCurrent();

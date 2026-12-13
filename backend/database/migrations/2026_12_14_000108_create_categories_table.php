@@ -18,7 +18,7 @@ return new class extends Migration
             $table->uuid('parent_id')->nullable();
             $table->text('image_url')->nullable();
             $table->boolean('is_active')->default(true);
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->dateTime('created_at', 6)->useCurrent();
             $table->dateTime('updated_at', 6)->useCurrent();
             $table->unique(['slug']);

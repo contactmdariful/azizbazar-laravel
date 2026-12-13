@@ -14,7 +14,7 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->uuid('product_id');
             $table->text('size');
-            integer('stock')->default(0);
+            $table->integer('stock')->default(0);
         });
     }
 

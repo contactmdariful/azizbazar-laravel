@@ -16,7 +16,7 @@ return new class extends Migration
             $table->text('display_name')->default(DB::raw('(\'নমুনা ক্রেতা\')'));
             $table->text('location')->nullable();
             $table->boolean('is_active')->default(true);
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->dateTime('created_at', 6)->useCurrent();
             $table->dateTime('updated_at', 6)->useCurrent();
             $table->index(['is_active', 'sort_order']);

@@ -18,7 +18,7 @@ return new class extends Migration
             $table->decimal('product_price', 20, 6)->default(0);
             $table->text('size')->nullable();
             $table->text('color')->nullable();
-            integer('quantity')->default(1);
+            $table->integer('quantity')->default(1);
             $table->decimal('total', 20, 6)->default(0);
             $table->decimal('cost_price', 20, 6)->nullable()->default(0);
             $table->dateTime('created_at', 6)->useCurrent();

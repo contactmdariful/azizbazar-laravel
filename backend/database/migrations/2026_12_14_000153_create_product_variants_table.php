@@ -15,7 +15,7 @@ return new class extends Migration
             $table->uuid('product_id');
             $table->uuid('size_id')->nullable();
             $table->uuid('color_id')->nullable();
-            integer('stock')->default(0);
+            $table->integer('stock')->default(0);
             $table->text('sku_suffix')->nullable();
             $table->dateTime('created_at', 6)->useCurrent();
         });

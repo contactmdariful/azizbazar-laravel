@@ -15,7 +15,7 @@ return new class extends Migration
             $table->uuid('product_id');
             $table->text('image_url');
             $table->text('alt_text')->nullable();
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->dateTime('created_at', 6)->useCurrent();
         });
     }

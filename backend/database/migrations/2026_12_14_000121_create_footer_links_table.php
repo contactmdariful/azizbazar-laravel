@@ -15,7 +15,7 @@ return new class extends Migration
             $table->text('title_en');
             $table->text('url');
             $table->text('group_name_en')->default(DB::raw('(\'Links\')'));
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->boolean('is_active')->nullable()->default(true);
             $table->dateTime('created_at', 6)->useCurrent();
         });

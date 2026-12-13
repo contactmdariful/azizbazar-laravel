@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('sizes', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->text('name');
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->boolean('is_active')->default(true);
             $table->dateTime('created_at', 6)->useCurrent();
         });

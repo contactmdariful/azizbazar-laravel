@@ -16,9 +16,9 @@ return new class extends Migration
             $table->uuid('product_size_id')->nullable();
             $table->uuid('variant_id')->nullable();
             $table->text('size')->nullable();
-            integer('previous_stock')->nullable()->default(0);
-            integer('new_stock')->nullable()->default(0);
-            integer('adjustment')->nullable()->default(0);
+            $table->integer('previous_stock')->nullable()->default(0);
+            $table->integer('new_stock')->nullable()->default(0);
+            $table->integer('adjustment')->nullable()->default(0);
             $table->text('reason')->nullable();
             $table->text('notes')->nullable();
             $table->uuid('adjusted_by')->nullable();

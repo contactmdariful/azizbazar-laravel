@@ -19,7 +19,7 @@ return new class extends Migration
             $table->text('account_type')->default(DB::raw('(\'personal\')'));
             $table->text('instructions_bn')->nullable();
             $table->boolean('is_enabled')->default(true);
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->boolean('require_transaction_id')->default(true);
             $table->boolean('require_sender_number')->default(true);
             $table->boolean('allow_screenshot')->default(true);

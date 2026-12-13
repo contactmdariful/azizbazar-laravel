@@ -19,8 +19,8 @@ return new class extends Migration
             $table->text('rider_name')->nullable();
             $table->text('rider_phone')->nullable();
             $table->text('notes')->nullable();
-            integer('parcel_count')->default(0);
-            integer('handed_count')->default(0);
+            $table->integer('parcel_count')->default(0);
+            $table->integer('handed_count')->default(0);
             $table->uuid('created_by')->nullable();
             $table->text('created_by_name')->nullable();
             $table->dateTime('handed_over_at', 6)->nullable();

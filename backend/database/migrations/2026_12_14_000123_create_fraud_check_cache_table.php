@@ -13,10 +13,10 @@ return new class extends Migration
         Schema::create('fraud_check_cache', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('phone', 255);
-            integer('rating')->default(0);
-            integer('total_deliveries')->default(0);
-            integer('successful_deliveries')->default(0);
-            integer('failed_deliveries')->default(0);
+            $table->integer('rating')->default(0);
+            $table->integer('total_deliveries')->default(0);
+            $table->integer('successful_deliveries')->default(0);
+            $table->integer('failed_deliveries')->default(0);
             $table->json('courier_data')->nullable();
             $table->text('source')->nullable()->default(DB::raw('(\'new_customer\')'));
             $table->boolean('is_fallback')->nullable()->default(true);

@@ -15,7 +15,7 @@ return new class extends Migration
             $table->uuid('menu_id');
             $table->text('title_en');
             $table->text('url');
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->uuid('parent_id')->nullable();
             $table->boolean('is_active')->nullable()->default(true);
             $table->dateTime('created_at', 6)->useCurrent();

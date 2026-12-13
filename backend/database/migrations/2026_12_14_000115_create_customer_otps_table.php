@@ -16,7 +16,7 @@ return new class extends Migration
             $table->text('otp_code');
             $table->dateTime('expires_at', 6);
             $table->boolean('verified')->default(false);
-            integer('attempts')->default(0);
+            $table->integer('attempts')->default(0);
             $table->dateTime('created_at', 6)->useCurrent();
         });
     }

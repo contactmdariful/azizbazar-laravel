@@ -15,7 +15,7 @@ return new class extends Migration
             $table->uuid('product_id');
             $table->text('customer_name');
             $table->text('customer_phone')->nullable();
-            integer('rating')->default(5);
+            $table->integer('rating')->default(5);
             $table->text('comment')->nullable();
             $table->text('review_text')->nullable();
             $table->boolean('is_approved')->default(false);

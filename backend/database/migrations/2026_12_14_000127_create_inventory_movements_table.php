@@ -14,11 +14,11 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->uuid('product_id')->nullable();
             $table->uuid('variant_id')->nullable();
-            integer('quantity');
+            $table->integer('quantity');
             $table->text('stock_bucket')->default(DB::raw('(\'saleable\')'));
             $table->text('action');
-            integer('stock_before')->nullable();
-            integer('stock_after')->nullable();
+            $table->integer('stock_before')->nullable();
+            $table->integer('stock_after')->nullable();
             $table->uuid('source_order_id')->nullable();
             $table->uuid('return_id')->nullable();
             $table->uuid('return_item_id')->nullable();

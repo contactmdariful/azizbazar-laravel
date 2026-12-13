@@ -16,7 +16,7 @@ return new class extends Migration
             $table->text('title_en')->nullable();
             $table->text('subtitle_en')->nullable();
             $table->boolean('is_visible')->default(true);
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->json('settings')->nullable()->default(DB::raw('(\'{}\')'));
             $table->dateTime('created_at', 6)->useCurrent();
             $table->dateTime('updated_at', 6)->useCurrent();

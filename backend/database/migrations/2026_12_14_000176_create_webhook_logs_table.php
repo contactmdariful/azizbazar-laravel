@@ -31,7 +31,7 @@ return new class extends Migration
             $table->json('request_headers')->nullable();
             $table->json('response_sent')->nullable();
             $table->text('ip_address')->nullable();
-            integer('retry_count')->nullable()->default(0);
+            $table->integer('retry_count')->nullable()->default(0);
             $table->dateTime('processed_at', 6)->nullable();
             $table->dateTime('updated_at', 6)->nullable()->useCurrent();
             $table->dateTime('created_at', 6)->useCurrent();

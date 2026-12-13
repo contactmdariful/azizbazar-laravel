@@ -14,7 +14,7 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->text('title');
             $table->text('youtube_video_id');
-            integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(0);
             $table->boolean('is_published')->default(true);
             $table->uuid('created_by');
             $table->dateTime('created_at', 6)->useCurrent();
