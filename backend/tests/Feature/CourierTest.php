@@ -52,4 +52,17 @@ class CourierTest extends TestCase
         $this->assertSame('delivered', DB::table('orders')->where('id', $oid)->value('status'));
         $this->assertSame(1, DB::table('courier_tracking_events')->where('order_id', $oid)->count());
     }
+
+    public function test_steadfast_webhook(): void
+    {
+        $cid = (string) Str::uuid(); $oid = (string) Str::uuid();
+        DB::table('couriers')->insert(['id' => $cid, 'name' => 'Steadfast', 'code' => 'steadfast', 'api_key' => 'k', 'api_secret' => 's', 'webhook_secret' => 'whs', 'is_active' => 1]);
+        DB::table('orders')->insert(['id' => $oid, 'customer_id' => $this->cust(), 'order_number' => 'AB3', 'customer_name' => 'X', 'customer_phone' => '01700000000', 'customer_address' => 'Dhaka', 'status' => 'shipped', 'total' => 500, 'subtotal' => 500, 'courier_id' => $cid, 'consignment_id' => '88', 'tracking_code' => 'TC88']);
+        $p = ['consignment_id' => '88', 'status' => 'delivered', 'notification_type' => 'delivery_status', 'invoice' => 'AB3'];
+        $this->postJson('/api/functions/courier-webhook/steadfast', $p, ['Authorization' => 'Bearer bad'])->assertStatus(401);
+        $this->postJson('/api/functions/courier-webhook/steadfast', $p, ['Authorization' => 'Bearer whs'])->assertOk()->assertJson(['new_status' => 'delivered']);
+        $this->postJson('/api/functions/courier-webhook/steadfast', $p, ['Authorization' => 'Bearer whs'])->assertOk()->assertJson(['duplicate' => true]);
+        $this->assertSame('delivered', DB::table('orders')->where('id', $oid)->value('status'));
+        $this->assertSame('paid', DB::table('orders')->where('id', $oid)->value('payment_status'));
+    }
 }

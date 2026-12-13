@@ -21,6 +21,7 @@ class FunctionsController extends Controller
         'order-status-notification' => \App\Functions\OrderStatusNotification::class,
         'ad-consent' => \App\Functions\AdConsent::class,
         'courier' => \App\Functions\Courier::class,
+        'courier-webhook' => \App\Functions\CourierWebhook::class,
         'meta-capi' => \App\Functions\MetaCapiFn::class,
     ];
 
