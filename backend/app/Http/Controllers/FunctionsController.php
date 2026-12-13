@@ -16,6 +16,8 @@ class FunctionsController extends Controller
         'customer-auth' => \App\Functions\CustomerAuth::class,
         'email-service' => \App\Functions\EmailService::class,
         'send-sms' => \App\Functions\SendSms::class,
+        'manage-team' => \App\Functions\ManageTeam::class,
+        'manage-resellers' => \App\Functions\ManageResellers::class,
     ];
 
     public function __invoke(Request $request, string $name): JsonResponse
