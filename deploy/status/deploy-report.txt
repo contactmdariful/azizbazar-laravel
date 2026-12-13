@@ -1,4 +1,4 @@
-# Deploy report 2026-12-13T21:17:26Z commit 37250ca
+# Deploy report 2026-12-13T21:34:39Z commit f9789bf
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -17,7 +17,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
    INFO  Events cached successfully.  
 
 MIGRATIONS: 81 ran
-CRON=installed
+CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
