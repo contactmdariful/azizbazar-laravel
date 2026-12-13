@@ -47,7 +47,7 @@ agg = {}
 for key, sql in {
     "orders_total_sum": "select coalesce(sum(total),0)::text from public.orders",
     "order_items_qty_sum": "select coalesce(sum(quantity),0)::text from public.order_items",
-    "products_stock_sum": "select coalesce(sum(stock),0)::text from public.products",
+    "variants_stock_sum": "select coalesce(sum(stock),0)::text from public.product_variants",
 }.items():
     try:
         cur.execute(sql); agg[key] = cur.fetchone()[0]

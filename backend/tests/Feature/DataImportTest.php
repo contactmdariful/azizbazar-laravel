@@ -20,7 +20,7 @@ class DataImportTest extends TestCase
         $uid = '11111111-1111-4111-8111-111111111111';
         file_put_contents("$d/auth_users.ndjson", json_encode(['id' => $uid, 'email' => 'a@b.c', 'phone' => '', 'encrypted_password' => '$2a$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyz01234', 'email_confirmed_at' => '2026-01-02T03:04:05.123456+00:00', 'raw_app_meta_data' => ['provider' => 'email'], 'raw_user_meta_data' => new \stdClass, 'created_at' => '2026-01-02T09:04:05+06:00', 'updated_at' => '2026-01-02T03:04:05+00:00']) . "\n");
         file_put_contents("$d/customers.ndjson", json_encode(['id' => '22222222-2222-4222-8222-222222222222', 'name' => 'Rahim', 'phone' => '01711111111', 'is_blocked' => true, 'notes' => 'https://anrlqqvuxfsktjwgzisj.supabase.co/storage/v1/object/public/product-images/a.png', 'created_at' => '2026-01-02T09:04:05+06:00', 'updated_at' => '2026-01-02T03:04:05+00:00', 'unknown_col' => 1]) . "\n");
-        file_put_contents("$d/_counts.json", json_encode(['counts' => ['auth_users' => 1, 'customers' => 1], 'aggregates' => ['orders_total_sum' => '0', 'order_items_qty_sum' => '0', 'products_stock_sum' => '0']]));
+        file_put_contents("$d/_counts.json", json_encode(['counts' => ['auth_users' => 1, 'customers' => 1], 'aggregates' => ['orders_total_sum' => '0', 'order_items_qty_sum' => '0', 'variants_stock_sum' => '0']]));
 
         $this->artisan('data:import', ['dir' => $d])->assertExitCode(0);
 

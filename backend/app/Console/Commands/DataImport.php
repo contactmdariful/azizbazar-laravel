@@ -66,7 +66,7 @@ class DataImport extends Command
         }
         DB::statement('SET FOREIGN_KEY_CHECKS=1');
 
-        foreach (['orders_total_sum' => ['orders', 'sum(total)'], 'order_items_qty_sum' => ['order_items', 'sum(quantity)'], 'products_stock_sum' => ['products', 'sum(stock)']] as $k => [$t, $expr]) {
+        foreach (['orders_total_sum' => ['orders', 'sum(total)'], 'order_items_qty_sum' => ['order_items', 'sum(quantity)'], 'variants_stock_sum' => ['product_variants', 'sum(stock)']] as $k => [$t, $expr]) {
             $want = $meta['aggregates'][$k] ?? null;
             $have = DB::table($t)->selectRaw("coalesce($expr,0) as v")->value('v');
             $okAgg = $want !== null && abs((float) $want - (float) $have) < 0.005;
