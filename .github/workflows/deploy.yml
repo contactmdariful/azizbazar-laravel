@@ -119,8 +119,8 @@ jobs:
             echo "# Deploy report $(date -u +%Y-%m-%dT%H:%M:%SZ) commit ${GITHUB_SHA::7}"
             cat /tmp/install.safe
             echo "--- smoke (served by this server for $D, DNS not required) ---"
-            $SSH "for p in /api/health / /sitemap.xml /storage/v1/object/public/product-images/none.png; do printf '%s -> ' \$p; curl -sk -o /dev/null -w '%{http_code} %{content_type}\n' --resolve $D:443:127.0.0.1 https://$D\$p; done" 2>&1 | grep -v "post-quantum\|store now\|openssh.com\|upgraded"
-            $SSH "curl -sk --resolve $D:443:127.0.0.1 https://$D/api/health" 2>/dev/null; echo
+            $SSH "IP=\$(echo \$SSH_CONNECTION | awk '{print \$3}'); for p in /api/health / /sitemap.xml /storage/v1/object/public/product-images/none.png; do printf '%s -> ' \$p; curl -sk -o /dev/null -w '%{http_code} %{content_type}\n' --resolve $D:443:\$IP https://$D\$p; done" 2>&1 | grep -v "post-quantum\|store now\|openssh.com\|upgraded"
+            $SSH "IP=\$(echo \$SSH_CONNECTION | awk '{print \$3}'); curl -sk --resolve $D:443:\$IP https://$D/api/health" 2>/dev/null; echo
           } > deploy-report.txt
           cat deploy-report.txt
 
