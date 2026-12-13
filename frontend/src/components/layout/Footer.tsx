@@ -5,7 +5,6 @@ import { useSiteInfo } from '@/hooks/useSettings';
 import { useFooterSettings, useFooterLinks } from '@/hooks/useFooterSettings';
 import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import { openCookieSettings } from '@/lib/adConsent';
 
 const Footer = () => {
   const { t } = useLanguage();
@@ -45,7 +44,6 @@ const Footer = () => {
   return (
     <footer className="border-t border-border pb-20 md:pb-0">
       <div className="bg-background text-foreground px-4 py-2 flex justify-center gap-4">
-        <Button variant="link" onClick={openCookieSettings}>Cookie settings</Button>
         <Button variant="link" asChild><Link to="/page/privacy-policy">Privacy policy</Link></Button>
       </div>
       {/* Main footer */}

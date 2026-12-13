@@ -6,8 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Lock, Eye, Shield, Cookie } from 'lucide-react';
 import DOMPurify from 'dompurify';
-import { AD_NOTICE, NOTICE_VERSION, openCookieSettings } from '@/lib/adConsent';
-import { Button } from '@/components/ui/button';
+import { AD_NOTICE, NOTICE_VERSION } from '@/lib/adConsent';
 
 const highlights = [
   {
@@ -23,12 +22,12 @@ const highlights = [
   {
     icon: Shield,
     title: 'Advertising Data Sharing',
-    description: 'Meta receives permitted advertising activity; customer matching requires your separate acceptance.',
+    description: 'Meta receives advertising measurement activity automatically; customer matching requires us to turn it on separately.',
   },
   {
     icon: Cookie,
     title: 'Cookie Policy',
-    description: 'Advertising cookies are optional where consent is required. You can change your choice in Cookie settings.',
+    description: 'Advertising measurement runs automatically for this store; customer matching (sharing contact details with Meta) stays off unless we enable it ourselves.',
   },
 ];
 
@@ -75,8 +74,7 @@ const PrivacyPolicy = () => {
         <section className="space-y-3" aria-label="Meta advertising privacy">
           <h2 className="text-2xl font-semibold">Meta advertising and your choices</h2>
           <p>{AD_NOTICE}</p>
-          <p className="text-sm text-muted-foreground">We retain a visitor reference, timestamp, region, notice version and each choice, including withdrawals, to document permission. Customer matching values are not saved in your browser. Hashing is not anonymization. These choices cover website orders, not separate CRM or phone-call leads; those require their own recorded permission before sharing. Notice version: {NOTICE_VERSION}.</p>
-          <Button variant="outline" onClick={openCookieSettings}>Cookie settings</Button>
+          <p className="text-sm text-muted-foreground">We retain a visitor reference, timestamp, region and notice version to document that measurement is active. Customer matching values are not saved in your browser. Hashing is not anonymization. These choices cover website orders, not separate CRM or phone-call leads; those require their own recorded permission before sharing. Notice version: {NOTICE_VERSION}.</p>
         </section>
         {content && (
           <Card className="overflow-hidden">
