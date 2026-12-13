@@ -14,3 +14,4 @@ echo "memory_mb: $(free -m 2>/dev/null | awk '/Mem:/{print $2}')"
 echo "disk_free: $(df -h ~ 2>/dev/null | awk 'NR==2{print $4}')"
 echo "home_has_public_html: $([ -d ~/public_html ] && echo yes || echo no)"
 # probe v2
+# probe v3
