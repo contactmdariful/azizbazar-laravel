@@ -1,26 +1,48 @@
-name: Check server SSH connection (no changes)
+name: Check server (read-only report)
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/check-server.yml"
+      - "deploy/probe.sh"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Prepare SSH key
         env:
           KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-      - name: Connect and print basic info only
+      - name: Run probe on server (reads versions only, changes nothing)
         env:
           HOST: ${{ secrets.SSH_HOST }}
           PORT: ${{ secrets.SSH_PORT }}
           USER_NAME: ${{ secrets.SSH_USER }}
         run: |
-          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes "$USER_NAME@$HOST" \
-            'echo "connected as: $(whoami)"; php -v 2>/dev/null | head -1 || echo "php: not in PATH"; (mysql --version 2>/dev/null || echo "mysql client: not found"); (composer --version 2>/dev/null | head -1 || echo "composer: not found"); (node -v 2>/dev/null || echo "node: not found"); nproc 2>/dev/null; free -m 2>/dev/null | head -2; df -h ~ | tail -1'
+          mkdir -p deploy/status
+          {
+            echo "# Server probe, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            if ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 "$USER_NAME@$HOST" 'bash -s' < deploy/probe.sh 2>&1; then
+              echo "SSH_RESULT=ok"
+            else
+              echo "SSH_RESULT=failed (exit $?)"
+            fi
+          } > deploy/status/server-probe.txt 2>&1 || true
+          cat deploy/status/server-probe.txt | sed -E "s#${HOST}#<host>#g"
+      - name: Save report to repo
+        run: |
+          sed -i -E "s#${{ secrets.SSH_HOST }}#<host>#g; s#${{ secrets.SSH_USER }}#<user>#g" deploy/status/server-probe.txt
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add deploy/status/server-probe.txt
+          git commit -m "Server probe report" || echo "no change"
+          git pull --rebase -q origin main || true
+          git push || true
