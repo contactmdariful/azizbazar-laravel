@@ -204,6 +204,7 @@ for t in tables:
         elif c["contype"] == "c":
             notes["check_constraints"].append(f"{t}: {c['def']}")
     uniq_cols = {tuple(c["cols"]) for c in cons[t] if c["contype"] in ("u", "p")}
+    emitted = {("unique", tuple(c["cols"])) for c in cons[t] if c["contype"] == "u"}
     for i in idxs[t]:
         d = i["indexdef"]
         pi = parse_index(d)
@@ -222,6 +223,10 @@ for t in tables:
             else:
                 notes["partial_index_as_full_index"].append(f"{t}: {d}")
         kw = "unique" if is_u else "index"
+        sig = (kw, tuple(parts))
+        if sig in emitted or ("unique", tuple(parts)) in emitted:
+            notes["duplicate_index_skipped"].append(f"{t}: {d}"); continue
+        emitted.add(sig)
         lines.append(f"$table->{kw}([" + ", ".join(php_str(x) for x in parts) + "]);")
     for c in cons[t]:
         if c["contype"] == "f":
