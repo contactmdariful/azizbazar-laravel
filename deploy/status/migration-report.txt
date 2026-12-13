@@ -1,5 +1,5 @@
-# Data migration report 2026-12-13T20:59:32Z commit 52e448f
-tables 76 rows 31697 objects 1133 failed 6
+# Data migration report 2026-12-13T21:26:29Z commit 3a4566f
+tables 76 rows 31698 objects 1133 failed 6
 == files
 bucket branding: 19 files, 2.1M
 bucket product-images: 1108 files, 173M
@@ -81,7 +81,7 @@ team_profiles                      source=1      imported=1      failed=0    ok
 theme_settings                     source=0      imported=0      failed=0    ok
 user_permissions                   source=0      imported=0      failed=0    ok
 user_roles                         source=2      imported=2      failed=0    ok
-webhook_logs                       source=13771  imported=13771  failed=0    ok
+webhook_logs                       source=13772  imported=13772  failed=0    ok
 check orders_total_sum       source=123390 target=123390.000000 ok
 check order_items_qty_sum    source=197 target=197 ok
 check variants_stock_sum     source=39439 target=39439 ok
