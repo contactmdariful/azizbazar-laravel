@@ -160,6 +160,11 @@ Tables converted: 76; foreign keys: 53
 - purchase_notification_settings.page_targets
 - purchase_notification_settings.real_statuses
 
+## duplicate_index_skipped (3)
+- orders: CREATE INDEX idx_orders_invoice_share_token ON public.orders USING btree (invoice_share_token) WHERE (invoice_share_token IS NOT NULL)
+- orders: CREATE INDEX idx_orders_order_number ON public.orders USING btree (order_number)
+- orders: CREATE INDEX idx_orders_active_created ON public.orders USING btree (created_at DESC) WHERE (NOT is_deleted)
+
 ## auth_uid_default_app_side (1)
 - reseller_tutorials.created_by
 

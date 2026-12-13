@@ -73,11 +73,9 @@ return new class extends Migration
             $table->text('held_by_name')->nullable();
             $table->unique(['order_number']);
             $table->unique(['invoice_share_token']);
-            $table->index(['invoice_share_token']);
             $table->index(['reseller_id']);
             $table->index(['status', 'created_at']);
             $table->index(['created_at']);
-            $table->index(['order_number']);
             $table->index(['tracking_code']);
             $table->index(['consignment_id']);
             $table->index(['courier_id']);
@@ -85,7 +83,6 @@ return new class extends Migration
             $table->index(['pickup_status']);
             $table->index(['return_status']);
             $table->index(['customer_phone']);
-            $table->index(['created_at']);
         });
     }
 
