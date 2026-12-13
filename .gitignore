@@ -1,0 +1,13 @@
+# secrets and data must never be committed (this repo is public)
+.env
+.env.*
+!.env.example
+*.sql
+*.dump
+*.sql.gz
+*.pem
+id_*
+node_modules/
+dist/
+vendor/
+storage/*.key

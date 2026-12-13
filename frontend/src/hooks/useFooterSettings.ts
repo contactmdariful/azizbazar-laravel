@@ -1,0 +1,210 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+
+export interface FooterSettings {
+  id: string;
+  contact_phone: string | null;
+  contact_email: string | null;
+  contact_address: string | null;
+  facebook_url: string | null;
+  instagram_url: string | null;
+  youtube_url: string | null;
+  tiktok_url: string | null;
+  whatsapp_number: string | null;
+  copyright_text_en: string | null;
+  about_text_en: string | null;
+  payment_methods: string | null;
+  whatsapp_message: string | null;
+}
+
+export interface FooterLink {
+  id: string;
+  group_name_en: string;
+  title_en: string;
+  url: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export const useFooterSettings = () => {
+  return useQuery({
+    queryKey: ['footer-settings'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('footer_settings')
+        .select('*')
+        .maybeSingle();
+      
+      if (error) throw error;
+      return data as FooterSettings | null;
+    },
+  });
+};
+
+export const useUpdateFooterSettings = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (updates: Partial<FooterSettings>) => {
+      const { data: existing } = await supabase
+        .from('footer_settings')
+        .select('id')
+        .maybeSingle();
+      
+      if (existing) {
+        const { error } = await supabase
+          .from('footer_settings')
+          .update(updates)
+          .eq('id', existing.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('footer_settings')
+          .insert([updates]);
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['footer-settings'] });
+    },
+  });
+};
+
+export const useFooterLinks = () => {
+  return useQuery({
+    queryKey: ['footer-links'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('footer_links')
+        .select('*')
+        .order('group_name_en', { ascending: true })
+        .order('sort_order', { ascending: true });
+      
+      if (error) throw error;
+      return data as FooterLink[];
+    },
+  });
+};
+
+export const useCreateFooterLink = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (link: Omit<FooterLink, 'id'>) => {
+      const { error } = await supabase
+        .from('footer_links')
+        .insert([link]);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['footer-links'] });
+    },
+  });
+};
+
+export const useUpdateFooterLink = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async ({ id, updates }: { id: string; updates: Partial<FooterLink> }) => {
+      const { error } = await supabase
+        .from('footer_links')
+        .update(updates)
+        .eq('id', id);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['footer-links'] });
+    },
+  });
+};
+
+export const useDeleteFooterLink = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('footer_links')
+        .delete()
+        .eq('id', id);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['footer-links'] });
+    },
+  });
+};
+
+export const useReorderFooterLinks = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (links: { id: string; sort_order: number }[]) => {
+      const updates = links.map(({ id, sort_order }) => 
+        supabase
+          .from('footer_links')
+          .update({ sort_order })
+          .eq('id', id)
+      );
+      
+      const results = await Promise.all(updates);
+      const error = results.find(r => r.error)?.error;
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['footer-links'] });
+    },
+  });
+};
+
+export const useNewsletterSubscribers = () => {
+  return useQuery({
+    queryKey: ['newsletter-subscribers'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('newsletter_subscribers')
+        .select('*')
+        .order('subscribed_at', { ascending: false });
+      
+      if (error) throw error;
+      return data;
+    },
+  });
+};
+
+export const useDeleteNewsletterSubscriber = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('newsletter_subscribers')
+        .delete()
+        .eq('id', id);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['newsletter-subscribers'] });
+    },
+  });
+};
+
+export const useNewsletterSubscribe = () => {
+  return useMutation({
+    mutationFn: async (email: string) => {
+      const { error } = await supabase
+        .from('newsletter_subscribers' as any)
+        .insert([{ email }]);
+      
+      if (error) {
+        if (error.code === '23505') throw new Error('Already subscribed');
+        throw error;
+      }
+    },
+  });
+};

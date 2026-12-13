@@ -1,0 +1,35 @@
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import type { MetaTrackingPublicConfig } from '@/lib/metaPixel';
+
+/**
+ * Fetches public Meta tracking config from site_settings.
+ * NEVER returns the access token — that stays server-side only.
+ */
+export const useMetaTrackingConfig = () => {
+  return useQuery<MetaTrackingPublicConfig | null>({
+    queryKey: ['meta-tracking-config'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', 'meta_tracking_config')
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) return null;
+
+      const raw = data.value as Record<string, any>;
+
+      return {
+        pixel_id: raw.pixel_id || '',
+        browser_pixel_enabled: raw.browser_pixel_enabled ?? false,
+        server_capi_enabled: raw.server_capi_enabled ?? false,
+        debug_enabled: raw.debug_enabled ?? false,
+        test_event_code: raw.test_event_code || '',
+        site_url: raw.site_url || '',
+      };
+    },
+    staleTime: 5 * 60 * 1000, // cache 5 min
+  });
+};

@@ -1,0 +1,26 @@
+name: Check server SSH connection (no changes)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prepare SSH key
+        env:
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+      - name: Connect and print basic info only
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER_NAME: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes "$USER_NAME@$HOST" \
+            'echo "connected as: $(whoami)"; php -v 2>/dev/null | head -1 || echo "php: not in PATH"; (mysql --version 2>/dev/null || echo "mysql client: not found"); (composer --version 2>/dev/null | head -1 || echo "composer: not found"); (node -v 2>/dev/null || echo "node: not found"); nproc 2>/dev/null; free -m 2>/dev/null | head -2; df -h ~ | tail -1'

@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import ResellerCatalog from '@/components/reseller/ResellerCatalog';
+import ResellerAccount from '@/components/reseller/ResellerAccount';
+import ResellerNewOrder from '@/components/reseller/ResellerNewOrder';
+import ResellerOrders from '@/components/reseller/ResellerOrders';
+import ResellerWallet from '@/components/reseller/ResellerWallet';
+import ResellerOverview from '@/components/reseller/ResellerOverview';
+import ResellerReports from '@/components/reseller/ResellerReports';
+import ResellerFraudChecker from '@/components/reseller/ResellerFraudChecker';
+import ResellerTutorials from '@/components/reseller/ResellerTutorials';
+import { ResellerSection, hasUnverifiedContacts } from '@/components/reseller/reseller-utils';
+import { BarChart3, Bell, BookOpen, Boxes, ChevronDown, CircleUserRound, ClipboardList, Clock, LayoutDashboard, Loader2, LogOut, Menu, PlusCircle, ShieldCheck, Store, Wallet, X, XCircle } from 'lucide-react';
+import '@fontsource/sora/600.css';
+import '@fontsource/manrope/400.css';
+import '@fontsource/manrope/500.css';
+import '@fontsource/manrope/600.css';
+
+export const useMyReseller = () => {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ['my-reseller', user?.id], enabled: !!user, queryFn: async () => { const { data, error } = await (supabase as any).from('resellers').select('*').eq('user_id', user?.id).maybeSingle(); if (error) throw error; return data; } });
+};
+
+const navigation: Array<{ id: ResellerSection; label: string; icon: any; mobile?: boolean; tone: string }> = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard, mobile: true, tone: 'text-[hsl(268_82%_68%)]' },
+  { id: 'products', label: 'Products', icon: Boxes, mobile: true, tone: 'text-[hsl(32_92%_55%)]' },
+  { id: 'new-order', label: 'New Order', icon: PlusCircle, mobile: true, tone: 'text-[hsl(160_65%_48%)]' },
+  { id: 'orders', label: 'Orders', icon: ClipboardList, mobile: true, tone: 'text-[hsl(205_90%_60%)]' },
+  { id: 'wallet', label: 'Wallet', icon: Wallet, mobile: true, tone: 'text-[hsl(330_75%_62%)]' },
+  { id: 'reports', label: 'Reports', icon: BarChart3, tone: 'text-[hsl(45_95%_55%)]' },
+  { id: 'fraud-checker', label: 'Fraud Checker', icon: ShieldCheck, tone: 'text-[hsl(190_80%_50%)]' },
+  { id: 'tutorials', label: 'Tutorials', icon: BookOpen, tone: 'text-sidebar-primary' },
+  { id: 'account', label: 'Account', icon: CircleUserRound, tone: 'text-[hsl(280_60%_65%)]' },
+];
+
+const ResellerDashboard = () => {
+  const { user, isLoading, signOut } = useAuth();
+  const qc = useQueryClient();
+  const { data: reseller, isLoading: rLoading } = useMyReseller();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('section') as ResellerSection | null;
+  const section = navigation.some((item) => item.id === requested) ? requested as ResellerSection : 'overview';
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!user || rLoading || reseller) return;
+    const raw = localStorage.getItem('reseller_pending_application');
+    if (!raw) return;
+    const f = JSON.parse(raw);
+    (supabase as any).from('resellers').insert({ user_id: user.id, full_name: f.full_name, phone: f.phone, email: user.email, business_name: f.business_name, page_url: f.page_url || null, address: f.address || null, nid_number: f.nid_number || null }).then(({ error }: any) => { if (!error) { localStorage.removeItem('reseller_pending_application'); qc.invalidateQueries({ queryKey: ['my-reseller'] }); } });
+  }, [user, rLoading, reseller, qc]);
+
+  const unverified = hasUnverifiedContacts(reseller);
+  const setSection = (id: ResellerSection) => { setParams(id === 'overview' ? {} : { section: id }); setSidebarOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  if (isLoading || rLoading) return <div className="flex min-h-screen items-center justify-center bg-background"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  if (!user) return <Navigate to="/reseller/login" replace />;
+  if (!reseller) return <Navigate to="/reseller/register" replace />;
+  if (reseller.status !== 'approved') return <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4"><div className="w-full max-w-lg border bg-card p-8 text-center shadow-sm"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">{reseller.status === 'pending' ? <Clock /> : <XCircle />}</div><h1 className="text-2xl font-semibold">{reseller.status === 'pending' ? 'Application under review' : reseller.status === 'rejected' ? 'Application not approved' : 'Account suspended'}</h1><p className="mt-2 text-muted-foreground">{reseller.status === 'pending' ? 'Our team will review your application and contact you soon.' : 'Please contact support for details.'}</p>{reseller.admin_note && <p className="mt-3 text-sm">Note: {reseller.admin_note}</p>}<Button variant="outline" className="mt-6" onClick={signOut}>Sign out</Button></div></div>;
+
+  const content = section === 'tutorials' ? <ResellerTutorials /> : section === 'overview' ? <ResellerOverview reseller={reseller} onOpenOrders={() => setSection('orders')} /> : section === 'products' ? <ResellerCatalog /> : section === 'new-order' ? <ResellerNewOrder /> : section === 'orders' ? <ResellerOrders /> : section === 'wallet' ? <ResellerWallet reseller={reseller} /> : section === 'reports' ? <ResellerReports reseller={reseller} /> : section === 'fraud-checker' ? <ResellerFraudChecker /> : <ResellerAccount reseller={reseller} />;
+
+  return <div className="reseller-workspace min-h-screen bg-muted/30 md:grid md:grid-cols-[250px_1fr]">
+    {sidebarOpen && <Button aria-label="Close navigation" variant="ghost" className="fixed inset-0 z-40 h-auto w-auto rounded-none bg-foreground/30 p-0 hover:bg-foreground/30 md:hidden" onClick={() => setSidebarOpen(false)} />}
+    <aside className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col bg-sidebar text-sidebar-foreground shadow-xl transition-transform md:sticky md:top-0 md:h-screen md:w-auto md:translate-x-0 md:shadow-none ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-5"><Button variant="ghost" className="h-auto min-w-0 justify-start gap-3 p-0 hover:bg-transparent" onClick={() => setSection('overview')}><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground"><Store className="h-5 w-5" /></span><span className="min-w-0 text-left"><strong className="block truncate text-sm">{reseller.business_name}</strong><span className="text-xs text-sidebar-foreground/60">Reseller workspace</span></span></Button><Button size="icon" variant="ghost" className="md:hidden" onClick={() => setSidebarOpen(false)}><X className="h-5 w-5" /></Button></div>
+      <nav className="flex-1 space-y-1 p-3">{navigation.map(({ id, label, icon: Icon, tone }) => <Button key={id} variant="ghost" className={`w-full justify-start gap-3 rounded-xl ${section === id ? 'bg-sidebar-primary text-sidebar-primary-foreground shadow-md' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`} onClick={() => setSection(id)}><Icon className={`h-4 w-4 ${section === id ? 'text-sidebar-primary-foreground' : tone}`} />{label}</Button>)}</nav>
+      <div className="border-t border-sidebar-border p-4"><div className="flex items-center gap-3"><ProfileAvatar reseller={reseller} userId={user.id} /><div className="min-w-0"><p className="truncate text-sm font-medium">{reseller.full_name}</p><p className="truncate text-xs text-sidebar-foreground/60">{reseller.email}</p></div></div></div>
+    </aside>
+    <div className="min-w-0">
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-background/95 px-4 backdrop-blur md:px-6"><div className="flex items-center gap-3"><Button size="icon" variant="ghost" className="md:hidden" onClick={() => setSidebarOpen(true)}><Menu className="h-5 w-5" /></Button><div><p className="text-xs text-muted-foreground">Reseller</p><h1 className="text-base font-semibold">{navigation.find((item) => item.id === section)?.label}</h1></div></div><div className="flex items-center gap-2"><Button size="icon" variant="ghost" onClick={() => setSection('overview')}><Bell className="h-5 w-5" /></Button><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" className="h-10 gap-2 px-2"><ProfileAvatar reseller={reseller} userId={user.id} small /><span className="hidden max-w-[130px] truncate text-sm sm:block">{reseller.full_name}</span><ChevronDown className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-64"><DropdownMenuLabel><p>{reseller.business_name}</p><p className="font-normal text-muted-foreground">{reseller.email}</p><p className={`mt-1 text-xs ${unverified ? 'text-destructive' : 'text-primary'}`}>{unverified ? 'Contacts unverified' : 'Contacts verified'}</p></DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onClick={() => setSection('account')}><CircleUserRound className="mr-2 h-4 w-4" />Edit profile & security</DropdownMenuItem><DropdownMenuItem onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Sign out</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div></header>
+      <main className="mx-auto max-w-[1500px] p-4 pb-24 md:p-6 md:pb-8">{content}</main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">{navigation.filter((item) => item.mobile).map(({ id, label, icon: Icon, tone }) => <Button key={id} variant="ghost" onClick={() => setSection(id)} className={`flex h-16 rounded-none flex-col items-center justify-center gap-1 p-0 text-[10px] ${section === id ? 'text-primary' : 'text-muted-foreground'}`}><span className={`flex h-8 w-12 items-center justify-center rounded-full ${section === id ? 'bg-primary/15' : ''}`}><Icon className={`h-5 w-5 ${section === id ? 'text-primary' : tone}`} /></span><span>{label}</span></Button>)}</nav>
+    </div>
+  </div>;
+};
+
+const ProfileAvatar = ({ reseller, userId, small = false }: { reseller: any; userId: string; small?: boolean }) => {
+  const [url, setUrl] = useState('');
+  useEffect(() => { if (!reseller.avatar_url) return; supabase.storage.from('reseller-avatars').createSignedUrl(reseller.avatar_url, 3600).then(({ data }) => setUrl(data?.signedUrl || '')); }, [reseller.avatar_url, userId]);
+  return <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/15 font-semibold text-primary ring-2 ring-primary/40 ${small ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm'}`}>{url ? <img src={url} alt="" className="h-full w-full object-cover" /> : reseller.full_name?.slice(0, 1)?.toUpperCase()}</span>;
+};
+
+export default ResellerDashboard;

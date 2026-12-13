@@ -1,0 +1,1 @@
+export { customerOrderNote } from '../../supabase/functions/_shared/order-notes';
