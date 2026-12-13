@@ -1,8 +1,107 @@
-# Deploy report 2026-12-13T20:31:10Z commit 5a9ee95
+# Deploy report 2026-12-13T20:34:08Z commit f687af2
 DOCROOT=azizbazar.com
-APP_KEY=generated
-ABORT: ~/azizbazar.com already has files not from this project (php.ini .user.ini ). Not touching it.
-exit=4
+
+   INFO  Preparing database.  
+
+  Creating migration table ....................................... 8.94ms DONE
+
+   INFO  Running migrations.  
+
+  0001_01_01_000000_create_users_table .......................... 19.74ms DONE
+  0001_01_01_000001_create_cache_table ........................... 8.24ms DONE
+  0001_01_01_000002_create_jobs_table ........................... 12.34ms DONE
+  2026_12_13_195118_create_personal_access_tokens_table .......... 8.43ms DONE
+  2026_12_14_000101_create_abandoned_checkouts_table ............. 1.76ms DONE
+  2026_12_14_000102_create_activity_logs_table ................... 2.35ms DONE
+  2026_12_14_000103_create_ad_consent_choices_table .............. 3.61ms DONE
+  2026_12_14_000104_create_announcement_bar_table ................ 1.54ms DONE
+  2026_12_14_000105_create_banners_table ......................... 1.50ms DONE
+  2026_12_14_000106_create_blocked_entries_table ................. 1.36ms DONE
+  2026_12_14_000107_create_brands_table .......................... 3.37ms DONE
+  2026_12_14_000108_create_categories_table ...................... 3.51ms DONE
+  2026_12_14_000109_create_colors_table .......................... 1.52ms DONE
+  2026_12_14_000110_create_contact_messages_table ................ 1.68ms DONE
+  2026_12_14_000111_create_courier_sync_runs_table ............... 3.37ms DONE
+  2026_12_14_000112_create_courier_tracking_events_table ......... 5.89ms DONE
+  2026_12_14_000113_create_couriers_table ........................ 1.66ms DONE
+  2026_12_14_000114_create_customer_auth_tokens_table ............ 1.50ms DONE
+  2026_12_14_000115_create_customer_otps_table ................... 1.45ms DONE
+  2026_12_14_000116_create_customers_table ....................... 1.96ms DONE
+  2026_12_14_000117_create_email_logs_table ...................... 1.62ms DONE
+  2026_12_14_000118_create_email_settings_table .................. 1.86ms DONE
+  2026_12_14_000119_create_expense_categories_table .............. 1.50ms DONE
+  2026_12_14_000120_create_expenses_table ........................ 2.03ms DONE
+  2026_12_14_000121_create_footer_links_table .................... 1.52ms DONE
+  2026_12_14_000122_create_footer_settings_table ................. 1.89ms DONE
+  2026_12_14_000123_create_fraud_check_cache_table ............... 3.72ms DONE
+  2026_12_14_000124_create_homepage_sections_table ............... 1.67ms DONE
+  2026_12_14_000125_create_income_categories_table ............... 1.64ms DONE
+  2026_12_14_000126_create_incomes_table ......................... 1.99ms DONE
+  2026_12_14_000127_create_inventory_movements_table ............. 8.81ms DONE
+  2026_12_14_000128_create_manual_payment_methods_table .......... 3.88ms DONE
+  2026_12_14_000129_create_menu_items_table ...................... 1.60ms DONE
+  2026_12_14_000130_create_menus_table ........................... 1.55ms DONE
+  2026_12_14_000131_create_meta_event_logs_table ................. 3.57ms DONE
+  2026_12_14_000132_create_meta_tracking_config_table ............ 1.74ms DONE
+  2026_12_14_000133_create_newsletter_subscribers_table .......... 2.98ms DONE
+  2026_12_14_000134_create_order_advance_payments_table .......... 5.67ms DONE
+  2026_12_14_000135_create_order_courier_notes_table ............. 7.95ms DONE
+  2026_12_14_000136_create_order_events_table .................... 4.30ms DONE
+  2026_12_14_000137_create_order_items_table ..................... 2.02ms DONE
+  2026_12_14_000138_create_order_limit_notifications_table ....... 1.67ms DONE
+  2026_12_14_000139_create_order_return_items_table .............. 4.74ms DONE
+  2026_12_14_000140_create_order_returns_table ................... 3.53ms DONE
+  2026_12_14_000141_create_order_tracking_table .................. 1.71ms DONE
+  2026_12_14_000142_create_orders_table ......................... 34.03ms DONE
+  2026_12_14_000143_create_payments_table ........................ 1.55ms DONE
+  2026_12_14_000144_create_permissions_table ..................... 3.31ms DONE
+  2026_12_14_000145_create_pickup_batch_items_table .............. 5.10ms DONE
+  2026_12_14_000146_create_pickup_batches_table .................. 3.71ms DONE
+  2026_12_14_000147_create_product_categories_table .............. 1.45ms DONE
+  2026_12_14_000148_create_product_images_table .................. 1.46ms DONE
+  2026_12_14_000149_create_product_reseller_prices_table ......... 1.80ms DONE
+  2026_12_14_000150_create_product_reviews_table ................. 1.72ms DONE
+  2026_12_14_000151_create_product_sizes_table ................... 1.37ms DONE
+  2026_12_14_000152_create_product_specifications_table .......... 1.44ms DONE
+  2026_12_14_000153_create_product_variants_table ................ 1.43ms DONE
+  2026_12_14_000154_create_products_table ........................ 3.72ms DONE
+  2026_12_14_000155_create_purchase_notification_entries_table ... 3.35ms DONE
+  2026_12_14_000156_create_purchase_notification_settings_table .. 1.80ms DONE
+  2026_12_14_000157_create_reseller_email_otps_table ............. 3.37ms DONE
+  2026_12_14_000158_create_reseller_notices_table ................ 5.88ms DONE
+  2026_12_14_000159_create_reseller_payout_accounts_table ........ 3.60ms DONE
+  2026_12_14_000160_create_reseller_payout_otps_table ............ 3.97ms DONE
+  2026_12_14_000161_create_reseller_phone_otps_table ............. 3.82ms DONE
+  2026_12_14_000162_create_reseller_settings_table ............... 1.47ms DONE
+  2026_12_14_000163_create_reseller_tutorials_table .............. 3.58ms DONE
+  2026_12_14_000164_create_reseller_withdrawals_table ............ 3.67ms DONE
+  2026_12_14_000165_create_resellers_table ....................... 3.79ms DONE
+  2026_12_14_000166_create_role_permissions_table ................ 1.33ms DONE
+  2026_12_14_000167_create_site_settings_table ................... 3.24ms DONE
+  2026_12_14_000168_create_sizes_table ........................... 1.43ms DONE
+  2026_12_14_000169_create_sms_logs_table ........................ 1.80ms DONE
+  2026_12_14_000170_create_static_pages_table .................... 3.31ms DONE
+  2026_12_14_000171_create_stock_adjustments_table ............... 1.70ms DONE
+  2026_12_14_000172_create_team_profiles_table ................... 1.76ms DONE
+  2026_12_14_000173_create_theme_settings_table .................. 1.86ms DONE
+  2026_12_14_000174_create_user_permissions_table ................ 1.45ms DONE
+  2026_12_14_000175_create_user_roles_table ...................... 1.40ms DONE
+  2026_12_14_000176_create_webhook_logs_table .................... 2.08ms DONE
+  2026_12_14_900000_add_foreign_keys ........................... 214.77ms DONE
+
+
+   INFO  Configuration cached successfully.  
+
+
+   INFO  Routes cached successfully.  
+
+
+   INFO  Events cached successfully.  
+
+MIGRATIONS: 81 ran
+CRON=installed
+INSTALL_OK
+exit=0
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
 /api/health -> 404 text/html
 / -> 200 text/html
@@ -189,7 +288,7 @@ exit=4
 
             <section class="contact-info">
                 
-                Please forward this error screen to azizbazar.com's <a href="mailto:rayhan@kha.icu?subject=Error message []  for 127.0.0.1 requesting azizbazar.com port 443 on Monday, 14-Dec-2026 02:31:17 +06"> WebMaster</a>.
+                Please forward this error screen to azizbazar.com's <a href="mailto:rayhan@kha.icu?subject=Error message []  for 127.0.0.1 requesting azizbazar.com port 443 on Monday, 14-Dec-2026 02:34:14 +06"> WebMaster</a>.
             </section>
 
             <p class="reason-text">The server cannot find the requested page:</p>
