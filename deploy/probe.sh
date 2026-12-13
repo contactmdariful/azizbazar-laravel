@@ -15,3 +15,6 @@ echo "disk_free: $(df -h ~ 2>/dev/null | awk 'NR==2{print $4}')"
 echo "home_has_public_html: $([ -d ~/public_html ] && echo yes || echo no)"
 # probe v2
 # probe v3
+echo "--- database server (cPanel UAPI, no credentials used) ---"
+uapi Mysql get_server_information 2>/dev/null | grep -E "^\s+(type|version|host|port):|status:" | sed 's/^ *//' | head -8
+echo "mysql_service_banner: $(mysqladmin version 2>/dev/null | grep -iE 'Server version|Server:' | head -2 | tr '\n' ' ')"
