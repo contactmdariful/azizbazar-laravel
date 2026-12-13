@@ -14,11 +14,11 @@ const log = (s) => { out.push(s); console.log(s); };
 async function open(browser, mapped, viewport) {
   const ctx = await browser.newContext({ viewport, ignoreHTTPSErrors: true, reducedMotion: 'reduce', locale: 'en-US', serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  const bad = [], reqs = new Set(), errors = [];
+  const bad = [], reqs = new Set(), errors = [], apis = [];
   page.on('requestfailed', (r) => bad.push(`${r.failure()?.errorText} ${r.url().slice(0, 120)}`));
-  page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url().slice(0, 120)}`); reqs.add(new URL(r.url()).host); });
+  page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url().slice(0, 120)}`); reqs.add(new URL(r.url()).host); if (/\/api\//.test(r.url())) apis.push(new URL(r.url()).pathname); });
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
-  return { ctx, page, bad, reqs, errors };
+  return { ctx, page, bad, reqs, errors, apis };
 }
 
 const browserLive = await chromium.launch();
@@ -55,6 +55,9 @@ for (const [vname, vp] of Object.entries(viewports)) {
     const pct = (100 * n / (w * h)).toFixed(2);
     const supa = [...b.reqs].filter((h2) => h2.includes('supabase'));
     const newBad = b.bad.filter((x) => !/favicon/.test(x));
+    const imgs = await b.page.$$eval('img', (i) => i.filter((x) => x.complete && x.naturalWidth > 0).length);
+    const imgsLive = await a.page.$$eval('img', (i) => i.filter((x) => x.complete && x.naturalWidth > 0).length);
+    log(`    hosts-new=${[...b.reqs].join(',')} api-calls-new=${b.apis.length} api-calls-live=${a.apis.length} images-new=${imgs} images-live=${imgsLive} text-len=${(await b.page.innerText('body')).length}/${(await a.page.innerText('body')).length}`);
     log(`${vname.padEnd(7)} ${p.padEnd(28)} pixel-diff=${pct}%  new-server-errors=${newBad.length} js-errors=${b.errors.length} supabase-hosts-called=${supa.length}`);
     newBad.slice(0, 4).forEach((x) => log(`    ! ${x}`));
     b.errors.slice(0, 3).forEach((x) => log(`    js ${x}`));
