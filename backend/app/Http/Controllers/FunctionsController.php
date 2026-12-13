@@ -18,20 +18,25 @@ class FunctionsController extends Controller
         'send-sms' => \App\Functions\SendSms::class,
         'manage-team' => \App\Functions\ManageTeam::class,
         'manage-resellers' => \App\Functions\ManageResellers::class,
+        'order-status-notification' => \App\Functions\OrderStatusNotification::class,
+        'ad-consent' => \App\Functions\AdConsent::class,
+        'courier' => \App\Functions\Courier::class,
+        'meta-capi' => \App\Functions\MetaCapiFn::class,
     ];
 
-    public function __invoke(Request $request, string $name): JsonResponse
+    public function __invoke(Request $request, string $name, ?string $action = null): JsonResponse
     {
         $cls = self::HANDLERS[$name] ?? null;
         if (! $cls) {
             return response()->json(['error' => 'Function not found'], 404);
         }
+        $request->attributes->set('fn_action', $action ?? '');
         $user = null;
         $t = PersonalAccessToken::findToken((string) $request->bearerToken());
         if ($t && $t->can('access') && (! $t->expires_at || $t->expires_at->isFuture())) { $user = $t->tokenable; }
         \App\Domain\Ctx::begin(new \App\Gateway\Access($user?->getKey()));
         try {
-            $r = $cls::handle((array) $request->json()->all(), new FunctionContext($request, $user));
+            $r = $cls::handle($request->isMethod("GET") ? [] : (array) $request->json()->all(), new FunctionContext($request, $user));
         } catch (\Throwable $e) {
             report($e);
             $r = ['status' => 500, 'body' => ['error' => 'Internal server error', 'details' => config('app.debug') ? $e->getMessage() : null]];
