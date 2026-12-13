@@ -1,0 +1,136 @@
+name: Deploy to cPanel (staging on the real domain, DNS untouched)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "deploy/web/**"
+      - "deploy/remote-install.sh"
+      - "deploy/target.env"
+      - ".github/workflows/deploy.yml"
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          extensions: mbstring, pdo_mysql, curl, zip, fileinfo, intl, bcmath
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check secrets exist (names only, values never printed)
+        env:
+          DB_DATABASE: ${{ secrets.DB_DATABASE }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          missing=""
+          for v in DB_DATABASE DB_USERNAME DB_PASSWORD SSH_HOST; do [ -n "${!v}" ] || missing="$missing $v"; done
+          if [ -n "$missing" ]; then echo "MISSING_SECRETS:$missing"; echo "MISSING_SECRETS:$missing" > /tmp/deploy-result.txt; exit 1; fi
+
+      - name: Build backend (production dependencies only)
+        working-directory: backend
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund --no-package-lock
+          npx vite build
+
+      - name: Assemble package
+        env:
+          DB_DATABASE: ${{ secrets.DB_DATABASE }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          set -e
+          . deploy/target.env
+          mkdir -p pkg/web
+          rsync -a --exclude='.env*' --exclude='tests' --exclude='storage/logs/*' --exclude='storage/framework/*/*' --exclude='database/*.sqlite' --exclude='phpunit.xml' backend/ pkg/app/
+          cp -a frontend/dist/. pkg/web/
+          cp deploy/web/htaccess pkg/web/.htaccess
+          cp deploy/web/index.php pkg/web/index.php
+          cp deploy/target.env pkg/target.env
+          # server .env (never committed, never uploaded as an artifact)
+          {
+            echo "APP_NAME=AzizBazar"; echo "APP_ENV=production"; echo "APP_KEY="; echo "APP_DEBUG=false"
+            echo "APP_URL=$PUBLIC_URL"; echo "LOG_CHANNEL=single"; echo "LOG_LEVEL=warning"
+            echo "DB_CONNECTION=mariadb"; echo "DB_HOST=localhost"; echo "DB_PORT=3306"
+            printf 'DB_DATABASE=%s\nDB_USERNAME=%s\nDB_PASSWORD="%s"\n' "$DB_DATABASE" "$DB_USERNAME" "$DB_PASSWORD"
+            echo "SESSION_DRIVER=database"; echo "QUEUE_CONNECTION=database"; echo "CACHE_STORE=database"
+            echo "FILESYSTEM_DISK=local"; echo "BCRYPT_ROUNDS=12"
+          } > pkg/env.new
+          chmod 600 pkg/env.new
+          cp deploy/remote-install.sh pkg/remote-install.sh
+
+      - name: Prepare SSH key
+        env:
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          PASS: ${{ secrets.SSH_KEY_PASSPHRASE }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -n "$PASS" ]; then ssh-keygen -p -P "$PASS" -N "" -f ~/.ssh/id_deploy >/dev/null 2>&1 || echo "KEY_UNLOCK_FAILED"; fi
+
+      - name: Upload and install on the server
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER_NAME: ${{ secrets.SSH_USER }}
+        run: |
+          SSH="ssh -i $HOME/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=30 $USER_NAME@$HOST"
+          $SSH 'rm -rf ~/azizbazar-incoming && mkdir -p ~/azizbazar-incoming'
+          tar czf - -C pkg . | $SSH 'tar xzf - -C ~/azizbazar-incoming'
+          set +e
+          $SSH 'bash ~/azizbazar-incoming/remote-install.sh' > /tmp/install.log 2>&1
+          echo "exit=$?" >> /tmp/install.log
+          set -e
+          sed -E "s#${HOST}#<host>#g; s#/home/[A-Za-z0-9_]+#~#g" /tmp/install.log | grep -v "post-quantum\|store now\|openssh.com\|upgraded" | tee /tmp/install.safe
+
+      - name: Smoke test through the real domain name (no DNS change needed)
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER_NAME: ${{ secrets.SSH_USER }}
+        run: |
+          . deploy/target.env
+          D=${PUBLIC_URL#https://}
+          SSH="ssh -i $HOME/.ssh/id_deploy -p $PORT -o BatchMode=yes -o ConnectTimeout=30 $USER_NAME@$HOST"
+          {
+            echo "# Deploy report $(date -u +%Y-%m-%dT%H:%M:%SZ) commit ${GITHUB_SHA::7}"
+            cat /tmp/install.safe
+            echo "--- smoke (served by this server for $D, DNS not required) ---"
+            $SSH "for p in /api/health / /sitemap.xml /storage/v1/object/public/product-images/none.png; do printf '%s -> ' \$p; curl -sk -o /dev/null -w '%{http_code} %{content_type}\n' --resolve $D:443:127.0.0.1 https://$D\$p; done" 2>&1 | grep -v "post-quantum\|store now\|openssh.com\|upgraded"
+            $SSH "curl -sk --resolve $D:443:127.0.0.1 https://$D/api/health" 2>/dev/null; echo
+          } > deploy-report.txt
+          cat deploy-report.txt
+
+      - name: Save report to repo
+        if: always()
+        run: |
+          mkdir -p deploy/status
+          [ -f deploy-report.txt ] && cp deploy-report.txt deploy/status/deploy-report.txt || cp /tmp/deploy-result.txt deploy/status/deploy-report.txt 2>/dev/null || echo "deploy failed before report (see build step)" > deploy/status/deploy-report.txt
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add deploy/status/deploy-report.txt
+          git commit -m "Deploy report" || echo "no change"
+          git pull --rebase -q origin main || true
+          git push || true
