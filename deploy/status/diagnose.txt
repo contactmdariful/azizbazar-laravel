@@ -1,81 +1,23 @@
-# Server probe, 2026-12-13T20:36:07Z
+# Server probe, 2026-12-13T20:38:00Z
 Warning: Permanently added '[<host>]:41' (ED25519) to the list of known hosts.
 ** WARNING: connection is not using a post-quantum key exchange algorithm.
 ** This session may be vulnerable to "store now, decrypt later" attacks.
 ** The server may need to be upgraded. See https://openssh.com/pq.html
---- docroot listing
-total 232
-drwxr-xr-x  6 <user> <user>  4096 Dec 14 02:34 .
-drwx--x--x 35 <user> <user>  4096 Dec 14 02:34 ..
--rw-rw-r--  1 <user> <user>   174 Dec 14 02:34 .azizbazar-manifest
--rw-r--r--  1 <user> <user>  1147 Dec 14 02:33 .htaccess
--rw-r--r--  1 <user> <user>   380 Dec 14 00:31 .user.ini
-drwxr-xr-x  3 <user> <user>    28 Dec 14 00:32 .well-known
--rw-r--r--  1 <user> <user>   611 Dec 14 02:33 _headers
-drwxr-xr-x  2 <user> <user> 12288 Dec 14 02:33 assets
-drwxr-xr-x  2 <user> <user>     6 Dec 14 00:31 cgi-bin
--rw-r--r--  1 <user> <user> 80731 Dec 14 02:33 default-hero.jpg
-drwxr-xr-x  2 <user> <user>  4096 Dec 14 02:33 demo-products
--rw-r--r--  1 <user> <user>  5634 Dec 14 02:33 favicon.png
--rw-r--r--  1 <user> <user>  8059 Dec 14 02:33 index.html
--rw-r--r--  1 <user> <user>   451 Dec 14 02:34 index.php
--rw-r--r--  1 <user> <user>   494 Dec 14 02:33 manifest.webmanifest
--rw-r--r--  1 <user> <user>   374 Dec 14 00:31 php.ini
--rw-r--r--  1 <user> <user>  3253 Dec 14 02:33 placeholder.svg
--rw-r--r--  1 <user> <user> 62602 Dec 14 02:33 pwa-512x512.png
--rw-r--r--  1 <user> <user>   110 Dec 14 02:33 registerSW.js
--rw-r--r--  1 <user> <user>   239 Dec 14 02:33 robots.txt
-lrwxrwxrwx  1 <user> <user>    54 Dec 14 02:34 storage -> ~/azizbazar-app/shared/storage/app/public
--rw-r--r--  1 <user> <user>   948 Dec 14 02:33 sw.js
---- .htaccess head
-# AzizBazar: React SPA + Laravel API on one document root
-Options -MultiViews -Indexes +FollowSymLinks
-DirectoryIndex index.html index.php
-
-<IfModule mod_rewrite.c>
-RewriteEngine On
-RewriteCond %{HTTP:Authorization} .
-RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
-
-# never serve dotfiles (except .well-known for TLS validation)
-RewriteRule (^|/)\.(?!well-known/) - [F,L]
-
---- user.ini / php.ini
-; cPanel-generated php ini directives, do not edit
-; Manual editing of this file may result in unexpected behavior.
-; To make changes to this file, use the cPanel MultiPHP INI Editor (Home >> Software >> MultiPHP INI Editor)
-; For more information, read our documentation (https://go.cpanel.net/EA4ModifyINI)
-
-; cPanel-generated php ini directives, do not edit
-; Manual editing of this file may result in unexpected behavior.
-; To make changes to this file, use the cPanel MultiPHP INI Editor (Home >> Software >> MultiPHP INI Editor)
-; For more information, read our documentation (https://go.cpanel.net/EA4ModifyINI)
-
---- curl health (headers+body head)
-HTTP/2 404 
-content-type: text/html
-date: Sun, 13 Dec 2026 20:36:11 GMT
-server: LiteSpeed
-alt-svc: h3=":443"; ma=2592000, h3-29=":443"; ma=2592000
+/ -> 200 text/html size=163
+/index.html -> 200 text/html size=163
+/robots.txt -> 404 text/html size=10368
+/assets/ -> 404 text/html size=10368
+/index.php -> 404 text/html size=10368
+/api/health -> 404 text/html size=10368
+/storage/ -> 404 text/html size=10368
+/nonexistent-xyz -> 404 text/html size=10368
+--- http (80)
+404 
+--- robots body
 
 
 
-
-<!DOCTYPE html>
-<html>
-    <head>
-    <meta http-equiv="Content-type" content="text/html; charset=utf-8">
-    <meta http-equiv="Cache-control" content="no-cache">
-    <meta http-equiv="Pragma" content="no-cache">
---- curl index.php direct
-404 text/html
---- apache error log tail (this user)
-[03-Dec-2026 19:58:22 UTC] 
-[03-Dec-2026 19:58:24 UTC] 
-[03-Dec-2026 19:58:24 UTC] 
-[03-Dec-2026 19:58:25 UTC] 
-[03-Dec-2026 19:58:25 UTC] The wc_get_log_file_path function is deprecated since version 8.6.0.
---- app error_log
---- laravel log
---- php handler for domain
-{"apiversion":3,"module":"LangPHP","func":"php_get_vhost_versions","result":{"warnings":null,"errors":null,"data":[{"homedir":"/home/<user>","phpversion_source":{"system_default":1},"account_owner":"root","version":"ea-php82","main_domain":0,"documentroot":"/home/<user>/azizbazar.com","php_fpm":0,"vhost":"azizbazar.com","account":"<user>","php_fpm_pool_parms":{}},{"php_fpm_pool_parms":{},"php_fpm":0,"vhost":"staging.zabely.com","account":"<user>","homedir":"/home/<user>","phpversion_source":{"system_default":1},"account_owner":"root","version":"ea-php82","main_domain":0,"documentrootSSH_RESULT=ok
+--- subdomain vhosts using this docroot?
+"documentroot":"~/azizbazar.com"
+--- php cli run of entry
+{"ok":true,"app":"azizbazar","db":true}SSH_RESULT=ok
