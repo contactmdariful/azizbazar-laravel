@@ -121,7 +121,7 @@ def col_line(t, c, pk_single, pk_cols):
             line = "$table->" + {"integer": "increments", "smallint": "smallIncrements", "bigint": "bigIncrements"}[dt] + f"({php_str(n)})"
             auto = True
         else:
-            line = {"integer": "integer", "smallint": "smallInteger", "bigint": "bigInteger"}[dt] + f"({php_str(n)})"
+            line = "$table->" + {"integer": "integer", "smallint": "smallInteger", "bigint": "bigInteger"}[dt] + f"({php_str(n)})"
             if is_serial:
                 notes["serial_non_pk"].append(f"{t}.{n}")
         kind = "int"
