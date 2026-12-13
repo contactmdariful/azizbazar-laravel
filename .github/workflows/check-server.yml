@@ -18,9 +18,13 @@ jobs:
       - name: Prepare SSH key
         env:
           KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          PASS: ${{ secrets.SSH_KEY_PASSPHRASE }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -n "$PASS" ]; then
+            ssh-keygen -p -P "$PASS" -N "" -f ~/.ssh/id_deploy >/dev/null 2>&1 && echo "key unlocked" || echo "KEY_UNLOCK_FAILED (wrong passphrase or unsupported key format)"
+          fi
       - name: Run probe on server (reads versions only, changes nothing)
         env:
           HOST: ${{ secrets.SSH_HOST }}
