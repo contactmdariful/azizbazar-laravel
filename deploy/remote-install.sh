@@ -53,6 +53,10 @@ else
   rm -f "$WEB/index.html" "$WEB/default_index.html" "$WEB/.htaccess"
 fi
 cp -a "$IN/web/." "$WEB/"
+# PHP 8.3 for this domain only (cPanel writes the handler block into .htaccess)
+VHOST=${DOMAIN}
+uapi LangPHP php_set_vhost_versions version=ea-php83 vhost="$VHOST" 2>&1 | grep -E "status:|errors:|message" | head -3 || true
+echo "PHP_HANDLER: $(grep -c 'ea-php83' "$WEB/.htaccess" 2>/dev/null || echo 0) ea-php83 lines in .htaccess"
 ( cd "$IN/web" && find . -mindepth 1 -maxdepth 1 -printf '%f\n' ) > "$MANIFEST"
 sed -i "s#__APP_PATH__#$APP#" "$WEB/index.php"
 ln -sfn ~/"$APP_DIR"/shared/storage/app/public "$WEB/storage"
