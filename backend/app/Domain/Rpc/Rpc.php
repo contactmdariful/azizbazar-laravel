@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Domain\Rpc;
+
+use App\Domain\Ctx;
+use App\Domain\DomainException;
+use App\Gateway\Access;
+use Illuminate\Support\Facades\DB;
+
+/** POST /api/rpc  { fn, args } — same names/arguments as the old Supabase RPCs. */
+final class Rpc
+{
+    /** name => [class, public?]  public = callable without login (still checks inside) */
+    private const MAP = [
+        'set_order_hold' => OrderRpc::class, 'record_order_courier_charges' => OrderRpc::class, 'add_order_courier_note' => OrderRpc::class,
+        'resolve_order_courier_note' => OrderRpc::class, 'record_courier_event' => OrderRpc::class, 'record_manual_courier_status' => OrderRpc::class,
+        'order_fulfillment_action' => OrderRpc::class, 'admin_orders_list' => OrderRpc::class, 'admin_orders_page' => OrderRpc::class, 'order_lifecycle_counts' => OrderRpc::class,
+        'update_order_return' => OrderRpc::class, 'receive_order_return' => OrderRpc::class, 'create_pickup_batch' => OrderRpc::class, 'record_pickup_handover' => OrderRpc::class,
+        'release_pickup_remainder' => OrderRpc::class, 'cancel_pickup_batch' => OrderRpc::class,
+        'receive_selected_order_return' => ReturnRpc::class, 'inspect_return_item' => ReturnRpc::class, 'apply_return_disposition' => ReturnRpc::class,
+        'request_reseller_withdrawal' => ResellerRpc::class, 'process_reseller_withdrawal' => ResellerRpc::class,
+        'pickup_reconciliation' => ReportRpc::class, 'logistics_report' => ReportRpc::class, 'courier_outcomes_report' => ReportRpc::class,
+        'get_purchase_notifications' => ReportRpc::class, 'pn_district' => ReportRpc::class,
+    ];
+    /** Only the store notification feed is open to anonymous visitors (as before). */
+    private const ANON_OK = ['get_purchase_notifications', 'pn_district'];
+
+    public static function call(string $fn, array $args, Access $access): array
+    {
+        $cls = self::MAP[$fn] ?? null;
+        if (! $cls) {
+            return self::err("Could not find the function public.$fn", '42883', 404);
+        }
+        if (! $access->userId && ! in_array($fn, self::ANON_OK, true)) {
+            return self::err('permission denied for function ' . $fn, '42501', 403);
+        }
+        Ctx::begin($access);
+        try {
+            $data = DB::transaction(fn () => $cls::$fn($args));
+            return ['status' => 200, 'body' => ['data' => $data, 'error' => null]];
+        } catch (DomainException $e) {
+            return self::err($e->getMessage(), $e->pgCode, $e->pgCode === '42501' ? 403 : 400);
+        }
+    }
+
+    private static function err(string $m, string $code, int $status): array
+    {
+        return ['status' => $status, 'body' => ['data' => null, 'error' => ['message' => $m, 'code' => $code, 'details' => null, 'hint' => null]]];
+    }
+}

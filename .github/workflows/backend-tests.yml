@@ -1,0 +1,71 @@
+name: Backend tests (MariaDB 11.4)
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend-tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backend-tests
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci_only_password
+          MARIADB_DATABASE: azizbazar_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql, pdo_sqlite, bcmath
+          tools: composer:v2
+      - name: Install
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Run tests on MariaDB
+        working-directory: backend
+        env:
+          DB_CONNECTION: mariadb
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: azizbazar_test
+          DB_USERNAME: root
+          DB_PASSWORD: ci_only_password
+        run: |
+          cp .env.example .env && php artisan key:generate --force
+          set +e
+          php artisan test 2>&1 | tail -n 150 > /tmp/test.log
+          code=${PIPESTATUS[0]}
+          mkdir -p ../docs
+          {
+            echo "# Backend tests on MariaDB 11.4"
+            echo
+            echo "Run: $(date -u +%Y-%m-%dT%H:%M:%SZ) commit ${GITHUB_SHA::7}"
+            if [ "$code" = "0" ]; then echo "RESULT=ok"; else echo "RESULT=failed"; fi
+            echo
+            echo '```'
+            cat /tmp/test.log | cut -c1-1500
+            echo '```'
+          } > ../docs/test-mariadb.md
+          exit 0
+      - name: Save result
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add docs/test-mariadb.md
+          git commit -m "MariaDB test result" || echo "no change"
+          git pull --rebase -q origin main || true
+          git push || true

@@ -370,7 +370,7 @@ final class Gateway
     }
 
     // ---------------------------------------------------------------- casting
-    private function castOut(string $table, array $row): array
+    public function castOut(string $table, array $row): array
     {
         $cols = Schema::table($table)['columns'];
         foreach ($row as $k => $v) {
