@@ -82,69 +82,69 @@ const EmailSettings = () => {
     <AdminLayout>
       <div className="space-y-6 max-w-4xl">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2"><Mail className="h-6 w-6" /> ইমেইল (SMTP)</h1>
-          <p className="text-muted-foreground text-sm">পাসওয়ার্ড রিসেট, অর্ডার আপডেট, রিসেলার নোটিশ এবং মেসেজ পাঠান আপনার নিজের SMTP দিয়ে — cPanel-এর মেইল সার্ভার বা যেকোনো বাইরের মেইল হোস্টিং।</p>
+          <h1 className="text-2xl font-bold flex items-center gap-2"><Mail className="h-6 w-6" /> Email (SMTP)</h1>
+          <p className="text-muted-foreground text-sm">Send password reset, order update, reseller notice and customer emails using your own SMTP — a cPanel mail server or any outside mail hosting.</p>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              SMTP সংযোগ
+              SMTP Connection
               {s?.smtp_host && s?.enabled ? <Badge>Active</Badge> : <Badge variant="secondary">Not active</Badge>}
             </CardTitle>
-            <CardDescription>আপনার cPanel হোস্টিং-এর মেইল অ্যাকাউন্ট (উদাহরণ: mail.azizbazar.com) অথবা যেকোনো বাইরের SMTP সার্ভিসের হোস্ট/ইউজারনেম/পাসওয়ার্ড/পোর্ট এখানে দিন।</CardDescription>
+            <CardDescription>Enter your cPanel hosting mail account (e.g. mail.azizbazar.com) or any outside SMTP service's host/username/password/port here.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : (
               <>
                 <div className="flex items-center justify-between rounded-md border p-3">
-                  <div><p className="font-medium">ইমেইল পাঠানো চালু করুন</p><p className="text-xs text-muted-foreground">বন্ধ থাকলে কোনো ইমেইলই পাঠানো হবে না।</p></div>
+                  <div><p className="font-medium">Enable sending emails</p><p className="text-xs text-muted-foreground">No emails will be sent while this is off.</p></div>
                   <Switch checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} />
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-2 sm:col-span-2">
-                    <Label className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> SMTP হোস্ট</Label>
+                    <Label className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> SMTP Host</Label>
                     <Input value={form.smtp_host} onChange={(e) => setForm({ ...form, smtp_host: e.target.value })} placeholder="mail.azizbazar.com" />
                   </div>
                   <div className="space-y-2">
-                    <Label>পোর্ট</Label>
+                    <Label>Port</Label>
                     <Input value={form.smtp_port} onChange={(e) => setForm({ ...form, smtp_port: e.target.value })} placeholder="587" inputMode="numeric" />
                   </div>
                   <div className="space-y-2">
-                    <Label>এনক্রিপশন</Label>
+                    <Label>Encryption</Label>
                     <Select value={form.smtp_encryption} onValueChange={(v) => setForm({ ...form, smtp_encryption: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="tls">TLS / STARTTLS (৫৮৭)</SelectItem>
-                        <SelectItem value="ssl">SSL (৪৬৫)</SelectItem>
+                        <SelectItem value="tls">TLS / STARTTLS (587)</SelectItem>
+                        <SelectItem value="ssl">SSL (465)</SelectItem>
                         <SelectItem value="none">None</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label>ইউজারনেম</Label>
+                    <Label>Username</Label>
                     <Input value={form.smtp_username} onChange={(e) => setForm({ ...form, smtp_username: e.target.value })} placeholder="noreply@azizbazar.com" />
                   </div>
                   <div className="space-y-2">
-                    <Label>পাসওয়ার্ড</Label>
-                    <Input type="password" autoComplete="off" placeholder={s?.has_password ? 'সংরক্ষিত আছে — পরিবর্তন করতে নতুন পাসওয়ার্ড দিন' : 'মেইল অ্যাকাউন্টের পাসওয়ার্ড'}
+                    <Label>Password</Label>
+                    <Input type="password" autoComplete="off" placeholder={s?.has_password ? 'Saved — enter a new password to change it' : 'Your mail account password'}
                       value={form.smtp_password} onChange={(e) => setForm({ ...form, smtp_password: e.target.value })} />
-                    <p className="text-xs text-muted-foreground">পাসওয়ার্ডটি সার্ভারে সংরক্ষিত থাকে এবং আর দেখানো হয় না।</p>
+                    <p className="text-xs text-muted-foreground">The password is stored on the server and is never shown again.</p>
                   </div>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="space-y-2"><Label>প্রেরকের নাম</Label><Input value={form.from_name} onChange={(e) => setForm({ ...form, from_name: e.target.value })} placeholder="Aziz Bazar" /></div>
-                  <div className="space-y-2"><Label>প্রেরকের ইমেইল</Label><Input type="email" value={form.from_email} onChange={(e) => setForm({ ...form, from_email: e.target.value })} placeholder="noreply@azizbazar.com" /></div>
-                  <div className="space-y-2 sm:col-span-2"><Label>রিপ্লাই-টু ইমেইল (ঐচ্ছিক)</Label><Input type="email" value={form.reply_to} onChange={(e) => setForm({ ...form, reply_to: e.target.value })} placeholder="support@azizbazar.com" /></div>
+                  <div className="space-y-2"><Label>From Name</Label><Input value={form.from_name} onChange={(e) => setForm({ ...form, from_name: e.target.value })} placeholder="Aziz Bazar" /></div>
+                  <div className="space-y-2"><Label>From Email</Label><Input type="email" value={form.from_email} onChange={(e) => setForm({ ...form, from_email: e.target.value })} placeholder="noreply@azizbazar.com" /></div>
+                  <div className="space-y-2 sm:col-span-2"><Label>Reply-To Email (optional)</Label><Input type="email" value={form.reply_to} onChange={(e) => setForm({ ...form, reply_to: e.target.value })} placeholder="support@azizbazar.com" /></div>
                 </div>
                 <div className="space-y-2">
-                  <Label>কোন ইমেইলগুলো পাঠানো হবে</Label>
-                  {toggle('send_password_reset', 'পাসওয়ার্ড রিসেট', 'অ্যাডমিন ও রিসেলারদের জন্য ভুলে যাওয়া পাসওয়ার্ড ইমেইল')}
-                  {toggle('send_order_updates', 'অর্ডার আপডেট', 'কনফার্মড / শিপড / ডেলিভারড ইমেইল, যাদের ইমেইল আছে তাদের')}
-                  {toggle('send_reseller_notices', 'রিসেলার নোটিশ', 'অনুমোদন, বাতিল ও স্থগিত হওয়ার ইমেইল রিসেলারদের')}
+                  <Label>Which emails to send</Label>
+                  {toggle('send_password_reset', 'Password Reset', 'Forgot-password emails for admins and resellers')}
+                  {toggle('send_order_updates', 'Order Updates', 'Confirmed / shipped / delivered emails, for customers who have an email on file')}
+                  {toggle('send_reseller_notices', 'Reseller Notices', 'Approval, rejection and suspension emails to resellers')}
                 </div>
                 <Button onClick={() => save.mutate()} disabled={save.isPending}>
-                  {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}সংরক্ষণ করুন
+                  {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save Settings
                 </Button>
               </>
             )}
@@ -152,31 +152,31 @@ const EmailSettings = () => {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>টেস্ট ইমেইল পাঠান</CardTitle><CardDescription>প্রথমে সেটিংস সংরক্ষণ করুন, তারপর টেস্ট পাঠান।</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Send a Test Email</CardTitle><CardDescription>Save the settings first, then send a test.</CardDescription></CardHeader>
           <CardContent className="flex flex-col sm:flex-row gap-2">
             <Input type="email" placeholder="you@example.com" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
             <Button onClick={() => test.mutate()} disabled={!testTo || test.isPending}>
-              {test.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}টেস্ট পাঠান
+              {test.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send Test
             </Button>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>কাস্টমারকে মেসেজ পাঠান</CardTitle><CardDescription>একজন কাস্টমার বা রিসেলারকে একটি ইমেইল।</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Send a Message to a Customer</CardTitle><CardDescription>Send a one-off email to a customer or reseller.</CardDescription></CardHeader>
           <CardContent className="space-y-3">
             <Input type="email" placeholder="customer@example.com" value={msg.to} onChange={(e) => setMsg({ ...msg, to: e.target.value })} />
-            <Input placeholder="বিষয়" value={msg.subject} onChange={(e) => setMsg({ ...msg, subject: e.target.value })} />
-            <Textarea rows={6} placeholder="মেসেজ" value={msg.message} onChange={(e) => setMsg({ ...msg, message: e.target.value })} />
+            <Input placeholder="Subject" value={msg.subject} onChange={(e) => setMsg({ ...msg, subject: e.target.value })} />
+            <Textarea rows={6} placeholder="Message" value={msg.message} onChange={(e) => setMsg({ ...msg, message: e.target.value })} />
             <Button onClick={() => sendMsg.mutate()} disabled={!msg.to || !msg.subject || !msg.message || sendMsg.isPending}>
-              {sendMsg.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}পাঠান
+              {sendMsg.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send
             </Button>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>সাম্প্রতিক ইমেইল</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Recent Emails</CardTitle></CardHeader>
           <CardContent>
-            {!logs?.length ? <p className="text-sm text-muted-foreground">এখনও কোনো ইমেইল পাঠানো হয়নি।</p> : (
+            {!logs?.length ? <p className="text-sm text-muted-foreground">No emails sent yet.</p> : (
               <div className="divide-y text-sm">
                 {logs.map((l: any) => (
                   <div key={l.id} className="py-2 flex flex-wrap items-center gap-2 justify-between">

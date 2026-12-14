@@ -4,6 +4,7 @@ import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { NavLink } from '@/components/NavLink';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
+import { useSiteInfo } from '@/hooks/useSettings';
 import ResellerAdminMenu from '@/components/admin/ResellerAdminMenu';
 import {
   LayoutDashboard,
@@ -120,7 +121,7 @@ const settingsSubItems = [
   // Integrations
   { title: 'Couriers', url: '/admin/settings?tab=couriers', icon: Truck, group: 'integration' },
   { title: 'SMS Settings', url: '/admin/settings?tab=sms', icon: MessageSquare, group: 'integration' },
-  { title: 'Email (Resend)', url: '/admin/email', icon: MessageSquare, group: 'integration' },
+  { title: 'Email (SMTP)', url: '/admin/email', icon: MessageSquare, group: 'integration' },
   { title: 'Admin Notifications', url: '/admin/settings?tab=admin-notifications', icon: MessageSquare, group: 'integration' },
   { title: 'Fraud Check', url: '/admin/settings?tab=fraud-check', icon: ShieldCheck, group: 'integration' },
   // Logs
@@ -164,6 +165,9 @@ const AdminSidebar = () => {
   const isSettingsActive = settingsSubItems.some(item => isSubItemActive(item.url));
   
   const [settingsOpen, setSettingsOpen] = useState(isSettingsActive);
+  const { data: siteInfo } = useSiteInfo();
+  const logoUrl = siteInfo?.header_logo_url || siteInfo?.logo_url;
+  const siteName = siteInfo?.name_en || 'Aziz Bazar';
 
   return (
     <Sidebar collapsible="icon" className="border-r">
@@ -171,15 +175,20 @@ const AdminSidebar = () => {
       <SidebarHeader className="border-b p-4">
         <div className="flex items-center gap-3">
           <div className={cn(
-            "flex items-center justify-center rounded-lg bg-primary text-primary-foreground",
+            "flex items-center justify-center rounded-lg overflow-hidden",
+            !logoUrl && "bg-primary text-primary-foreground",
             collapsed ? "h-8 w-8" : "h-10 w-10"
           )}>
-            <Store className={collapsed ? "h-4 w-4" : "h-5 w-5"} />
+            {logoUrl ? (
+              <img src={logoUrl} alt={siteName} className="h-full w-full object-contain" />
+            ) : (
+              <Store className={collapsed ? "h-4 w-4" : "h-5 w-5"} />
+            )}
           </div>
           {!collapsed && (
-            <div className="flex flex-col">
-              <span className="font-semibold text-sm">Admin Panel</span>
-              <span className="text-xs text-muted-foreground">Manage your store</span>
+            <div className="flex flex-col min-w-0">
+              <span className="font-semibold text-sm truncate">{siteName}</span>
+              <span className="text-xs text-muted-foreground">Admin Panel</span>
             </div>
           )}
         </div>

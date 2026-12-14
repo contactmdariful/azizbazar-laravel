@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
+import { useSiteInfo } from '@/hooks/useSettings';
 import ResellerAdminMenu from '@/components/admin/ResellerAdminMenu';
 import {
+  Store,
   LayoutDashboard,
   Package,
   ShoppingCart,
@@ -102,7 +104,7 @@ const settingsSubItems = [
   { title: 'Order Limits', url: '/admin/settings?tab=order-limits', icon: Clock },
   { title: 'Couriers', url: '/admin/settings?tab=couriers', icon: Truck },
   { title: 'SMS Settings', url: '/admin/settings?tab=sms', icon: MessageSquare },
-  { title: 'Email (Resend)', url: '/admin/email', icon: MessageSquare },
+  { title: 'Email (SMTP)', url: '/admin/email', icon: MessageSquare },
   { title: 'Fraud Check', url: '/admin/settings?tab=fraud-check', icon: ShieldCheck },
   { title: 'SMS Logs', url: '/admin/settings?tab=sms-logs', icon: ScrollText },
   { title: 'Webhook Logs', url: '/admin/settings?tab=webhook-logs', icon: Webhook },
@@ -166,12 +168,25 @@ const MobileAdminSidebar = ({ onNavigate }: MobileAdminSidebarProps) => {
     navigate('/admin/login', { replace: true });
   };
 
+  const { data: siteInfo } = useSiteInfo();
+  const logoUrl = siteInfo?.header_logo_url || siteInfo?.logo_url;
+  const siteName = siteInfo?.name_en || 'Aziz Bazar';
+
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Header */}
-      <div className="p-4 border-b">
-        <h2 className="font-semibold text-lg">Admin Panel</h2>
-        <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+      <div className="p-4 border-b flex items-center gap-3">
+        {logoUrl ? (
+          <img src={logoUrl} alt={siteName} className="h-9 w-9 rounded-lg object-contain shrink-0" />
+        ) : (
+          <div className="h-9 w-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+            <Store className="h-4 w-4" />
+          </div>
+        )}
+        <div className="min-w-0">
+          <h2 className="font-semibold text-lg truncate">{siteName}</h2>
+          <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+        </div>
       </div>
 
       <ScrollArea className="flex-1">

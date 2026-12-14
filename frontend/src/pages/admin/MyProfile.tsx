@@ -37,7 +37,7 @@ const MyProfile = () => {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
-    if (!file.type.startsWith('image/')) { toast.error('একটি ছবি ফাইল নির্বাচন করুন'); return; }
+    if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
     if (!isImageSizeOk(file)) return;
     setUploading(true);
     try {
@@ -48,7 +48,7 @@ const MyProfile = () => {
       const { data: { publicUrl } } = supabase.storage.from('team-avatars').getPublicUrl(filePath);
       updateProfile.mutate({ avatar_url: `${publicUrl}?t=${Date.now()}` });
     } catch (err: any) {
-      toast.error(err.message || 'ছবি আপলোড ব্যর্থ হয়েছে');
+      toast.error(err.message || 'Photo upload failed');
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -64,8 +64,8 @@ const MyProfile = () => {
   const [newPw2, setNewPw2] = useState('');
 
   const handlePasswordChange = () => {
-    if (newPw.length < 6) { toast.error('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে'); return; }
-    if (newPw !== newPw2) { toast.error('দুটি পাসওয়ার্ড মিলছে না'); return; }
+    if (newPw.length < 6) { toast.error('New password must be at least 6 characters'); return; }
+    if (newPw !== newPw2) { toast.error('The two passwords do not match'); return; }
     changePassword.mutate({ current_password: curPw, new_password: newPw }, {
       onSuccess: () => { setCurPw(''); setNewPw(''); setNewPw2(''); },
     });
@@ -83,7 +83,7 @@ const MyProfile = () => {
 
   return (
     <AdminLayout>
-      <AdminPageHeader title="আমার প্রোফাইল" description="আপনার নিজের তথ্য, ইমেইল ও পাসওয়ার্ড আপডেট করুন" />
+      <AdminPageHeader title="My Profile" description="Update your own name, phone, avatar, email and password" />
 
       <div className="grid gap-6 max-w-3xl">
         <Card>
@@ -104,7 +104,7 @@ const MyProfile = () => {
                 <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-lg truncate">{profile.display_name || 'নাম সেট করা হয়নি'}</h3>
+                <h3 className="font-semibold text-lg truncate">{profile.display_name || 'Name not set'}</h3>
                 <p className="text-sm text-muted-foreground truncate">{profile.email}</p>
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
                   {profile.roles.map((r) => <Badge key={r} variant="secondary" className="text-xs">{ROLE_LABELS[r] || r}</Badge>)}
@@ -115,42 +115,42 @@ const MyProfile = () => {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>মৌলিক তথ্য</CardTitle><CardDescription>নাম, ফোন ও অন্যান্য তথ্য</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Basic Info</CardTitle><CardDescription>Name, phone and other details</CardDescription></CardHeader>
           <CardContent className="space-y-4">
-            <div><Label htmlFor="display_name">পূর্ণ নাম</Label><Input id="display_name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></div>
-            <div><Label htmlFor="phone">ফোন নম্বর</Label><Input id="phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-            <div><Label htmlFor="designation">পদবি</Label><Input id="designation" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="যেমন: সেলস ম্যানেজার" /></div>
-            <div><Label htmlFor="address">ঠিকানা</Label><Textarea id="address" rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
-            <div><Label htmlFor="emergency_contact">জরুরি যোগাযোগ</Label><Input id="emergency_contact" value={form.emergency_contact} onChange={(e) => setForm({ ...form, emergency_contact: e.target.value })} /></div>
-            <div><Label htmlFor="notes">নোট</Label><Textarea id="notes" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+            <div><Label htmlFor="display_name">Full Name</Label><Input id="display_name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></div>
+            <div><Label htmlFor="phone">Phone Number</Label><Input id="phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+            <div><Label htmlFor="designation">Designation</Label><Input id="designation" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. Sales Manager" /></div>
+            <div><Label htmlFor="address">Address</Label><Textarea id="address" rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
+            <div><Label htmlFor="emergency_contact">Emergency Contact</Label><Input id="emergency_contact" value={form.emergency_contact} onChange={(e) => setForm({ ...form, emergency_contact: e.target.value })} /></div>
+            <div><Label htmlFor="notes">Notes</Label><Textarea id="notes" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
             <Button onClick={() => updateProfile.mutate(form)} disabled={updateProfile.isPending} className="gap-2">
-              {updateProfile.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}সংরক্ষণ করুন
+              {updateProfile.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save Changes
             </Button>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><Mail className="h-4 w-4" /> ইমেইল পরিবর্তন</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Mail className="h-4 w-4" /> Change Email</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <div><Label>নতুন ইমেইল</Label><Input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} /></div>
-            <div><Label>বর্তমান পাসওয়ার্ড (নিশ্চিত করতে)</Label><Input type="password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} /></div>
+            <div><Label>New Email</Label><Input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} /></div>
+            <div><Label>Current Password (to confirm)</Label><Input type="password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} /></div>
             <Button
               variant="outline"
               disabled={updateEmail.isPending || !newEmail || newEmail === profile.email || !emailPassword}
               onClick={() => updateEmail.mutate({ new_email: newEmail, current_password: emailPassword }, { onSuccess: () => setEmailPassword('') })}
             >
-              ইমেইল আপডেট করুন
+              Update Email
             </Button>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> পাসওয়ার্ড পরিবর্তন</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> Change Password</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <div><Label>বর্তমান পাসওয়ার্ড</Label><Input type="password" value={curPw} onChange={(e) => setCurPw(e.target.value)} /></div>
-            <div><Label>নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</Label><Input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} /></div>
-            <div><Label>নতুন পাসওয়ার্ড আবার লিখুন</Label><Input type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} /></div>
-            <Button variant="outline" disabled={changePassword.isPending || !curPw || !newPw} onClick={handlePasswordChange}>পাসওয়ার্ড পরিবর্তন করুন</Button>
+            <div><Label>Current Password</Label><Input type="password" value={curPw} onChange={(e) => setCurPw(e.target.value)} /></div>
+            <div><Label>New Password (at least 6 characters)</Label><Input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} /></div>
+            <div><Label>Confirm New Password</Label><Input type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} /></div>
+            <Button variant="outline" disabled={changePassword.isPending || !curPw || !newPw} onClick={handlePasswordChange}>Change Password</Button>
           </CardContent>
         </Card>
       </div>

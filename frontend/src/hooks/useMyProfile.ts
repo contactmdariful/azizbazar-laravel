@@ -45,15 +45,15 @@ export const useMyProfile = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['my-profile'] });
       qc.invalidateQueries({ queryKey: ['team-members'] });
-      toast.success('প্রোফাইল আপডেট হয়েছে');
+      toast.success('Profile updated');
     },
-    onError: (e: Error) => toast.error(e.message || 'আপডেট ব্যর্থ হয়েছে'),
+    onError: (e: Error) => toast.error(e.message || 'Update failed'),
   });
 
   const updateEmail = useMutation({
     mutationFn: (data: { new_email: string; current_password: string }) => call({ action: 'update_email', ...data }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['my-profile'] }); toast.success('ইমেইল আপডেট হয়েছে'); },
-    onError: (e: Error) => toast.error(e.message || 'ইমেইল আপডেট ব্যর্থ হয়েছে'),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['my-profile'] }); toast.success('Email updated'); },
+    onError: (e: Error) => toast.error(e.message || 'Email update failed'),
   });
 
   const changePassword = useMutation({
@@ -65,8 +65,8 @@ export const useMyProfile = () => {
       }
       return r;
     },
-    onSuccess: () => toast.success('পাসওয়ার্ড পরিবর্তন হয়েছে'),
-    onError: (e: Error) => toast.error(e.message || 'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে'),
+    onSuccess: () => toast.success('Password changed'),
+    onError: (e: Error) => toast.error(e.message || 'Password change failed'),
   });
 
   return { profile: query.data, isLoading: query.isLoading, updateProfile, updateEmail, changePassword };

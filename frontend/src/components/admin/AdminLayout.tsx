@@ -131,7 +131,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link to="/admin/my-profile">আমার প্রোফাইল</Link>
+                    <Link to="/admin/my-profile">My Profile</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/admin/settings">Settings</Link>
