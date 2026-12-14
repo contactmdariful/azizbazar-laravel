@@ -173,25 +173,30 @@ const AdminSidebar = () => {
     <Sidebar collapsible="icon" className="border-r">
       {/* Logo/Brand Header */}
       <SidebarHeader className="border-b p-4">
-        <div className="flex items-center gap-3">
-          <div className={cn(
-            "flex items-center justify-center rounded-lg overflow-hidden",
-            !logoUrl && "bg-primary text-primary-foreground",
-            collapsed ? "h-8 w-8" : "h-10 w-10"
-          )}>
-            {logoUrl ? (
-              <img src={logoUrl} alt={siteName} className="h-full w-full object-contain" />
-            ) : (
+        {logoUrl ? (
+          <div className="flex items-center justify-center">
+            <img
+              src={logoUrl}
+              alt={siteName}
+              className={cn("w-auto object-contain", collapsed ? "h-7" : "h-10 max-w-full")}
+            />
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <div className={cn(
+              "flex items-center justify-center rounded-lg bg-primary text-primary-foreground",
+              collapsed ? "h-8 w-8" : "h-10 w-10"
+            )}>
               <Store className={collapsed ? "h-4 w-4" : "h-5 w-5"} />
+            </div>
+            {!collapsed && (
+              <div className="flex flex-col min-w-0">
+                <span className="font-semibold text-sm truncate">{siteName}</span>
+                <span className="text-xs text-muted-foreground">Admin Panel</span>
+              </div>
             )}
           </div>
-          {!collapsed && (
-            <div className="flex flex-col min-w-0">
-              <span className="font-semibold text-sm truncate">{siteName}</span>
-              <span className="text-xs text-muted-foreground">Admin Panel</span>
-            </div>
-          )}
-        </div>
+        )}
       </SidebarHeader>
 
       <SidebarContent className="px-2">

@@ -177,14 +177,14 @@ const MobileAdminSidebar = ({ onNavigate }: MobileAdminSidebarProps) => {
       {/* Header */}
       <div className="p-4 border-b flex items-center gap-3">
         {logoUrl ? (
-          <img src={logoUrl} alt={siteName} className="h-9 w-9 rounded-lg object-contain shrink-0" />
+          <img src={logoUrl} alt={siteName} className="h-9 w-auto max-w-[60%] object-contain shrink-0" />
         ) : (
           <div className="h-9 w-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shrink-0">
             <Store className="h-4 w-4" />
           </div>
         )}
         <div className="min-w-0">
-          <h2 className="font-semibold text-lg truncate">{siteName}</h2>
+          {!logoUrl && <h2 className="font-semibold text-lg truncate">{siteName}</h2>}
           <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
         </div>
       </div>

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,10 +16,9 @@ import { Loader2, Mail, Send, KeyRound } from 'lucide-react';
 async function callEmail(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke('email-service', { body });
   if (error) {
-    let msg = error.message;
-    if (error instanceof FunctionsHttpError) {
-      try { msg = (await error.context.json()).error || msg; } catch { /* keep */ }
-    }
+    let msg = (error as Error).message;
+    const ctx = (error as { context?: Response }).context;
+    if (ctx) { try { msg = (await ctx.clone().json())?.error || msg; } catch { /* keep */ } }
     throw new Error(msg);
   }
   return data;
