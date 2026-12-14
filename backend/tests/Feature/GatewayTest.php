@@ -245,6 +245,33 @@ class GatewayTest extends TestCase
         $this->assertNotEmpty($r['data']);
     }
 
+    public function test_courier_config_and_accounting_ledgers_are_admin_only_but_couriers_are_staff_readable(): void
+    {
+        $support = $this->user('support2@example.com');
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $support, 'role' => 'support']);
+        $courierId = (string) Str::uuid();
+        DB::table('couriers')->insert(['id' => $courierId, 'name' => 'Pathao', 'code' => 'pathao', 'is_active' => 1]);
+
+        // any staff can read the courier list while processing an order/shipment...
+        $r = $this->gw($support, ['table' => 'couriers', 'select' => 'id,name']);
+        $this->assertNull($r['error']);
+        $this->assertNotEmpty($r['data']);
+        // ...but only an admin can change courier config (API keys etc. live here)
+        $r = $this->gw($support, ['table' => 'couriers', 'action' => 'update', 'values' => ['is_active' => false], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $courierId]]]);
+        $this->assertSame(1, DB::table('couriers')->where('id', $courierId)->value('is_active'));
+        $r = $this->gw($this->staffId, ['table' => 'couriers', 'action' => 'update', 'values' => ['is_active' => false], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $courierId]]]);
+        $this->assertNull($r['error']);
+
+        // a support/technical staff member cannot touch the accounting ledgers at all (frontend already
+        // restricts /admin/accounting, /admin/income, /admin/expenses to admins -- the backend must match)
+        DB::table('income_categories')->insert(['id' => $catId = (string) Str::uuid(), 'name' => 'Sales']);
+        $r = $this->gw($support, ['table' => 'incomes', 'action' => 'insert', 'values' => ['category_id' => $catId, 'amount' => 500, 'description' => 'x', 'income_date' => now()->toDateString()]]);
+        $this->assertNotNull($r['error']);
+        $this->assertSame(0, DB::table('incomes')->count());
+        $r = $this->gw($this->staffId, ['table' => 'incomes', 'action' => 'insert', 'values' => ['category_id' => $catId, 'amount' => 500, 'description' => 'x', 'income_date' => now()->toDateString()]]);
+        $this->assertNull($r['error']);
+    }
+
     public function test_http_endpoint_anonymous_and_with_token(): void
     {
         $this->postJson('/api/db', ['table' => 'products', 'select' => 'id'])->assertOk()->assertJsonCount(1, 'data');

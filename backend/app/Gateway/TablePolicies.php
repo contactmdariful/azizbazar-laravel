@@ -64,6 +64,7 @@ final class TablePolicies
         $staff = fn (Access $a) => $a->isStaff();
         $staffRow = fn (Access $a, array $row) => $a->isStaff();
         $allStaff = self::all('public', $staff);
+        $allAdmin = self::all('public', fn (Access $a) => $a->isTeamAdmin());
         $allStaffAuth = self::all('authenticated', $staff);
         $selStaffAuth = ['select' => [self::p('authenticated', $staff)]];
         $selStaff = ['select' => [self::p('public', $staff)]];
@@ -90,11 +91,25 @@ final class TablePolicies
                   'products' => 'is_active', 'static_pages' => 'is_published'] as $t => $col) {
             $map[$t] = self::merge($allStaff, $orStaff($col));
         }
-        foreach (['blocked_entries', 'couriers', 'expense_categories', 'expenses', 'income_categories', 'incomes', 'fraud_check_cache',
-                  'meta_tracking_config', 'order_limit_notifications', 'payments', 'stock_adjustments',
-                  'theme_settings', 'webhook_logs'] as $t) {
+        foreach (['blocked_entries', 'fraud_check_cache', 'meta_tracking_config', 'order_limit_notifications',
+                  'payments', 'stock_adjustments', 'theme_settings', 'webhook_logs'] as $t) {
             $map[$t] = $allStaff;
         }
+        // Couriers and accounting (income/expense) are admin-only pages on the frontend (requireAdmin
+        // route guard), but the gateway itself had accepted writes from any staff role -- a lower-
+        // privilege account could still reach these through the API directly. Original intent (confirmed
+        // against the live Supabase history) was admin-only for couriers; accounting ledgers should be
+        // the same for an e-commerce business's financial records.
+        foreach (['expense_categories', 'expenses', 'income_categories', 'incomes'] as $t) {
+            $map[$t] = $allAdmin;
+        }
+        // couriers: any staff still needs to READ the list to pick a courier while processing an order/
+        // shipment (Orders and Pickup Batches pages are not admin-only); only managing courier config
+        // itself (API keys, settings) is admin-only.
+        $map['couriers'] = [
+            'select' => [self::p('public', $staff)],
+            'insert' => $allAdmin['insert'], 'update' => $allAdmin['update'], 'delete' => $allAdmin['delete'],
+        ];
         // Role/permission/team-account tables grant real access (including self-escalation to super_admin), so
         // writes go only through the admin-gated manage-team function, never the open gateway. This mirrors the
         // ORIGINAL intended Supabase RLS design (admin/super_admin manage, staff view, self reads/updates own row) --
