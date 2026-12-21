@@ -1271,7 +1271,11 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
 
       {(order as any).reseller_id && (
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-lg">Reseller order</CardTitle></CardHeader>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg">
+              Reseller order{(order as any).reseller_business_name ? ` — ${(order as any).reseller_business_name}` : ''}
+            </CardTitle>
+          </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2 text-sm">
             <span className="text-muted-foreground">Selling price</span><span className="text-right">৳{Number((order as any).reseller_sale_amount).toFixed(0)}</span>
             <span className="text-muted-foreground">Reseller price (we receive)</span><span className="text-right">৳{Number((order as any).reseller_base_amount).toFixed(0)}</span>

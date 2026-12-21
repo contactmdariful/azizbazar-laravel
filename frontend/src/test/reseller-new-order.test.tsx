@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ResellerNewOrder from '@/components/reseller/ResellerNewOrder';
+import { ResellerCartProvider } from '@/contexts/ResellerCartContext';
 
 const product = {
-  id: 'product-1', name_en: 'Blue cotton shirt', price: 500, reseller_price: 300,
-  image: '/demo-products/boys-blue-tshirt.jpg',
+  id: 'product-1', name_en: 'Blue cotton shirt', price: 500, reseller_price: 300, suggested_selling_price: null,
+  images: ['/demo-products/boys-blue-tshirt.jpg'],
   variants: [{ id: 'variant-1', stock: 5, sizes: { name: 'M' }, colors: { name: 'Blue' } }],
 };
 
@@ -19,11 +20,11 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@/hooks/useSettings', () => ({ useShippingRates: () => ({ data: { inside_dhaka: 60, outside_dhaka: 120 } }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 describe('Reseller new order selection', () => {
   it('searches products, adds the selected product, adjusts quantity and removes it', () => {
-    render(<ResellerNewOrder />);
+    render(<ResellerCartProvider><ResellerNewOrder /></ResellerCartProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Add products' }));
     const search = screen.getByRole('textbox', { name: 'Search products' });
     fireEvent.change(search, { target: { value: 'missing' } });

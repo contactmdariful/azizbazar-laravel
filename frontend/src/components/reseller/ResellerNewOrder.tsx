@@ -11,33 +11,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { Loader2, Minus, Plus, Trash2 } from 'lucide-react';
 import ResellerProductPicker, { OrderProductImage } from './ResellerProductPicker';
-
-type Variant = { id: string; stock: number; sizes: { name: string } | null; colors: { name: string } | null };
-type Prod = { id: string; name_en: string; price: number; reseller_price: number; image?: string; variants: Variant[] };
-type Line = { key: string; product: Prod; variant_id: string | null; quantity: number };
-
-const variantLabel = (v: Variant) => [v.sizes?.name, v.colors?.name].filter(Boolean).join(' / ') || 'Default';
+import { useResellerProducts, variantLabel } from './useResellerProducts';
+import { useResellerCart } from '@/contexts/ResellerCartContext';
 
 const ResellerNewOrder = () => {
   const qc = useQueryClient();
   const { data: rates } = useShippingRates();
-  const [lines, setLines] = useState<Line[]>([]);
+  const cart = useResellerCart();
   const [form, setForm] = useState({ name: '', phone: '', address: '', zone: '', sale: '', notes: '' });
 
-  const { data: products = [], isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useQuery({
-    queryKey: ['reseller-order-products'],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from('product_reseller_prices')
-        .select('reseller_price, products(id, name_en, price, is_active, product_images(image_url, sort_order), product_variants(id, stock, sizes(name), colors(name)))');
-      if (error) throw error;
-      return (data || []).filter((r: any) => r.products?.is_active).map((r: any): Prod => ({
-        id: r.products.id, name_en: r.products.name_en, price: Number(r.products.price), reseller_price: Number(r.reseller_price),
-        image: [...(r.products.product_images || [])].sort((a: any, b: any) => a.sort_order - b.sort_order)[0]?.image_url,
-        variants: r.products.product_variants || [],
-      })).sort((a: Prod, b: Prod) => a.name_en.localeCompare(b.name_en));
-    },
-  });
+  const { data: products = [], isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useResellerProducts();
 
   const { data: packaging = 0 } = useQuery({
     queryKey: ['reseller-packaging-cost'],
@@ -47,8 +30,11 @@ const ResellerNewOrder = () => {
     },
   });
 
-  const base = lines.reduce((s, l) => s + l.product.reseller_price * l.quantity, 0);
-  const retail = lines.reduce((s, l) => s + l.product.price * l.quantity, 0);
+  const lines = cart.lines;
+  const base = lines.reduce((s, l) => s + l.reseller_price * l.quantity, 0);
+  // Prefill the reseller's selling-price field from each line's suggested selling price where
+  // the admin set one, falling back to retail — it's always a reference, never enforced.
+  const suggestedTotal = lines.reduce((s, l) => s + (l.suggested_selling_price ?? l.price) * l.quantity, 0);
   const shipping = form.zone ? Number((rates as any)?.[form.zone] ?? (form.zone === 'inside_dhaka' ? 60 : 120)) : 0;
   const sale = Number(form.sale) || 0;
   const profit = sale - base - packaging;
@@ -57,10 +43,8 @@ const ResellerNewOrder = () => {
   const addProduct = (id: string) => {
     const p = products.find((x) => x.id === id);
     if (!p) return;
-    const v = p.variants.find((x) => x.stock > 0) || null;
-    setLines((ls) => [...ls, { key: crypto.randomUUID(), product: p, variant_id: v?.id ?? null, quantity: 1 }]);
+    cart.addProduct(p);
   };
-  const update = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   const submit = useMutation({
     mutationFn: async () => {
@@ -68,7 +52,7 @@ const ResellerNewOrder = () => {
         body: {
           action: 'create_order', customer_name: form.name, customer_phone: form.phone, customer_address: form.address,
           shipping_zone: form.zone, sale_amount: sale, notes: form.notes,
-          items: lines.map((l) => ({ product_id: l.product.id, variant_id: l.variant_id, quantity: l.quantity })),
+          items: lines.map((l) => ({ product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity })),
         },
       });
       if (error) throw new Error((await (error as any).context?.json?.().catch(() => null))?.error || error.message);
@@ -77,7 +61,7 @@ const ResellerNewOrder = () => {
     },
     onSuccess: (d) => {
       toast.success(`Order ${d.order_number} submitted`);
-      setLines([]); setForm({ name: '', phone: '', address: '', zone: '', sale: '', notes: '' });
+      cart.clear(); setForm({ name: '', phone: '', address: '', zone: '', sale: '', notes: '' });
       qc.invalidateQueries({ queryKey: ['reseller-orders'] });
       qc.invalidateQueries({ queryKey: ['my-reseller'] });
     },
@@ -93,36 +77,41 @@ const ResellerNewOrder = () => {
           <CardHeader><CardTitle className="text-base">Products</CardTitle></CardHeader>
           <CardContent className="space-y-3 px-4 sm:px-6">
             <ResellerProductPicker products={products} isLoading={productsLoading} isError={productsError} onRetry={() => { void refetchProducts(); }} onSelect={addProduct} />
-            {lines.length === 0 && <p className="text-sm text-muted-foreground">No products added yet.</p>}
+            {lines.length === 0 && <p className="text-sm text-muted-foreground">No products added yet. Add some from here, or from the Products tab.</p>}
             {lines.map((l) => {
-              const v = l.product.variants.find((x) => x.id === l.variant_id);
-              const max = v ? v.stock : 999;
+              const product = products.find((p) => p.id === l.product_id);
+              const variants = product?.variants ?? [];
+              const v = variants.find((x) => x.id === l.variant_id);
+              const max = v ? v.stock : l.max_stock || 999;
               return (
                 <div key={l.key} className="min-w-0 space-y-3 border-b py-3">
                   <div className="flex items-start gap-3">
-                    <div className="h-16 w-16 shrink-0"><OrderProductImage image={l.product.image} name={l.product.name_en} /></div>
+                    <div className="h-16 w-16 shrink-0"><OrderProductImage image={l.image} name={l.name_en} /></div>
                     <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-medium leading-snug">{l.product.name_en}</p>
-                      <p className="mt-1 text-sm font-semibold text-primary">৳{l.product.reseller_price.toLocaleString()}</p>
-                      <p className="text-xs text-muted-foreground">Retail ৳{l.product.price.toLocaleString()}</p>
+                      <p className="break-words text-sm font-medium leading-snug">{l.name_en}</p>
+                      <p className="mt-1 text-sm font-semibold text-primary">৳{l.reseller_price.toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground">Retail ৳{l.price.toLocaleString()}</p>
                     </div>
-                    <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0 text-destructive" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove ${l.product.name_en}`}><Trash2 className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0 text-destructive" onClick={() => cart.removeLine(l.key)} aria-label={`Remove ${l.name_en}`}><Trash2 className="h-4 w-4" /></Button>
                   </div>
                   <div className="flex min-w-0 flex-wrap items-center gap-3">
-                  {l.product.variants.length > 0 && (
-                    <Select value={l.variant_id ?? ''} onValueChange={(val) => update(l.key, { variant_id: val, quantity: 1 })}>
-                      <SelectTrigger aria-label={`Variant for ${l.product.name_en}`} className="h-11 w-full min-w-0 sm:w-auto sm:min-w-40 sm:flex-1 [&>span]:truncate"><SelectValue placeholder="Variant" /></SelectTrigger>
+                  {variants.length > 0 && (
+                    <Select value={l.variant_id ?? ''} onValueChange={(val) => {
+                      const nv = variants.find((x) => x.id === val);
+                      cart.updateLine(l.key, { variant_id: val, variant_label: nv ? variantLabel(nv) : 'Default', max_stock: nv?.stock ?? 999, quantity: 1 });
+                    }}>
+                      <SelectTrigger aria-label={`Variant for ${l.name_en}`} className="h-11 w-full min-w-0 sm:w-auto sm:min-w-40 sm:flex-1 [&>span]:truncate"><SelectValue placeholder="Variant" /></SelectTrigger>
                       <SelectContent>
-                        {l.product.variants.map((x) => <SelectItem key={x.id} value={x.id} disabled={x.stock <= 0}>{variantLabel(x)} ({x.stock})</SelectItem>)}
+                        {variants.map((x) => <SelectItem key={x.id} value={x.id} disabled={x.stock <= 0}>{variantLabel(x)} ({x.stock})</SelectItem>)}
                       </SelectContent>
                     </Select>
                   )}
                   <div className="flex shrink-0 items-center gap-1">
-                    <Button size="icon" variant="outline" className="h-11 w-11" disabled={l.quantity <= 1} aria-label={`Decrease quantity of ${l.product.name_en}`} onClick={() => update(l.key, { quantity: Math.max(1, l.quantity - 1) })}><Minus className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="outline" className="h-11 w-11" disabled={l.quantity <= 1} aria-label={`Decrease quantity of ${l.name_en}`} onClick={() => cart.updateLine(l.key, { quantity: Math.max(1, l.quantity - 1) })}><Minus className="h-4 w-4" /></Button>
                     <span className="w-8 text-center text-sm">{l.quantity}</span>
-                    <Button size="icon" variant="outline" className="h-11 w-11" aria-label={`Increase quantity of ${l.product.name_en}`} disabled={l.quantity >= max} onClick={() => update(l.key, { quantity: l.quantity + 1 })}><Plus className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="outline" className="h-11 w-11" aria-label={`Increase quantity of ${l.name_en}`} disabled={l.quantity >= max} onClick={() => cart.updateLine(l.key, { quantity: l.quantity + 1 })}><Plus className="h-4 w-4" /></Button>
                   </div>
-                  <p className="ml-auto whitespace-nowrap text-sm font-semibold">৳{(l.product.reseller_price * l.quantity).toLocaleString()}</p>
+                  <p className="ml-auto whitespace-nowrap text-sm font-semibold">৳{(l.reseller_price * l.quantity).toLocaleString()}</p>
                   </div>
                 </div>
               );
@@ -146,7 +135,7 @@ const ResellerNewOrder = () => {
                 </SelectContent>
               </Select>
             </div>
-            <div><Label>Your selling price (products only)</Label><Input type="number" min={0} value={form.sale} onChange={(e) => setForm({ ...form, sale: e.target.value })} placeholder={retail ? `e.g. ${retail}` : ''} /></div>
+            <div><Label>Your selling price (products only)</Label><Input type="number" min={0} value={form.sale} onChange={(e) => setForm({ ...form, sale: e.target.value })} placeholder={suggestedTotal ? `e.g. ${suggestedTotal}` : ''} /></div>
             <div className="sm:col-span-2"><Label>Note (optional)</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={1000} rows={2} /></div>
           </CardContent>
         </Card>

@@ -8,9 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import ResellerDateFilter, { DateFilterValue } from './ResellerDateFilter';
 import { getRangeEnd, getRangeStart } from './reseller-utils';
+import { operationalStage, TONE_CLASSES, OperationalOrder } from '@/lib/orderLifecycle';
 
 const STEPS = ['pending', 'confirmed', 'shipped', 'delivered'];
-const LABEL: Record<string, string> = { pending: 'Pending', confirmed: 'Confirmed / Packaging', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned' };
+// Same top-level wording the admin panel uses (STATUS_LABELS in pages/admin/Orders.tsx) — kept in
+// sync on purpose so a reseller sees the exact same word for their order's status as staff do.
+const LABEL: Record<string, string> = { pending: 'Pending', confirmed: 'Confirmed', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned' };
 
 const ResellerOrders = () => {
   const [search, setSearch] = useState('');
@@ -22,7 +25,7 @@ const ResellerOrders = () => {
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from('orders')
-        .select('id, order_number, status, created_at, customer_name, customer_phone, shipping_cost, total, reseller_sale_amount, reseller_profit, reseller_profit_state, tracking_code, order_items(product_name, quantity, size, color)')
+        .select('id, order_number, status, created_at, customer_name, customer_phone, shipping_zone, shipping_cost, total, reseller_sale_amount, reseller_profit, reseller_profit_state, tracking_code, pickup_status, pickup_source, pickup_verified, fulfillment_status, courier_status, courier_status_raw, order_items(product_name, quantity, size, color)')
         .not('reseller_id', 'is', null)
         .order('created_at', { ascending: false })
         .limit(1000);
@@ -47,6 +50,9 @@ const ResellerOrders = () => {
       {filtered.map((o: any) => {
         const idx = STEPS.indexOf(o.status);
         const bad = o.status === 'cancelled' || o.status === 'returned';
+        // Mirrors exactly what the admin order list shows for a 'shipped' order (pickup/in-transit
+        // sub-status), so the reseller isn't left looking at a plainer, out-of-sync "Shipped" badge.
+        const stage = o.status === 'shipped' ? operationalStage(o as OperationalOrder) : null;
         return (
           <Card key={o.id}>
             <CardContent className="space-y-3 p-4">
@@ -68,8 +74,12 @@ const ResellerOrders = () => {
                   ))}
                 </div>
               )}
+              {stage && (
+                <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${TONE_CLASSES[stage.tone]}`}>{stage.label}</span>
+              )}
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <span>Selling: ৳{Number(o.reseller_sale_amount).toFixed(0)}</span>
+                <span>Delivery charge: ৳{Number(o.shipping_cost ?? 0).toFixed(0)}</span>
                 <span>Collect: ৳{Number(o.total).toFixed(0)}</span>
                 <span className={bad ? 'line-through text-muted-foreground' : 'font-medium text-primary'}>
                   Profit: ৳{Number(o.reseller_profit).toFixed(0)} {o.reseller_profit_state === 'credited' ? '(added)' : o.reseller_profit_state === 'pending' ? '(pending)' : ''}

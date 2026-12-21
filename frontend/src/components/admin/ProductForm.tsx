@@ -53,11 +53,17 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
   const profitMargin = sellingPrice > 0 ? (profitAmount / sellingPrice) * 100 : 0;
 
   const [resellerPrice, setResellerPrice] = useState('');
+  const [suggestedSellingPrice, setSuggestedSellingPrice] = useState('');
   useEffect(() => {
     if (!product?.id) return;
-    (supabase as any).from('product_reseller_prices').select('reseller_price')
+    (supabase as any).from('product_reseller_prices').select('reseller_price, suggested_selling_price')
       .eq('product_id', product.id).maybeSingle()
-      .then(({ data }: any) => { if (data) setResellerPrice(String(data.reseller_price)); });
+      .then(({ data }: any) => {
+        if (data) {
+          setResellerPrice(String(data.reseller_price));
+          setSuggestedSellingPrice(data.suggested_selling_price != null ? String(data.suggested_selling_price) : '');
+        }
+      });
   }, [product?.id]);
 
   // Simple stock for products without variants
@@ -233,10 +239,14 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
         });
       }
 
-      // Save reseller price
+      // Save reseller price (+ optional suggested selling price shown to resellers as a reference only)
       if (resellerPrice.trim()) {
         const { error: rpErr } = await (supabase as any).from('product_reseller_prices')
-          .upsert({ product_id: productId, reseller_price: parseFloat(resellerPrice) });
+          .upsert({
+            product_id: productId,
+            reseller_price: parseFloat(resellerPrice),
+            suggested_selling_price: suggestedSellingPrice.trim() ? parseFloat(suggestedSellingPrice) : null,
+          });
         if (rpErr) throw rpErr;
       } else if (product) {
         await (supabase as any).from('product_reseller_prices').delete().eq('product_id', productId);
@@ -552,6 +562,18 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
               placeholder="Only approved resellers see this"
               value={resellerPrice}
               onChange={(e) => setResellerPrice(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="suggested_selling_price">Suggested Selling Price ৳</Label>
+            <Input
+              id="suggested_selling_price"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Shown to resellers as a reference only"
+              value={suggestedSellingPrice}
+              onChange={(e) => setSuggestedSellingPrice(e.target.value)}
             />
           </div>
         </div>

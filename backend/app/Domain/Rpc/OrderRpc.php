@@ -250,17 +250,22 @@ final class OrderRpc
 
     private static function filtered(array $a)
     {
-        $q = DB::table('orders as o')->select('o.*')->where('o.is_deleted', 0)->where('o.status', '<>', 'abandoned')->orderByDesc('o.created_at');
+        $q = DB::table('orders as o')->select('o.*', 'rs.business_name as reseller_business_name')
+            ->leftJoin('resellers as rs', 'rs.id', '=', 'o.reseller_id')
+            ->where('o.is_deleted', 0)->where('o.status', '<>', 'abandoned')->orderByDesc('o.created_at');
         foreach ([['_status', 'status'], ['_courier_id', 'courier_id'], ['_zone', 'shipping_zone'], ['_advance', 'advance_payment_status']] as [$k, $c]) {
             if (($a[$k] ?? null) !== null && $a[$k] !== '') { $q->where("o.$c", $a[$k]); }
         }
+        if (! empty($a['_reseller_id'])) { $q->where('o.reseller_id', $a['_reseller_id']); }
+        if (! empty($a['_reseller_only'])) { $q->whereNotNull('o.reseller_id'); }
         if (! empty($a['_from'])) { $q->where('o.created_at', '>=', Dt::db($a['_from'])); }
         if (! empty($a['_to'])) { $q->where('o.created_at', '<=', Dt::db($a['_to'])); }
         $s = trim((string) ($a['_search'] ?? ''));
         if ($s !== '') {
             $like = '%' . addcslashes($s, '%_\\') . '%';
             $q->where(function ($w) use ($like) {
-                foreach (['order_number', 'customer_name', 'customer_phone', 'tracking_code', 'consignment_id'] as $c) { $w->orWhere("o.$c", 'like', $like); }
+                foreach (['o.order_number', 'o.customer_name', 'o.customer_phone', 'o.tracking_code', 'o.consignment_id'] as $c) { $w->orWhere($c, 'like', $like); }
+                $w->orWhere('rs.business_name', 'like', $like);
             });
         }
         return $q;

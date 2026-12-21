@@ -154,6 +154,7 @@ const Orders = () => {
   const [bucket, setBucket] = useState<BucketKey>('all');
   const [courierFilter, setCourierFilter] = useState('all');
   const [zoneFilter, setZoneFilter] = useState('all');
+  const [resellerFilter, setResellerFilter] = useState('all');
   const [page, setPage] = useState(0);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [hiddenColumns, setHiddenColumns] = useState<OptionalColumn[]>(loadHiddenColumns);
@@ -164,7 +165,7 @@ const Orders = () => {
     return next;
   });
   useEffect(() => { const t = setTimeout(() => setDebouncedSearch(search.trim()), 300); return () => clearTimeout(t); }, [search]);
-  useEffect(() => { setPage(0); setSelectedOrderIds(new Set()); }, [bucket, debouncedSearch, statusFilter, advancePaymentFilter, courierFilter, zoneFilter, startDate, endDate]);
+  useEffect(() => { setPage(0); setSelectedOrderIds(new Set()); }, [bucket, debouncedSearch, statusFilter, advancePaymentFilter, courierFilter, zoneFilter, resellerFilter, startDate, endDate]);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const sendNotification = useSendOrderNotification();
@@ -353,6 +354,8 @@ const Orders = () => {
     _courier_id: courierFilter === 'all' ? null : courierFilter,
     _zone: zoneFilter === 'all' ? null : zoneFilter,
     _advance: advancePaymentFilter === 'all' ? null : advancePaymentFilter,
+    _reseller_id: resellerFilter === 'all' || resellerFilter === 'reseller_only' ? null : resellerFilter,
+    _reseller_only: resellerFilter === 'reseller_only' ? true : null,
     _from: startDate ? startOfDay(startDate).toISOString() : null,
     _to: endDate ? endOfDay(endDate).toISOString() : null,
   };
@@ -369,6 +372,10 @@ const Orders = () => {
   });
   const totalOrders = pageData?.total || 0;
   const pageCount = Math.max(1, Math.ceil(totalOrders / PAGE_SIZE));
+  const { data: resellerOptions } = useQuery({
+    queryKey: ['resellers-for-order-filter'],
+    queryFn: async () => (await (supabase as any).from('resellers').select('id, business_name').eq('status', 'approved').order('business_name')).data || [],
+  });
   const { data: courierOptions } = useQuery({
     queryKey: ['active-couriers'],
     queryFn: async () => (await supabase.from('couriers').select('id, name, code, is_active').eq('is_active', true)).data || [],
@@ -938,6 +945,14 @@ const Orders = () => {
               <SelectItem value="outside_dhaka">Outside Dhaka</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={resellerFilter} onValueChange={setResellerFilter}>
+            <SelectTrigger className="h-9 w-[160px]" aria-label="Reseller filter"><SelectValue placeholder="Reseller" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Orders</SelectItem>
+              <SelectItem value="reseller_only">Reseller Orders (any)</SelectItem>
+              {resellerOptions?.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.business_name}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-9">Columns</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -1136,7 +1151,11 @@ const Orders = () => {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{order.order_number}</span>
-                        {(order as any).reseller_id && <Badge variant="secondary" className="text-xs">Reseller</Badge>}
+                        {(order as any).reseller_id && (
+                          <Badge variant="secondary" className="text-xs" title="Placed by a reseller">
+                            Reseller{(order as any).reseller_business_name ? `: ${(order as any).reseller_business_name}` : ''}
+                          </Badge>
+                        )}
                         {(() => {
                           const tr: any = trackingMap.get(order.id);
                           if (tr?.purchase_sent_at) {

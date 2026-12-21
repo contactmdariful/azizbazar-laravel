@@ -1,23 +1,15 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Search, Download, Copy, Loader2, Package, ChevronLeft, ChevronRight, Eye, ImageDown } from 'lucide-react';
+import { Search, Download, Copy, Loader2, Package, ChevronLeft, ChevronRight, Eye, ImageDown, ShoppingCart, Zap } from 'lucide-react';
+import { useResellerProducts, ResellerProduct } from './useResellerProducts';
+import { useResellerCart } from '@/contexts/ResellerCartContext';
 
-interface CatalogProduct {
-  id: string;
-  name_en: string;
-  description_en: string | null;
-  price: number;
-  reseller_price: number;
-  images: string[];
-  total_stock: number;
-}
+type CatalogProduct = ResellerProduct;
 
 const fetchImageBlob = async (url: string): Promise<Blob> => {
   const res = await fetch(url);
@@ -35,36 +27,31 @@ const saveBlob = (blob: Blob, filename: string) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 
-const ResellerCatalog = () => {
+interface ResellerCatalogProps {
+  /** Navigate to the checkout screen (used by Buy Now, and optionally after Add to Cart). */
+  onCheckout?: () => void;
+}
+
+const ResellerCatalog = ({ onCheckout }: ResellerCatalogProps = {}) => {
   const { toast } = useToast();
+  const cart = useResellerCart();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<CatalogProduct | null>(null);
   const [imgIndex, setImgIndex] = useState(0);
   const [progress, setProgress] = useState<{ id: string; done: number; total: number } | null>(null);
   const [savingOne, setSavingOne] = useState(false);
 
-  const { data: products, isLoading } = useQuery({
-    queryKey: ['reseller-catalog'],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from('product_reseller_prices')
-        .select('reseller_price, products(id, name_en, description_en, price, is_active, product_images(image_url, sort_order), product_variants(stock))');
-      if (error) throw error;
-      return (data || [])
-        .filter((r: any) => r.products?.is_active)
-        .map((r: any): CatalogProduct => ({
-          id: r.products.id,
-          name_en: r.products.name_en,
-          description_en: r.products.description_en,
-          price: Number(r.products.price),
-          reseller_price: Number(r.reseller_price),
-          images: [...(r.products.product_images || [])]
-            .sort((a: any, b: any) => a.sort_order - b.sort_order)
-            .map((i: any) => i.image_url),
-          total_stock: (r.products.product_variants || []).reduce((sum: number, variant: any) => sum + Number(variant.stock || 0), 0),
-        }));
-    },
-  });
+  const { data: products, isLoading } = useResellerProducts();
+
+  const addToCart = (p: CatalogProduct) => {
+    cart.addProduct(p);
+    toast({ title: 'Added to cart', description: `${p.name_en} added to your cart.` });
+  };
+
+  const buyNow = (p: CatalogProduct) => {
+    cart.addProduct(p);
+    onCheckout?.();
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -162,11 +149,22 @@ const ResellerCatalog = () => {
                   <Badge>Reseller ৳{p.reseller_price}</Badge>
                   <span className="text-xs text-muted-foreground line-through">৳{p.price}</span>
                 </div>
+                {p.suggested_selling_price != null && (
+                  <p className="text-xs text-muted-foreground">Suggested sell: ৳{p.suggested_selling_price}</p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {p.total_stock > 0 ? `${p.total_stock} in stock` : 'Out of stock'}
                 </p>
                 <div className="mt-auto space-y-2 pt-1">
-                  <Button size="sm" className="w-full" onClick={() => open(p)}>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button size="sm" variant="outline" className="min-w-0 px-2" disabled={p.total_stock <= 0} onClick={() => addToCart(p)}>
+                      <ShoppingCart className="mr-1 h-3.5 w-3.5 shrink-0" /><span className="truncate">Add to Cart</span>
+                    </Button>
+                    <Button size="sm" className="min-w-0 px-2" disabled={p.total_stock <= 0} onClick={() => buyNow(p)}>
+                      <Zap className="mr-1 h-3.5 w-3.5 shrink-0" /><span className="truncate">Buy Now</span>
+                    </Button>
+                  </div>
+                  <Button size="sm" variant="ghost" className="w-full" onClick={() => open(p)}>
                     <Eye className="mr-1 h-3.5 w-3.5" />View details
                   </Button>
                   <div className="grid grid-cols-2 gap-2">
@@ -236,6 +234,9 @@ const ResellerCatalog = () => {
                     <div className="flex flex-wrap gap-2">
                       <Badge className="text-sm">Reseller price: ৳{selected.reseller_price}</Badge>
                       <Badge variant="outline" className="text-sm">Retail: ৳{selected.price}</Badge>
+                      {selected.suggested_selling_price != null && (
+                        <Badge variant="outline" className="text-sm">Suggested sell: ৳{selected.suggested_selling_price}</Badge>
+                      )}
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {selected.total_stock > 0 ? `${selected.total_stock} pcs in stock` : 'Out of stock'}
@@ -249,10 +250,18 @@ const ResellerCatalog = () => {
               </div>
               <div className="space-y-2 border-t bg-background px-4 py-3 sm:px-6">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Button variant="outline" disabled={selected.total_stock <= 0} onClick={() => { addToCart(selected); setSelected(null); }}>
+                    <ShoppingCart className="mr-1.5 h-4 w-4" />Add to Cart
+                  </Button>
+                  <Button disabled={selected.total_stock <= 0} onClick={() => { buyNow(selected); setSelected(null); }}>
+                    <Zap className="mr-1.5 h-4 w-4" />Buy Now
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <Button variant="outline" onClick={() => copyDetails(selected)}>
                     <Copy className="mr-1.5 h-4 w-4" />Copy details
                   </Button>
-                  <Button disabled={!selected.images.length || !!progress} onClick={() => downloadImages(selected)}>
+                  <Button variant="outline" disabled={!selected.images.length || !!progress} onClick={() => downloadImages(selected)}>
                     {busy(selected) ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
                     {busy(selected) ? `Downloading ${progress!.done} / ${progress!.total}...` : allLabel(selected)}
                   </Button>
