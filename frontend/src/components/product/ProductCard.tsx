@@ -1,13 +1,14 @@
 import { isBogoActive } from '@/lib/bogo';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 import { ProductWithDetails } from '@/types/database';
 import SizeSelectionModal from './SizeSelectionModal';
 import ProductOfferBadges from './ProductOfferBadges';
-import { Zap, Cpu } from 'lucide-react';
+import { Zap, Cpu, ShoppingCart } from 'lucide-react';
 
 interface ProductCardProps {
   product: ProductWithDetails;
@@ -15,6 +16,7 @@ interface ProductCardProps {
 
 const ProductCard = ({ product }: ProductCardProps) => {
   const [showModal, setShowModal] = useState(false);
+  const [modalIntent, setModalIntent] = useState<'cart' | 'buy'>('buy');
   const [isHovered, setIsHovered] = useState(false);
   const { t } = useLanguage();
   const { addItem, setCheckoutOpen } = useCart();
@@ -47,8 +49,8 @@ const ProductCard = ({ product }: ProductCardProps) => {
     return { skip: false };
   };
 
-  // Every product card is a direct "buy now": add the item, then open the checkout popup.
-  const directAdd = (color?: string) => {
+  // Buy Now adds the item and opens checkout; Add to Cart adds it silently so browsing continues.
+  const directAdd = (color: string | undefined, intent: 'cart' | 'buy') => {
     const colorData = color ? product.variants?.find(v => v.color?.name === color)?.color : null;
     addItem({
       productId: product.id,
@@ -59,12 +61,24 @@ const ProductCard = ({ product }: ProductCardProps) => {
       quantity: 1,
       imageUrl: mainImage,
     });
-    setCheckoutOpen(true);
+    if (intent === 'buy') {
+      setCheckoutOpen(true);
+    } else {
+      toast.success(`${name} added to cart`);
+    }
   };
 
   const handleBuyNow = () => {
     const { skip, color } = canSkipModal();
-    if (skip) { directAdd(color); return; }
+    if (skip) { directAdd(color, 'buy'); return; }
+    setModalIntent('buy');
+    setShowModal(true);
+  };
+
+  const handleAddToCart = () => {
+    const { skip, color } = canSkipModal();
+    if (skip) { directAdd(color, 'cart'); return; }
+    setModalIntent('cart');
     setShowModal(true);
   };
 
@@ -80,7 +94,11 @@ const ProductCard = ({ product }: ProductCardProps) => {
       imageUrl: mainImage,
     });
     setShowModal(false);
-    setCheckoutOpen(true);
+    if (modalIntent === 'buy') {
+      setCheckoutOpen(true);
+    } else {
+      toast.success(`${name} added to cart`);
+    }
   };
 
   return (
@@ -174,14 +192,25 @@ const ProductCard = ({ product }: ProductCardProps) => {
             )}
           </div>
 
-          <Button
-            onClick={handleBuyNow}
-            className="bangla-cta w-full h-10 px-2 text-sm sm:text-base font-semibold rounded-lg active:scale-[0.97] transition-transform"
-            disabled={totalStock === 0}
-          >
-            <Zap className="hidden h-4 w-4 sm:inline-block" aria-hidden />
-            {t('product.buyNow')}
-          </Button>
+          <div className="space-y-1.5 pt-0.5">
+            <Button
+              onClick={handleAddToCart}
+              variant="outline"
+              className="w-full h-9 px-2 text-xs sm:text-sm font-semibold rounded-lg active:scale-[0.97] transition-transform"
+              disabled={totalStock === 0}
+            >
+              <ShoppingCart className="hidden h-3.5 w-3.5 sm:inline-block" aria-hidden />
+              {t('product.addToCart')}
+            </Button>
+            <Button
+              onClick={handleBuyNow}
+              className="bangla-cta w-full h-10 px-2 text-sm sm:text-base font-semibold rounded-lg active:scale-[0.97] transition-transform"
+              disabled={totalStock === 0}
+            >
+              <Zap className="hidden h-4 w-4 sm:inline-block" aria-hidden />
+              {t('product.buyNow')}
+            </Button>
+          </div>
         </div>
       </div>
 

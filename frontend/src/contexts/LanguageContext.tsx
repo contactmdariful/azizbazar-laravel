@@ -21,7 +21,7 @@ const translations: Record<string, string> = {
   
   // Product
   'product.buyNow': 'এখনই অর্ডার করুন',
-  'product.addToCart': 'কার্টে যোগ করুন',
+  'product.addToCart': 'Add to Cart',
   'product.selectSize': 'Select Size',
   'product.inStock': 'In Stock',
   'product.outOfStock': 'Out of Stock',

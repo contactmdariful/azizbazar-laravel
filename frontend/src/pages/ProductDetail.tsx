@@ -12,7 +12,7 @@ import { useProductVariants } from '@/hooks/useProductVariants';
 import { useActiveColors } from '@/hooks/useColors';
 import { useProductSpecifications } from '@/hooks/useProductSpecifications';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Minus, Plus, Zap, Check } from 'lucide-react';
+import { Minus, Plus, Zap, Check, ShoppingCart } from 'lucide-react';
 import ProductGallery from '@/components/product/ProductGallery';
 import MobileCTA from '@/components/product/MobileCTA';
 import DesktopStickyOrderBar from '@/components/product/DesktopStickyOrderBar';
@@ -179,6 +179,24 @@ const ProductDetail = () => {
     setCheckoutOpen(true);
   };
 
+  const handleAddToCart = () => {
+    if (hasColors && !selectedColor) {
+      toast.error('Please select a color');
+      return;
+    }
+
+    addItem({
+      productId: product.id,
+      productName: product.name_en,
+      price: product.price,
+      color: selectedColor || undefined,
+      colorHex: selectedColorData?.hex_code,
+      quantity: quantity,
+      imageUrl: productImages[0]?.image_url,
+    });
+    toast.success(`${product.name_en} added to cart`);
+  };
+
   const productJsonLd = product ? {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -331,15 +349,27 @@ const ProductDetail = () => {
                   <Plus className="h-4 w-4" />
                 </button>
               </div>
-              <Button
-                size="lg"
-                className="bangla-cta cta-shine flex-1 min-w-0 h-12 sm:h-14 rounded-xl px-3 text-base sm:text-lg shadow-sm [&_svg]:size-5 active:translate-y-px"
-                disabled={orderDisabled}
-                onClick={handleBuyNow}
-              >
-                <Zap />
-                {t('product.buyNow')}
-              </Button>
+              <div className="flex flex-1 min-w-0 gap-2 sm:gap-3">
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="flex-1 min-w-0 h-12 sm:h-14 rounded-xl px-2 sm:px-3 text-sm sm:text-base [&_svg]:size-5 active:translate-y-px"
+                  disabled={orderDisabled}
+                  onClick={handleAddToCart}
+                >
+                  <ShoppingCart />
+                  <span className="hidden sm:inline">{t('product.addToCart')}</span>
+                </Button>
+                <Button
+                  size="lg"
+                  className="bangla-cta cta-shine flex-1 min-w-0 h-12 sm:h-14 rounded-xl px-2 sm:px-3 text-sm sm:text-base shadow-sm [&_svg]:size-5 active:translate-y-px"
+                  disabled={orderDisabled}
+                  onClick={handleBuyNow}
+                >
+                  <Zap />
+                  {t('product.buyNow')}
+                </Button>
+              </div>
             </div>
 
             {/* Description + specifications sit right under the order button */}
