@@ -200,7 +200,7 @@ class LandingPagesTest extends TestCase
         $ah = $this->admin();
         $list = $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'], $ah)->assertOk();
         $templates = $list->json('templates');
-        $this->assertGreaterThanOrEqual(10, count($templates));
+        $this->assertGreaterThanOrEqual(25, count($templates));
         $this->assertArrayHasKey('swatch_color', $templates[0]);
         $this->assertArrayHasKey('category', $templates[0]);
 
@@ -284,5 +284,53 @@ class LandingPagesTest extends TestCase
             ])->assertOk();
             $this->assertNotNull($checkout->json('order_number'));
         }
+    }
+
+    public function test_batch_two_templates_bring_the_library_to_all_twenty_five_and_are_editable(): void
+    {
+        // Phase 7.3b: the remaining 15 mockups were converted in a second migration. Sample-verify
+        // a structurally distinct subset: a size/variant-style page (nida-khimar), two dark-theme
+        // pages (cordless-trimmer, amoled-smartwatch), a multi-item bundle (family-bulk-pack), and
+        // a spec/stats-style page (wifi-security-camera) -- plus confirm the full count is now 25.
+        $ah = $this->admin();
+        $list = $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'], $ah)->assertOk();
+        $this->assertCount(25, $list->json('templates'));
+
+        $phoneSuffix = 500;
+        foreach (['nida-khimar', 'cordless-trimmer', 'amoled-smartwatch', 'family-bulk-pack', 'wifi-security-camera'] as $slug) {
+            $phoneSuffix++;
+            $templateId = DB::table('landing_page_templates')->where('slug', $slug)->value('id');
+            $this->assertNotNull($templateId, "template {$slug} should exist");
+
+            $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId], $ah)->assertOk();
+            $pageId = $create->json('page.id');
+            $tree = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $pageId], $ah)->json('page.tree');
+            $types = collect($tree)->pluck('type')->all();
+            $this->assertContains('hero', $types, "{$slug}: missing hero block");
+            $this->assertContains('orderform', $types, "{$slug}: missing orderform block");
+
+            $p1 = $this->product("Prod for {$slug}", 500);
+            $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $pageId, 'products' => [['product_id' => $p1, 'quantity' => 1]]], $ah)->assertOk();
+            $pub = $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $pageId], $ah)->assertOk();
+            $this->assertSame('published', $pub->json('page.status'));
+            $publicSlug = DB::table('landing_pages')->where('id', $pageId)->value('slug');
+            $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $publicSlug])->assertOk();
+            $checkout = $this->postJson('/api/functions/landing-pages', [
+                'action' => 'checkout', 'slug' => $publicSlug, 'customer_name' => 'C', 'customer_phone' => '01911100' . $phoneSuffix,
+                'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+            ])->assertOk();
+            $this->assertNotNull($checkout->json('order_number'));
+        }
+
+        // Deep-copy guarantee must hold for a batch-2 template too, not just the batch-1 sample
+        // already covered above.
+        $originalTreeJson = DB::table('landing_page_templates')->where('slug', 'organic-green-tea')->value('tree');
+        $templateId = DB::table('landing_page_templates')->where('slug', 'organic-green-tea')->value('id');
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId], $ah)->assertOk();
+        $pageId = $create->json('page.id');
+        $tree = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $pageId], $ah)->json('page.tree');
+        $tree[0]['props']['heading'] = 'EDITED';
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $pageId, 'tree' => $tree], $ah)->assertOk();
+        $this->assertSame($originalTreeJson, DB::table('landing_page_templates')->where('id', $templateId)->value('tree'));
     }
 }
