@@ -101,6 +101,7 @@ const contentMenuItems = [
   { title: 'Footer', titleBn: 'ফুটার', url: '/admin/content?tab=footer', icon: FileText },
   { title: 'Banners', titleBn: 'ব্যানার', url: '/admin/banners', icon: Image },
   { title: 'Purchase Notifications', titleBn: 'পারচেজ নোটিফিকেশন', url: '/admin/purchase-notifications', icon: BellRing },
+  { title: 'Push Notifications', titleBn: 'পুশ নোটিফিকেশন', url: '/admin/push-notifications', icon: Bell },
   { title: 'About Page', titleBn: 'আমাদের সম্পর্কে', url: '/admin/content?tab=about', icon: FileText },
   { title: 'Contact Page', titleBn: 'যোগাযোগ', url: '/admin/content?tab=contact', icon: MessageSquare },
   { title: 'Static Pages', titleBn: 'স্ট্যাটিক পেজ', url: '/admin/pages', icon: FileText },

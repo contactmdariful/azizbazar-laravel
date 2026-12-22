@@ -7,6 +7,7 @@ import PullToRefresh from '@/components/common/PullToRefresh';
 import WhatsAppFloatingButton from '@/components/common/WhatsAppFloatingButton';
 import ScrollToTopButton from '@/components/common/ScrollToTopButton';
 import AdvertisingConsent from '@/components/common/AdvertisingConsent';
+import PushOptIn from '@/components/common/PushOptIn';
 
 const PurchaseNotification = lazy(() => import('@/components/common/PurchaseNotification'));
 const CheckoutModal = lazy(() => import('@/components/checkout/CheckoutModal'));
@@ -38,6 +39,7 @@ const Layout = ({ children, hideMobileNav = false }: LayoutProps) => {
       {!hideMobileNav && <MobileBottomNav />}
       <WhatsAppFloatingButton />
       <ScrollToTopButton />
+      <PushOptIn label="অফার নোটিফিকেশন চালু করুন" className="fixed bottom-20 left-4 z-40 bg-background shadow-lg md:bottom-6" />
       <AdvertisingConsent />
       <Suspense fallback={null}>
         <PurchaseNotification />

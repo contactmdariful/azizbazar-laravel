@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Menu, Search } from 'lucide-react';
 import AdminSidebar from './AdminSidebar';
 import OrderNotificationBell from './OrderNotificationBell';
+import PushOptIn from '@/components/common/PushOptIn';
 import MobileAdminSidebar from './MobileAdminSidebar';
 import AdminBreadcrumb from './AdminBreadcrumb';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -60,6 +61,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           
           <h1 className="font-semibold text-base truncate flex-1">Admin</h1>
           
+          <PushOptIn label="Enable admin alerts" iconOnly />
           <OrderNotificationBell />
           
           <Link to="/admin/my-profile">
@@ -102,6 +104,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
             
             <div className="flex items-center gap-2 ml-auto">
               {/* Notifications */}
+              <PushOptIn label="Enable admin alerts" iconOnly />
               <OrderNotificationBell />
               
               {/* User Menu */}
