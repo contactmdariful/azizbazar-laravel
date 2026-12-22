@@ -172,8 +172,17 @@ final class ManageResellers
         $profit = $sale - $base - $packaging;
         if ($profit < 0) { return FunctionContext::fail('Selling price must be at least ৳' . ($base + $packaging)); }
         $phone = '880' . substr($raw, 1);
+        // Default path is Aziz Bazar's own courier (white-label own-courier shipping is Phase 8,
+        // not yet built), so every order today must prepay delivery charge + packaging cost —
+        // never the product cost itself (that's only collected from the customer on delivery).
+        $deliveryToReserve = $shipping + $packaging;
         try {
-            return DB::transaction(function () use ($me, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $b) {
+            return DB::transaction(function () use ($me, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $b, $deliveryToReserve) {
+                $r = DB::table('resellers')->where('id', $me->id)->lockForUpdate()->first();
+                if ((float) $r->prepaid_balance < $deliveryToReserve) {
+                    throw new DomainException('Insufficient prepaid balance for delivery charge. Please top up your wallet with at least ৳' . number_format($deliveryToReserve, 2) . '.');
+                }
+                DB::table('resellers')->where('id', $me->id)->update(['prepaid_balance' => round((float) $r->prepaid_balance - $deliveryToReserve, 6)]);
                 $cust = DB::table('customers')->where('phone', $phone)->first();
                 if (! $cust) {
                     $cid = (string) Str::uuid();
@@ -185,7 +194,7 @@ final class ManageResellers
                 $o = Writer::insert('orders', ['order_number' => $num, 'customer_id' => $cust->id, 'customer_name' => $name, 'customer_phone' => $phone, 'customer_address' => $addr,
                     'shipping_zone' => $zone, 'shipping_cost' => $shipping, 'subtotal' => $sale, 'total' => $sale + $shipping, 'notes' => self::s($b['notes'] ?? null, 1000) ?: null, 'status' => 'pending',
                     'reseller_id' => $me->id, 'reseller_base_amount' => $base, 'reseller_sale_amount' => $sale, 'reseller_packaging_cost' => $packaging, 'reseller_profit' => $profit,
-                    'admin_notes' => 'Reseller order — ' . $me->business_name]);
+                    'reseller_delivery_prepaid' => $deliveryToReserve, 'admin_notes' => 'Reseller order — ' . $me->business_name]);
                 foreach ($lines as $l) {
                     DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o['id'], 'product_id' => $l['p']->id, 'product_name' => $l['p']->name_en, 'product_price' => $l['rp'], 'quantity' => $l['qty'],
                         'size' => $l['size'], 'color' => $l['color'], 'total' => $l['rp'] * $l['qty'], 'cost_price' => $l['p']->cost_price ?? null]);
@@ -390,7 +399,7 @@ final class ManageResellers
                 Writer::update('resellers', ['id' => $r->id], ['email' => $em]);
                 return FunctionContext::ok(['success' => true]);
             }
-            if ((float) $r->wallet_balance > 0 || (float) $r->pending_balance > 0 || (float) $r->total_withdrawn > 0) {
+            if ((float) $r->wallet_balance > 0 || (float) $r->pending_balance > 0 || (float) $r->total_withdrawn > 0 || (float) $r->prepaid_balance > 0) {
                 return FunctionContext::fail('This reseller has balance history. Suspend the account instead of deleting.');
             }
             $hasRoles = DB::table('user_roles')->where('user_id', $r->user_id)->exists();

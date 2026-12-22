@@ -2,6 +2,7 @@
 
 namespace App\Functions;
 
+use App\Domain\Hooks;
 use App\Domain\Writer;
 use App\Services\SmsService;
 use App\Services\SmsText;
@@ -36,6 +37,17 @@ final class Uddoktapay
         return DB::table('orders')->where('id', $oid)->first(['order_number']);
     }
 
+    /** Credits a reseller's prepaid_balance once a topup invoice is confirmed COMPLETED by the gateway. Idempotent. */
+    private static function markTopupPaid(string $invoice): ?object
+    {
+        $topup = DB::table('reseller_topups')->where('invoice_id', $invoice)->first();
+        if (! $topup) { return null; }
+        if ($topup->status === 'completed') { return $topup; } // already credited — never double-credit
+        DB::table('reseller_topups')->where('id', $topup->id)->update(['status' => 'completed', 'updated_at' => now()]);
+        Hooks::adjustReseller($topup->reseller_id, ['prepaid_balance' => (float) $topup->amount]);
+        return $topup;
+    }
+
     public static function handle(array $body, FunctionContext $c): array
     {
         $cfg = self::cfg();
@@ -62,6 +74,30 @@ final class Uddoktapay
                 }
                 return $bad($j['message'] ?? 'Failed to create payment');
             }
+            if ($action === 'reseller_topup_create') {
+                if (! $c->user) { return $bad('Unauthorized', 401); }
+                $reseller = DB::table('resellers')->where('user_id', $c->user->getKey())->first();
+                if (! $reseller || $reseller->status !== 'approved') { return $bad('Only approved resellers can top up their wallet', 403); }
+                $amount = $body['amount'] ?? null;
+                if (! is_numeric($amount) || $amount <= 0 || $amount > 1000000) { return $bad('Enter a valid top-up amount'); }
+                $amount = (float) $amount;
+                $topupId = (string) Str::uuid();
+                DB::table('reseller_topups')->insert(['id' => $topupId, 'reseller_id' => $reseller->id, 'amount' => $amount, 'status' => 'pending', 'gateway' => 'uddoktapay', 'created_at' => now(), 'updated_at' => now()]);
+                $webhook = rtrim(config('app.url'), '/') . '/api/functions/uddoktapay/webhook';
+                $url = str_ends_with($apiUrl, '/api') ? "$apiUrl/checkout-v2" : rtrim($apiUrl, '/') . '/api/checkout-v2';
+                $res = Http::withHeaders(['RT-UDDOKTAPAY-API-KEY' => $key])->acceptJson()->timeout(25)->post($url, array_filter([
+                    'full_name' => $reseller->full_name ?: 'Reseller', 'email' => $reseller->email ?: 'reseller@example.com', 'amount' => (string) $amount,
+                    'metadata' => ['type' => 'reseller_topup', 'reseller_topup_id' => $topupId],
+                    'redirect_url' => $body['redirect_url'] ?? null, 'return_type' => 'GET', 'cancel_url' => $body['cancel_url'] ?? null, 'webhook_url' => $webhook,
+                ], fn ($v) => $v !== null));
+                $j = (array) $res->json();
+                if (($j['status'] ?? false) && ! empty($j['payment_url'])) {
+                    DB::table('reseller_topups')->where('id', $topupId)->update(['invoice_id' => $j['invoice_id'] ?? null, 'updated_at' => now()]);
+                    return FunctionContext::ok(['success' => true, 'payment_url' => $j['payment_url'], 'invoice_id' => $j['invoice_id'] ?? null]);
+                }
+                DB::table('reseller_topups')->where('id', $topupId)->update(['status' => 'failed', 'updated_at' => now()]);
+                return $bad($j['message'] ?? 'Failed to create payment');
+            }
             if ($action === 'mark_failed') {
                 $oid = $body['order_id'] ?? null;
                 if (! $oid) { return $bad('Order ID required'); }
@@ -82,14 +118,25 @@ final class Uddoktapay
                 $inv = $body['invoice_id'] ?? null;
                 if (! $inv) { return $bad('Invoice ID required'); }
                 $j = self::gatewayVerify($cfg, (string) $inv);
-                if (($j['status'] ?? null) === 'COMPLETED' && ($o = self::markPaid((string) $inv, $j))) {
-                    return FunctionContext::ok(['success' => true, 'status' => 'COMPLETED', 'order_number' => $o->order_number]);
+                if (($j['status'] ?? null) === 'COMPLETED') {
+                    if (($j['metadata']['type'] ?? null) === 'reseller_topup' || DB::table('reseller_topups')->where('invoice_id', $inv)->exists()) {
+                        if ($t = self::markTopupPaid((string) $inv)) {
+                            return FunctionContext::ok(['success' => true, 'status' => 'COMPLETED', 'type' => 'reseller_topup', 'amount' => (float) $t->amount]);
+                        }
+                    } elseif ($o = self::markPaid((string) $inv, $j)) {
+                        return FunctionContext::ok(['success' => true, 'status' => 'COMPLETED', 'order_number' => $o->order_number]);
+                    }
                 }
                 return FunctionContext::ok(['success' => false, 'status' => $j['status'] ?? null, 'message' => $j['message'] ?? null]);
             }
             if ($action === 'webhook') {
                 $inv = $body['invoice_id'] ?? null;
-                if (($body['status'] ?? null) === 'COMPLETED' && $inv && ! empty($body['metadata']['order_id'])) {
+                $isTopup = ($body['metadata']['type'] ?? null) === 'reseller_topup' || DB::table('reseller_topups')->where('invoice_id', $inv)->exists();
+                if (($body['status'] ?? null) === 'COMPLETED' && $inv && $isTopup) {
+                    // Never trust the callback body: confirm the invoice with the gateway first.
+                    $j = self::gatewayVerify($cfg, (string) $inv);
+                    if (($j['status'] ?? null) === 'COMPLETED') { self::markTopupPaid((string) $inv); }
+                } elseif (($body['status'] ?? null) === 'COMPLETED' && $inv && ! empty($body['metadata']['order_id'])) {
                     // Never trust the callback body: confirm the invoice with the gateway first.
                     $j = self::gatewayVerify($cfg, (string) $inv);
                     if (($j['status'] ?? null) === 'COMPLETED') { self::markPaid((string) $inv, $j, (string) $body['metadata']['order_id']); }

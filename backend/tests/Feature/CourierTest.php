@@ -80,4 +80,66 @@ class CourierTest extends TestCase
         $this->assertSame('confirmed', DB::table('orders')->where('id', $oid)->value('status'));
         $this->assertSame('paid', DB::table('orders')->where('id', $oid)->value('advance_payment_status'));
     }
+
+    private function approvedReseller(string $email, string $phone): array
+    {
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => $email, 'password' => 'rpass12', 'full_name' => 'R', 'phone' => $phone, 'business_name' => 'B'])->assertOk();
+        $rid = DB::table('resellers')->where('email', $email)->value('id');
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'update', 'reseller_id' => $rid, 'full_name' => 'R', 'phone' => $phone, 'business_name' => 'B', 'status' => 'approved'], $this->admin())->assertOk();
+        $rh = ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'rpass12'])->json('data.session.access_token')];
+        return [$rid, $rh];
+    }
+
+    public function test_reseller_topup_create_then_verify_credits_prepaid_balance_once(): void
+    {
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'payment_gateway', 'value' => json_encode(['is_enabled' => true, 'uddoktapay_api_key' => 'k', 'uddoktapay_api_url' => 'https://pay.test/api'])]);
+        [$rid, $rh] = $this->approvedReseller('topup@example.com', '01712345690');
+
+        Http::fake(['pay.test/*' => Http::sequence()
+            ->push(['status' => true, 'payment_url' => 'https://pay.test/checkout/INV9', 'invoice_id' => 'INV9']) // reseller_topup_create -> checkout-v2
+            ->push(['status' => 'COMPLETED']) // verify #1 -> verify-payment
+            ->push(['status' => 'COMPLETED']), // verify #2 (idempotency check) -> verify-payment
+        ]);
+        $r = $this->postJson('/api/functions/uddoktapay', ['action' => 'reseller_topup_create', 'amount' => 250], $rh)->assertOk();
+        $this->assertSame('https://pay.test/checkout/INV9', $r->json('payment_url'));
+        $this->assertSame('INV9', $r->json('invoice_id'));
+        $topup = DB::table('reseller_topups')->where('invoice_id', 'INV9')->first();
+        $this->assertNotNull($topup);
+        $this->assertSame($rid, $topup->reseller_id);
+        $this->assertSame('pending', $topup->status);
+        $this->assertEquals(0, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+
+        // Only an approved reseller can top up.
+        $this->postJson('/api/functions/uddoktapay', ['action' => 'reseller_topup_create', 'amount' => 100])->assertStatus(401);
+
+        $v = $this->postJson('/api/functions/uddoktapay', ['action' => 'verify', 'invoice_id' => 'INV9'], $rh)->assertOk();
+        $this->assertTrue($v->json('success'));
+        $this->assertSame('reseller_topup', $v->json('type'));
+        $this->assertEquals(250, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+        $this->assertSame('completed', DB::table('reseller_topups')->where('invoice_id', 'INV9')->value('status'));
+
+        // Re-verifying (e.g. the gateway's webhook also fires) must not double-credit.
+        $this->postJson('/api/functions/uddoktapay', ['action' => 'verify', 'invoice_id' => 'INV9'], $rh)->assertOk();
+        $this->assertEquals(250, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+    }
+
+    public function test_reseller_topup_webhook_is_verified_with_gateway_and_is_idempotent(): void
+    {
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'payment_gateway', 'value' => json_encode(['is_enabled' => true, 'uddoktapay_api_key' => 'k', 'uddoktapay_api_url' => 'https://pay.test/api'])]);
+        [$rid, $rh] = $this->approvedReseller('topupwh@example.com', '01712345691');
+        $topupId = (string) Str::uuid();
+        DB::table('reseller_topups')->insert(['id' => $topupId, 'reseller_id' => $rid, 'amount' => 120, 'invoice_id' => 'INV10', 'status' => 'pending', 'gateway' => 'uddoktapay', 'created_at' => now(), 'updated_at' => now()]);
+
+        $hook = ['status' => 'COMPLETED', 'invoice_id' => 'INV10', 'metadata' => ['type' => 'reseller_topup', 'reseller_topup_id' => $topupId]];
+        Http::fake(['pay.test/*' => Http::sequence()->push(['status' => 'PENDING'])->push(['status' => 'COMPLETED'])->push(['status' => 'COMPLETED'])]);
+        $this->postJson('/api/functions/uddoktapay/webhook', $hook)->assertOk();
+        $this->assertEquals(0, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // gateway said PENDING first time
+        $this->postJson('/api/functions/uddoktapay/webhook', $hook)->assertOk();
+        $this->assertEquals(120, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+        $this->assertSame('completed', DB::table('reseller_topups')->where('id', $topupId)->value('status'));
+
+        // A repeat webhook delivery (gateway retries) must not double-credit.
+        $this->postJson('/api/functions/uddoktapay/webhook', $hook)->assertOk();
+        $this->assertEquals(120, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+    }
 }

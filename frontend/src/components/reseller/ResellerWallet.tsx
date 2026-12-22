@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,6 +16,50 @@ import ResellerPayoutAccounts, { payoutSummary } from './ResellerPayoutAccounts'
 const ResellerWallet = ({ reseller }: { reseller: any }) => {
   const qc = useQueryClient();
   const [f, setF] = useState({ amount: '', account_id: '', note: '' });
+  const [params, setParams] = useSearchParams();
+  const [topupAmount, setTopupAmount] = useState('');
+  const [verifying, setVerifying] = useState(false);
+
+  useEffect(() => {
+    const invoiceId = params.get('invoice_id');
+    if (!invoiceId || verifying) return;
+    setVerifying(true);
+    (async () => {
+      try {
+        const { data, error } = await (supabase as any).functions.invoke('uddoktapay', { body: { action: 'verify', invoice_id: invoiceId } });
+        if (error) throw error;
+        if (data?.success) {
+          toast.success(`Wallet topped up with ৳${Number(data.amount || 0).toFixed(0)}.`);
+          qc.invalidateQueries({ queryKey: ['my-reseller'] });
+        } else {
+          toast.error(data?.message || 'Payment not confirmed yet.');
+        }
+      } catch (e: any) {
+        toast.error(e.message || 'Could not verify payment');
+      } finally {
+        setVerifying(false);
+        const next = new URLSearchParams(params);
+        next.delete('invoice_id');
+        setParams(next, { replace: true });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const topup = useMutation({
+    mutationFn: async () => {
+      const amount = Number(topupAmount);
+      const redirect_url = `${window.location.origin}/reseller?section=wallet`;
+      const { data, error } = await (supabase as any).functions.invoke('uddoktapay', {
+        body: { action: 'reseller_topup_create', amount, redirect_url, cancel_url: redirect_url },
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.message || 'Failed to start payment');
+      return data;
+    },
+    onSuccess: (data) => { window.location.href = data.payment_url; },
+    onError: (e: any) => toast.error(e.message),
+  });
 
   const { data: minW = 0 } = useQuery({
     queryKey: ['reseller-min-withdraw'],
@@ -60,9 +105,25 @@ const ResellerWallet = ({ reseller }: { reseller: any }) => {
     onError: (e: any) => toast.error(e.message),
   });
 
+  const prepaid = Number(reseller.prepaid_balance ?? 0);
+
   return (
     <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
       <div className="space-y-4">
+      <Card className="h-fit">
+        <CardHeader><CardTitle className="text-base">Prepaid delivery balance</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="rounded-xl bg-gradient-to-br from-[hsl(160_65%_40%)] to-[hsl(190_80%_38%)] p-4 text-white shadow-sm">
+            <p className="text-xs opacity-80">Prepaid balance</p>
+            <p className="mt-0.5 text-2xl font-bold tabular-nums">৳{prepaid.toFixed(0)}</p>
+            <p className="mt-1 text-xs opacity-80">Covers delivery charge + packaging cost when you create an order</p>
+          </div>
+          <div><Label>Top up amount (৳)</Label><Input type="number" min={1} value={topupAmount} onChange={(e) => setTopupAmount(e.target.value)} /></div>
+          <Button className="w-full" variant="secondary" disabled={topup.isPending || !(Number(topupAmount) > 0)} onClick={() => topup.mutate()}>
+            {topup.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Top up via UddoktaPay
+          </Button>
+        </CardContent>
+      </Card>
       <Card className="h-fit">
         <CardHeader><CardTitle className="text-base">Withdraw money</CardTitle></CardHeader>
         <CardContent className="space-y-3">

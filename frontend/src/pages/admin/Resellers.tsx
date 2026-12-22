@@ -154,7 +154,7 @@ const Resellers = () => {
             <Table>
               <TableHeader><TableRow>
                 <TableHead>Name</TableHead><TableHead>Business</TableHead><TableHead className="hidden md:table-cell">Address</TableHead>
-                <TableHead>Status</TableHead><TableHead className="hidden md:table-cell">Balance</TableHead><TableHead></TableHead>
+                <TableHead>Status</TableHead><TableHead className="hidden md:table-cell">Balance</TableHead><TableHead className="hidden md:table-cell">Prepaid</TableHead><TableHead></TableHead>
               </TableRow></TableHeader>
               <TableBody>
                 {list.map(r => (
@@ -164,6 +164,7 @@ const Resellers = () => {
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{r.address || '—'}{r.nid_number && <div>NID: {r.nid_number}</div>}</TableCell>
                     <TableCell><Badge variant={STATUS_VARIANT[r.status]} className="capitalize">{r.status}</Badge></TableCell>
                     <TableCell className="hidden md:table-cell">৳{Number(r.wallet_balance).toFixed(0)}</TableCell>
+                    <TableCell className="hidden md:table-cell">৳{Number(r.prepaid_balance ?? 0).toFixed(0)}</TableCell>
                     <TableCell className="space-x-2 whitespace-nowrap text-right">
                       {r.status !== 'approved' && <Button size="sm" onClick={() => setStatus.mutate({ id: r.id, status: 'approved' })}>Approve</Button>}
                       {r.status === 'pending' && <Button size="sm" variant="destructive" onClick={() => setStatus.mutate({ id: r.id, status: 'rejected' })}>Reject</Button>}

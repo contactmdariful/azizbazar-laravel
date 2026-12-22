@@ -69,6 +69,7 @@ final class Hooks
             $n['is_on_hold'] = 0; $n['hold_reason'] = null; $n['held_at'] = null; $n['held_by_name'] = null;
         }
         self::resellerWalletUpdate($o, $n);
+        self::resellerDeliveryPrepaidRefund($o, $n);
         self::validateLifecycle($n);
     }
 
@@ -134,6 +135,29 @@ final class Hooks
                 $bucket = $old === 'pending' ? 'pending_balance' : 'wallet_balance';
                 self::adjustReseller($n['reseller_id'], [$bucket => $delta], floorPending: $old === 'pending');
             }
+        }
+    }
+
+    /**
+     * Refunds a reseller's prepaid delivery-charge reservation back to prepaid_balance when an
+     * order is cancelled/returned before the courier has picked it up. Once shipped (picked up by
+     * the courier), the reservation stays spent — the delivery has already happened/been attempted.
+     * Guarded by reseller_delivery_refunded_at so it only ever fires once per order.
+     */
+    private static function resellerDeliveryPrepaidRefund(array $o, array &$n): void
+    {
+        if (empty($n['reseller_id'])) {
+            return;
+        }
+        $amount = (float) ($o['reseller_delivery_prepaid'] ?? 0);
+        if ($amount <= 0 || ! empty($o['reseller_delivery_refunded_at'])) {
+            return;
+        }
+        $st = $n['status'];
+        $wasDispatched = in_array($o['pickup_status'] ?? 'none', ['requested', 'picked_up'], true);
+        if (in_array($st, ['cancelled', 'returned'], true) && ! $wasDispatched) {
+            self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount]);
+            $n['reseller_delivery_refunded_at'] = Ctx::now();
         }
     }
 

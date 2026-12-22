@@ -97,6 +97,9 @@ class ResellerFunctionsTest extends TestCase
         DB::table('reseller_settings')->insert(['id' => (string) Str::uuid(), 'packaging_cost' => 10]);
         $body = ['action' => 'create_order', 'customer_name' => 'Cust', 'customer_phone' => '01811111111', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
             'items' => [['product_id' => $p, 'variant_id' => $v, 'quantity' => 2]], 'sale_amount' => 500];
+        // No prepaid balance yet: delivery charge (60 shipping + 10 packaging = 70) cannot be reserved, so order creation is refused.
+        $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertStatus(400)->assertJsonFragment(['error' => 'Insufficient prepaid balance for delivery charge. Please top up your wallet with at least ৳70.00.']);
+        DB::table('resellers')->where('id', $rid)->update(['prepaid_balance' => 1000]);
         $this->postJson('/api/functions/manage-resellers', ['sale_amount' => 100] + $body, $rh)->assertStatus(400); // below base+packaging (410)
         $o = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
         $this->assertEquals(90, $o->json('profit'));
@@ -104,6 +107,8 @@ class ResellerFunctionsTest extends TestCase
         $this->assertEquals(560, $order->total);
         $this->assertSame('pending', $order->reseller_profit_state);
         $this->assertEquals(90, DB::table('resellers')->where('id', $rid)->value('pending_balance'));
+        $this->assertEquals(930, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // 1000 - 70 reserved
+        $this->assertEquals(70, $order->reseller_delivery_prepaid);
         $this->assertSame(8, (int) DB::table('product_variants')->where('id', $v)->value('stock'));
         $this->assertSame(1, DB::table('inventory_movements')->where('variant_id', $v)->count());
         $this->assertSame(1, DB::table('order_items')->where('order_id', $order->id)->count());
@@ -128,10 +133,12 @@ class ResellerFunctionsTest extends TestCase
         DB::table('products')->insert(['id' => $p2, 'name_en' => 'Plate', 'slug' => 'plate-ai', 'price' => 120, 'is_active' => 1]);
         DB::table('product_reseller_prices')->insert(['product_id' => $p2, 'reseller_price' => 50]);
         DB::table('reseller_settings')->insert(['id' => (string) Str::uuid(), 'packaging_cost' => 10]);
+        DB::table('resellers')->where('id', $rid)->update(['prepaid_balance' => 1000]);
 
         $body = ['action' => 'create_order', 'customer_name' => 'Cust', 'customer_phone' => '01811111112', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
             'items' => [['product_id' => $p1, 'variant_id' => $v1, 'quantity' => 2]], 'sale_amount' => 500];
         $o = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
+        $this->assertEquals(930, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // 1000 - (60 shipping + 10 packaging)
         $this->assertEquals(90, $o->json('profit')); // 500 - (200*2) - 10 packaging
         $orderId = DB::table('orders')->where('order_number', $o->json('order_number'))->value('id');
         $this->assertEquals(90, DB::table('resellers')->where('id', $rid)->value('pending_balance'));
@@ -177,5 +184,48 @@ class ResellerFunctionsTest extends TestCase
         DB::table('reseller_phone_otps')->where('user_id', $uid)->update(['code_hash' => hash('sha256', "$uid:01712345678:123456")]);
         $this->postJson('/api/functions/manage-resellers', ['action' => 'phone_otp_verify', 'code' => '123456'], $h)->assertJsonPath('success', true);
         $this->assertNotNull(DB::table('resellers')->where('user_id', $uid)->value('phone_verified_at'));
+    }
+
+    public function test_prepaid_delivery_charge_is_reserved_and_refunded_only_if_not_yet_dispatched(): void
+    {
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'prepaid@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01712345680', 'business_name' => 'RS Shop 3'])->assertOk();
+        $rid = DB::table('resellers')->value('id');
+        $rh = $this->login('prepaid@example.com', 'rpass12');
+        $ah = $this->admin();
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'update', 'reseller_id' => $rid, 'full_name' => 'Rafi', 'phone' => '01712345680', 'business_name' => 'RS Shop 3', 'status' => 'approved'], $ah)->assertOk();
+
+        $p = (string) Str::uuid(); $v = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $p, 'name_en' => 'Mug', 'slug' => 'mug-prepaid', 'price' => 200, 'is_active' => 1]);
+        DB::table('product_variants')->insert(['id' => $v, 'product_id' => $p, 'stock' => 10]);
+        DB::table('reseller_settings')->insert(['id' => (string) Str::uuid(), 'packaging_cost' => 10]);
+        DB::table('resellers')->where('id', $rid)->update(['prepaid_balance' => 100]); // just enough for one order (70), not two
+
+        $body = ['action' => 'create_order', 'customer_name' => 'Cust', 'customer_phone' => '01811111113', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+            'items' => [['product_id' => $p, 'variant_id' => $v, 'quantity' => 1]], 'sale_amount' => 300];
+        $o1 = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
+        $o1Id = DB::table('orders')->where('order_number', $o1->json('order_number'))->value('id');
+        $this->assertEquals(30, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // 100 - 70
+
+        // Not enough left (30 < 70) for a second order.
+        $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertStatus(400)->assertJsonFragment(['error' => 'Insufficient prepaid balance for delivery charge. Please top up your wallet with at least ৳70.00.']);
+
+        // Cancel order 1 before the courier has picked it up: the reserved 70 is refunded.
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'cancelled'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o1Id]]], $ah)->assertOk();
+        $this->assertEquals(100, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+        $this->assertNotNull(DB::table('orders')->where('id', $o1Id)->value('reseller_delivery_refunded_at'));
+
+        // Cancelling again (no-op lifecycle transition) must not refund a second time.
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['admin_notes' => 'noop'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o1Id]]], $ah)->assertOk();
+        $this->assertEquals(100, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+
+        // A fresh order that IS dispatched before being cancelled must NOT be refunded (the courier already has it).
+        $o2 = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
+        $o2Id = DB::table('orders')->where('order_number', $o2->json('order_number'))->value('id');
+        $this->assertEquals(30, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'confirmed'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o2Id]]], $ah)->assertOk();
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'shipped', 'pickup_status' => 'picked_up', 'pickup_source' => 'staff'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o2Id]]], $ah)->assertOk();
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'cancelled'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o2Id]]], $ah)->assertOk();
+        $this->assertEquals(30, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // still 30 — not refunded, courier already had it
+        $this->assertNull(DB::table('orders')->where('id', $o2Id)->value('reseller_delivery_refunded_at'));
     }
 }
