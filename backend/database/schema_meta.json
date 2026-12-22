@@ -903,6 +903,30 @@
    ]
   ]
  },
+ "landing_page_templates": {
+  "columns": {
+   "category": "text",
+   "created_at": "datetime",
+   "id": "uuid",
+   "is_active": "bool",
+   "name": "text",
+   "slug": "text",
+   "sort_order": "int",
+   "swatch_color": "text",
+   "tree": "json",
+   "updated_at": "datetime"
+  },
+  "fks": [],
+  "nullable": [],
+  "pk": [
+   "id"
+  ],
+  "unique": [
+   [
+    "slug"
+   ]
+  ]
+ },
  "landing_pages": {
   "columns": {
    "combo_price": "float",

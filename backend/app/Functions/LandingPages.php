@@ -49,8 +49,54 @@ final class LandingPages
             'publish' => self::setStatus($b, $isStaff, $reseller, 'published'),
             'unpublish' => self::setStatus($b, $isStaff, $reseller, 'draft'),
             'set_products' => self::setProducts($b, $isStaff, $reseller),
+            'templates_list' => self::templatesList(),
+            'create_from_template' => self::createFromTemplate($b, $isStaff, $reseller),
             default => FunctionContext::fail('Invalid action'),
         };
+    }
+
+    /**
+     * Template library (Phase 7.3). Browsing templates needs no premium gate — it's just a
+     * catalog of starting points; only *creating a new page* (from a template or blank) is gated
+     * by enforceLimit() below, same as the existing `create` action.
+     */
+    private static function templatesList(): array
+    {
+        $rows = DB::table('landing_page_templates')->where('is_active', true)->orderBy('sort_order')
+            ->get(['id', 'slug', 'name', 'category', 'swatch_color']);
+        return FunctionContext::ok(['templates' => $rows->all()]);
+    }
+
+    /**
+     * Create a new landing page whose block tree is a deep COPY of a template's tree, not a
+     * reference — editing the resulting page must never mutate the shared template row. Goes
+     * through the same title/limit checks as a blank `create`.
+     */
+    private static function createFromTemplate(array $b, bool $isStaff, ?object $reseller): array
+    {
+        $templateId = self::s($b['template_id'] ?? null, 40);
+        $template = $templateId !== '' ? DB::table('landing_page_templates')->where('id', $templateId)->where('is_active', true)->first() : null;
+        if (! $template) { return FunctionContext::fail('Template not found', 404); }
+        $title = self::s($b['title'] ?? null, 200);
+        if ($title === '') { $title = $template->name; }
+        if (! $isStaff) {
+            $limitCheck = self::enforceLimit($reseller);
+            if ($limitCheck) { return $limitCheck; }
+        }
+        // json_decode then re-encode (rather than passing the raw column string straight through) is
+        // the copy: it guarantees the new row's `tree` is independent PHP/JSON data, not a shared
+        // string reference to anything the template could later be re-saved with.
+        $treeCopy = json_decode($template->tree ?? '[]', true) ?: [];
+        $row = Writer::insert('landing_pages', [
+            'owner_type' => $isStaff ? 'admin' : 'reseller',
+            'owner_reseller_id' => $isStaff ? null : $reseller->id,
+            'slug' => self::slugify($title),
+            'title' => $title,
+            'status' => 'draft',
+            'tree' => json_encode($treeCopy),
+            'combo_price' => null,
+        ]);
+        return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
 
     private static function slugify(string $title): string
@@ -95,6 +141,12 @@ final class LandingPages
         $products = DB::table('landing_page_products as lpp')->join('products as p', 'p.id', '=', 'lpp.product_id')
             ->where('lpp.landing_page_id', $page->id)->orderBy('lpp.sort_order')
             ->get(['lpp.id as link_id', 'p.id', 'p.name_en', 'p.slug', 'p.price', 'lpp.quantity', 'lpp.sort_order', 'lpp.display_price']);
+        // Bugfix (found while wiring the template library): `tree` is a JSON column, so the raw
+        // DB::table() row carries it as a JSON-encoded string, not a decoded array. The builder UI
+        // expects an array (`data.page.tree.map(...)`) -- returning the raw string here silently set
+        // the editor's tree state to a string instead of Block[], corrupting every "edit existing page"
+        // load. publicGet() already decoded correctly; get() did not. Fixed to match.
+        $page->tree = json_decode($page->tree ?? '[]', true) ?: [];
         return FunctionContext::ok(['page' => $page, 'products' => $products->all()]);
     }
 

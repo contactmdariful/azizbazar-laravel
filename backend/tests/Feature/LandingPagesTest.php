@@ -174,4 +174,115 @@ class LandingPagesTest extends TestCase
         $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertStatus(404);
         $this->postJson('/api/functions/landing-pages', ['action' => 'checkout', 'slug' => $slug, 'customer_name' => 'C', 'customer_phone' => '01811111004', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka'])->assertStatus(404);
     }
+
+    // ---- Phase 7.3: template library ----
+
+    public function test_get_action_returns_tree_as_a_decoded_array_not_a_json_string(): void
+    {
+        // Regression test for a bug found while wiring the template library: `tree` is a JSON
+        // column, so the raw DB row carries it as a JSON-encoded *string*. The `get` action must
+        // decode it before returning, the same way `public_get` already does, or the builder UI's
+        // `data.page.tree.map(...)` breaks (it would receive a string, not Block[]).
+        $ah = $this->admin();
+        $tree = [['id' => 'b1', 'type' => 'hero', 'props' => ['heading' => 'Hi'], 'style' => ['base' => []]]];
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Tree Test'], $ah)->assertOk();
+        $id = $create->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'tree' => $tree], $ah)->assertOk();
+
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertIsArray($get->json('page.tree'));
+        $this->assertSame('hero', $get->json('page.tree.0.type'));
+        $this->assertSame('Hi', $get->json('page.tree.0.props.heading'));
+    }
+
+    public function test_templates_list_returns_the_seeded_archetype_templates(): void
+    {
+        $ah = $this->admin();
+        $list = $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'], $ah)->assertOk();
+        $templates = $list->json('templates');
+        $this->assertGreaterThanOrEqual(10, count($templates));
+        $this->assertArrayHasKey('swatch_color', $templates[0]);
+        $this->assertArrayHasKey('category', $templates[0]);
+
+        // Template browsing needs no auth at all for staff/resellers to see the catalog, but a
+        // genuinely unauthenticated caller should still be rejected like any other non-public action.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'])->assertStatus(401);
+    }
+
+    public function test_create_from_template_deep_copies_the_tree_and_never_mutates_the_template(): void
+    {
+        $ah = $this->admin();
+        $templateId = DB::table('landing_page_templates')->where('slug', 'grocery-honey')->value('id');
+        $originalTreeJson = DB::table('landing_page_templates')->where('id', $templateId)->value('tree');
+
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId, 'title' => 'My Honey Page'], $ah)->assertOk();
+        $pageId = $create->json('page.id');
+        $this->assertSame('draft', $create->json('page.status'));
+
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $pageId], $ah)->assertOk();
+        $tree = $get->json('page.tree');
+        $this->assertNotEmpty($tree);
+        $this->assertSame('hero', $tree[0]['type']);
+        $this->assertTrue(collect($tree)->contains(fn ($b) => $b['type'] === 'orderform'));
+
+        // Now edit the new page's tree and confirm the template row is untouched (copy, not reference).
+        $edited = $tree; $edited[0]['props']['heading'] = 'EDITED HEADING';
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $pageId, 'tree' => $edited], $ah)->assertOk();
+        $this->assertSame($originalTreeJson, DB::table('landing_page_templates')->where('id', $templateId)->value('tree'));
+
+        $reGet = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $pageId], $ah)->assertOk();
+        $this->assertSame('EDITED HEADING', $reGet->json('page.tree.0.props.heading'));
+    }
+
+    public function test_free_tier_reseller_cannot_create_from_template_either(): void
+    {
+        [, $rh] = $this->approvedReseller('lptplfree@example.com', '01711112206');
+        $templateId = DB::table('landing_page_templates')->value('id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId], $rh)
+            ->assertStatus(403)->assertJsonFragment(['error' => 'Building landing pages requires an active Premium subscription. Please upgrade your plan.']);
+    }
+
+    public function test_create_from_template_rejects_an_unknown_or_inactive_template(): void
+    {
+        $ah = $this->admin();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => (string) Str::uuid()], $ah)->assertStatus(404);
+
+        $templateId = DB::table('landing_page_templates')->value('id');
+        DB::table('landing_page_templates')->where('id', $templateId)->update(['is_active' => false]);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId], $ah)->assertStatus(404);
+    }
+
+    public function test_at_least_three_distinct_templates_are_end_to_end_editable_and_checkout_capable(): void
+    {
+        // Sample-verify editability across visually distinct archetypes (not just one): every
+        // converted template's tree must contain a renderable hero + a working orderform block,
+        // and instantiating a page from it must support the full publish -> public_get -> checkout
+        // pipeline exactly like a hand-built page does.
+        $ah = $this->admin();
+        $phoneSuffix = 400;
+        foreach (['grocery-honey', 'tech-headphone', 'digital-course', 'festive-gift-hamper'] as $slug) {
+            $phoneSuffix++;
+            $templateId = DB::table('landing_page_templates')->where('slug', $slug)->value('id');
+            $this->assertNotNull($templateId, "template {$slug} should exist");
+
+            $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId], $ah)->assertOk();
+            $pageId = $create->json('page.id');
+            $tree = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $pageId], $ah)->json('page.tree');
+            $types = collect($tree)->pluck('type')->all();
+            $this->assertContains('hero', $types, "{$slug}: missing hero block");
+            $this->assertContains('orderform', $types, "{$slug}: missing orderform block");
+
+            $p1 = $this->product("Prod for {$slug}", 500);
+            $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $pageId, 'products' => [['product_id' => $p1, 'quantity' => 1]]], $ah)->assertOk();
+            $pub = $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $pageId], $ah)->assertOk();
+            $this->assertSame('published', $pub->json('page.status'));
+            $publicSlug = DB::table('landing_pages')->where('id', $pageId)->value('slug');
+            $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $publicSlug])->assertOk();
+            $checkout = $this->postJson('/api/functions/landing-pages', [
+                'action' => 'checkout', 'slug' => $publicSlug, 'customer_name' => 'C', 'customer_phone' => '01911100' . $phoneSuffix,
+                'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+            ])->assertOk();
+            $this->assertNotNull($checkout->json('order_number'));
+        }
+    }
 }

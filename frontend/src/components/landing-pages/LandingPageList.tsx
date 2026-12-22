@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Loader2, Plus, ExternalLink, Lock } from 'lucide-react';
 import { LandingPageBuilder } from './LandingPageBuilder';
+import { LandingPageTemplatePicker } from './LandingPageTemplatePicker';
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -17,7 +17,6 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
   const { data, isLoading, refetch } = useQuery({ queryKey: ['landing-pages', isAdmin], queryFn: () => fn('list') });
 
   if (editing) return <LandingPageBuilder pageId={editing} isAdmin={isAdmin} onBack={() => { setEditing(null); refetch(); qc.invalidateQueries({ queryKey: ['landing-pages'] }); }} />;
@@ -25,14 +24,10 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const notPremium = !isAdmin && !data?.is_premium;
   const atLimit = !isAdmin && data?.landing_page_limit != null && data?.count >= data?.landing_page_limit;
 
-  const create = async () => {
-    if (!newTitle.trim()) return;
-    try {
-      const r = await fn('create', { title: newTitle.trim() });
-      setNewTitle(''); setCreating(false);
-      refetch();
-      setEditing(r.page.id);
-    } catch (e: any) { alert(e?.message || 'Could not create'); }
+  const onCreated = (pageId: string) => {
+    setCreating(false);
+    refetch();
+    setEditing(pageId);
   };
 
   return (
@@ -50,12 +45,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
         )}
       </div>
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
-      {creating && (
-        <div className="flex gap-2">
-          <Input placeholder="Page title" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
-          <Button onClick={create}>Create</Button>
-        </div>
-      )}
+      {creating && <LandingPageTemplatePicker onCreated={onCreated} />}
       {isLoading ? (
         <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
       ) : (
