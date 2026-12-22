@@ -260,7 +260,7 @@ class LandingPagesTest extends TestCase
         // pipeline exactly like a hand-built page does.
         $ah = $this->admin();
         $phoneSuffix = 400;
-        foreach (['grocery-honey', 'tech-headphone', 'digital-course', 'festive-gift-hamper'] as $slug) {
+        foreach (['grocery-honey', 'tech-headphone', 'casual-footwear', 'festive-gift-hamper'] as $slug) {
             $phoneSuffix++;
             $templateId = DB::table('landing_page_templates')->where('slug', $slug)->value('id');
             $this->assertNotNull($templateId, "template {$slug} should exist");
