@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, Plus, Trash2, GripVertical, Monitor, Smartphone, ExternalLink } from 'lucide-react';
-import { Block, BlockType, BLOCK_LABELS, defaultBlock, defaultTree } from './types';
+import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, ExternalLink } from 'lucide-react';
+import { Block, BlockType, BLOCK_LABELS, CONTAINER_TYPES, defaultBlock, defaultTree } from './types';
 import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
 
 interface SelectedProduct { product_id: string; name_en: string; price: number; quantity: number; display_price: number | null }
@@ -17,6 +17,10 @@ async function fn(action: string, body: Record<string, any> = {}) {
   if (data?.error) throw new Error(data.error);
   return data;
 }
+
+// Simplified block types allowed INSIDE a column/tab — kept small on purpose so the nested
+// editor stays usable; order-form/product-card/columns/tabs cannot nest inside themselves.
+const NESTABLE_TYPES: BlockType[] = ['text', 'image', 'button', 'iconbox', 'price', 'testimonial'];
 
 function ContentFields({ block, onChange }: { block: Block; onChange: (props: Record<string, any>) => void }) {
   const p = block.props;
@@ -61,12 +65,134 @@ function ContentFields({ block, onChange }: { block: Block; onChange: (props: Re
     }
     case 'trustbadges': {
       const items: string[] = p.items || [];
-      return <div className="space-y-2">
-        <Textarea placeholder="One per line" value={items.join('\n')} onChange={(e) => set('items', e.target.value.split('\n'))} rows={4} />
-      </div>;
+      return <Textarea placeholder="One per line" value={items.join('\n')} onChange={(e) => set('items', e.target.value.split('\n'))} rows={4} />;
     }
     case 'spacer':
       return <Input type="number" placeholder="Height (px)" value={p.height ?? 24} onChange={(e) => set('height', Number(e.target.value))} />;
+    case 'divider':
+      return <div className="space-y-2"><Input type="number" placeholder="Thickness (px)" value={p.thickness ?? 1} onChange={(e) => set('thickness', Number(e.target.value))} /><Input type="number" placeholder="Width %" value={p.widthPct ?? 100} onChange={(e) => set('widthPct', Number(e.target.value))} /></div>;
+    case 'gallery': {
+      const images: string[] = p.images || [];
+      return <div className="space-y-2">
+        <Textarea placeholder="One image URL per line" value={images.join('\n')} onChange={(e) => set('images', e.target.value.split('\n'))} rows={4} />
+      </div>;
+    }
+    case 'video':
+      return <div className="space-y-2">
+        <Input placeholder="YouTube / Facebook / direct video URL" value={p.url || ''} onChange={(e) => set('url', e.target.value)} />
+        <select className="w-full rounded-md border px-2 py-2 text-sm" value={p.ratio || '16:9'} onChange={(e) => set('ratio', e.target.value)}>
+          <option value="16:9">16:9 (landscape)</option><option value="9:16">9:16 (reel/story)</option><option value="1:1">1:1 (square)</option>
+        </select>
+      </div>;
+    case 'iconbox':
+      return <div className="space-y-2"><Input placeholder="Icon (emoji)" value={p.icon || ''} onChange={(e) => set('icon', e.target.value)} /><Input placeholder="Heading" value={p.heading || ''} onChange={(e) => set('heading', e.target.value)} /><Textarea placeholder="Text" value={p.text || ''} onChange={(e) => set('text', e.target.value)} rows={2} /></div>;
+    case 'stats': {
+      const items: Array<{ label: string; value: number; suffix?: string }> = p.items || [];
+      return <div className="space-y-2">
+        {items.map((it, i) => (
+          <div key={i} className="flex items-center gap-1">
+            <Input className="flex-1" placeholder="Label" value={it.label} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], label: e.target.value }; set('items', n); }} />
+            <Input className="w-20" type="number" placeholder="Value" value={it.value} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], value: Number(e.target.value) }; set('items', n); }} />
+            <Input className="w-14" placeholder="Suffix" value={it.suffix || ''} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], suffix: e.target.value }; set('items', n); }} />
+            <button onClick={() => set('items', items.filter((_, j) => j !== i))}><Trash2 className="h-3 w-3 text-destructive" /></button>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => set('items', [...items, { label: '', value: 0, suffix: '' }])}><Plus className="mr-1 h-3 w-3" />Add stat</Button>
+      </div>;
+    }
+    case 'testimonialcarousel': {
+      const items: Array<{ name: string; quote: string; rating?: number }> = p.items || [];
+      return <div className="space-y-2">
+        {items.map((it, i) => (
+          <div key={i} className="space-y-1 rounded border p-2">
+            <Input placeholder="Name" value={it.name} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], name: e.target.value }; set('items', n); }} />
+            <Textarea placeholder="Quote" value={it.quote} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], quote: e.target.value }; set('items', n); }} rows={2} />
+            <Button type="button" size="sm" variant="ghost" onClick={() => set('items', items.filter((_, j) => j !== i))}>Remove</Button>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => set('items', [...items, { name: '', quote: '', rating: 5 }])}><Plus className="mr-1 h-3 w-3" />Add testimonial</Button>
+      </div>;
+    }
+    case 'socialproofbar':
+      return <div className="space-y-2"><Input placeholder="Label" value={p.label || ''} onChange={(e) => set('label', e.target.value)} /><Textarea placeholder="One name per line" value={(p.items || []).join('\n')} onChange={(e) => set('items', e.target.value.split('\n'))} rows={3} /></div>;
+    case 'sharebar':
+      return <div className="space-y-2"><Input placeholder="Label" value={p.label || ''} onChange={(e) => set('label', e.target.value)} />
+        <div className="flex gap-3 text-sm">
+          {(['facebook', 'whatsapp', 'messenger'] as const).map((pl) => (
+            <label key={pl} className="flex items-center gap-1"><input type="checkbox" checked={(p.platforms || []).includes(pl)} onChange={(e) => { const cur: string[] = p.platforms || []; set('platforms', e.target.checked ? [...cur, pl] : cur.filter((x) => x !== pl)); }} />{pl}</label>
+          ))}
+        </div>
+      </div>;
+    case 'pricingtable': {
+      const tiers: Array<{ name: string; price: number; features: string[]; highlighted?: boolean }> = p.tiers || [];
+      return <div className="space-y-2">
+        {tiers.map((t, i) => (
+          <div key={i} className="space-y-1 rounded border p-2">
+            <Input placeholder="Tier name" value={t.name} onChange={(e) => { const n = [...tiers]; n[i] = { ...n[i], name: e.target.value }; set('tiers', n); }} />
+            <Input type="number" placeholder="Price" value={t.price} onChange={(e) => { const n = [...tiers]; n[i] = { ...n[i], price: Number(e.target.value) }; set('tiers', n); }} />
+            <Textarea placeholder="Features, one per line" value={(t.features || []).join('\n')} onChange={(e) => { const n = [...tiers]; n[i] = { ...n[i], features: e.target.value.split('\n') }; set('tiers', n); }} rows={2} />
+            <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!t.highlighted} onChange={(e) => { const n = [...tiers]; n[i] = { ...n[i], highlighted: e.target.checked }; set('tiers', n); }} />Highlighted</label>
+            <Button type="button" size="sm" variant="ghost" onClick={() => set('tiers', tiers.filter((_, j) => j !== i))}>Remove tier</Button>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => set('tiers', [...tiers, { name: '', price: 0, features: [], highlighted: false }])}><Plus className="mr-1 h-3 w-3" />Add tier</Button>
+      </div>;
+    }
+    case 'stickycta':
+      return <div className="space-y-2"><Input placeholder="Button text" value={p.text || ''} onChange={(e) => set('text', e.target.value)} /><Input placeholder="Link (default #order)" value={p.href || ''} onChange={(e) => set('href', e.target.value)} /><p className="text-xs text-muted-foreground">মোবাইলে স্ক্রিনের নিচে ফিক্সড থাকবে, ডেস্কটপে দেখাবে না।</p></div>;
+    case 'columns': {
+      const columns: Array<{ blocks: Block[] }> = p.columns || [];
+      const setCount = (n: number) => {
+        const next = [...columns];
+        while (next.length < n) next.push({ blocks: [] });
+        while (next.length > n) next.pop();
+        onChange({ ...p, count: n, columns: next });
+      };
+      return <div className="space-y-3">
+        <div className="flex gap-1">
+          {[2, 3, 4].map((n) => <Button key={n} type="button" size="sm" variant={p.count === n ? 'default' : 'outline'} onClick={() => setCount(n)}>{n} কলাম</Button>)}
+        </div>
+        {columns.map((col, ci) => (
+          <div key={ci} className="space-y-1.5 rounded border p-2">
+            <p className="text-xs font-semibold text-muted-foreground">কলাম {ci + 1}</p>
+            {(col.blocks || []).map((nb) => (
+              <div key={nb.id} className="space-y-1 rounded border bg-muted/30 p-1.5">
+                <div className="flex items-center justify-between text-xs font-medium"><span>{BLOCK_LABELS[nb.type]}</span><button onClick={() => { const nc = [...columns]; nc[ci] = { blocks: col.blocks.filter((x) => x.id !== nb.id) }; onChange({ ...p, columns: nc }); }}><Trash2 className="h-3 w-3 text-destructive" /></button></div>
+                <ContentFields block={nb} onChange={(np) => { const nc = [...columns]; nc[ci] = { blocks: col.blocks.map((x) => (x.id === nb.id ? { ...x, props: np } : x)) }; onChange({ ...p, columns: nc }); }} />
+              </div>
+            ))}
+            <select className="w-full rounded-md border px-2 py-1.5 text-xs" onChange={(e) => { const t = e.target.value as BlockType; if (!t) return; const nc = [...columns]; nc[ci] = { blocks: [...col.blocks, defaultBlock(t)] }; onChange({ ...p, columns: nc }); e.target.value = ''; }}>
+              <option value="">+ ব্লক যোগ করুন</option>
+              {NESTABLE_TYPES.map((t) => <option key={t} value={t}>{BLOCK_LABELS[t]}</option>)}
+            </select>
+          </div>
+        ))}
+      </div>;
+    }
+    case 'tabs': {
+      const tabs: Array<{ label: string; blocks: Block[] }> = p.tabs || [];
+      return <div className="space-y-3">
+        {tabs.map((tab, ti) => (
+          <div key={ti} className="space-y-1.5 rounded border p-2">
+            <div className="flex items-center gap-1">
+              <Input className="h-7 flex-1 text-xs" value={tab.label} onChange={(e) => { const nt = [...tabs]; nt[ti] = { ...nt[ti], label: e.target.value }; onChange({ ...p, tabs: nt }); }} />
+              <button onClick={() => onChange({ ...p, tabs: tabs.filter((_, j) => j !== ti) })}><Trash2 className="h-3 w-3 text-destructive" /></button>
+            </div>
+            {(tab.blocks || []).map((nb) => (
+              <div key={nb.id} className="space-y-1 rounded border bg-muted/30 p-1.5">
+                <div className="flex items-center justify-between text-xs font-medium"><span>{BLOCK_LABELS[nb.type]}</span><button onClick={() => { const nt = [...tabs]; nt[ti] = { ...nt[ti], blocks: tab.blocks.filter((x) => x.id !== nb.id) }; onChange({ ...p, tabs: nt }); }}><Trash2 className="h-3 w-3 text-destructive" /></button></div>
+                <ContentFields block={nb} onChange={(np) => { const nt = [...tabs]; nt[ti] = { ...nt[ti], blocks: tab.blocks.map((x) => (x.id === nb.id ? { ...x, props: np } : x)) }; onChange({ ...p, tabs: nt }); }} />
+              </div>
+            ))}
+            <select className="w-full rounded-md border px-2 py-1.5 text-xs" onChange={(e) => { const t = e.target.value as BlockType; if (!t) return; const nt = [...tabs]; nt[ti] = { ...nt[ti], blocks: [...tab.blocks, defaultBlock(t)] }; onChange({ ...p, tabs: nt }); e.target.value = ''; }}>
+              <option value="">+ ব্লক যোগ করুন</option>
+              {NESTABLE_TYPES.map((t) => <option key={t} value={t}>{BLOCK_LABELS[t]}</option>)}
+            </select>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => onChange({ ...p, tabs: [...tabs, { label: `ট্যাব ${tabs.length + 1}`, blocks: [] }] })}><Plus className="mr-1 h-3 w-3" />Add tab</Button>
+      </div>;
+    }
     case 'productcard':
     case 'orderform':
       return <p className="text-sm text-muted-foreground">এই ব্লকটি স্বয়ংক্রিয়ভাবে পেজের সাথে যুক্ত প্রোডাক্ট থেকে তৈরি হয় — এখানে এডিট করার কিছু নেই, শুধু স্টাইল পরিবর্তন করা যাবে।</p>;
@@ -85,6 +211,8 @@ function StyleFields({ block, breakpoint, onChange }: { block: Block; breakpoint
     <div className="grid grid-cols-2 gap-2">
       <Input type="color" title="Text color" value={cur.color || '#000000'} onChange={(e) => set('color', e.target.value)} />
       <Input type="color" title="Background" value={cur.background || '#ffffff'} onChange={(e) => set('background', e.target.value)} />
+      <Input className="col-span-2" placeholder="Background image URL (optional)" value={cur.backgroundImage || ''} onChange={(e) => set('backgroundImage', e.target.value)} />
+      <Input className="col-span-2" placeholder="Overlay color (e.g. rgba(0,0,0,.4))" value={cur.backgroundOverlay || ''} onChange={(e) => set('backgroundOverlay', e.target.value)} />
       <Input type="number" placeholder="Font size (px)" value={cur.fontSize ?? ''} onChange={(e) => set('fontSize', e.target.value ? Number(e.target.value) : undefined)} />
       <Input type="number" placeholder="Font weight" value={cur.fontWeight ?? ''} onChange={(e) => set('fontWeight', e.target.value ? Number(e.target.value) : undefined)} />
       <select className="rounded-md border px-2 py-2 text-sm" value={cur.textAlign || ''} onChange={(e) => set('textAlign', e.target.value || undefined)}>
@@ -98,7 +226,12 @@ function StyleFields({ block, breakpoint, onChange }: { block: Block; breakpoint
   );
 }
 
-const BLOCK_TYPES: BlockType[] = ['hero', 'text', 'image', 'button', 'countdown', 'price', 'testimonial', 'faq', 'trustbadges', 'productcard', 'orderform', 'spacer'];
+const BLOCK_TYPES: BlockType[] = [
+  'hero', 'text', 'image', 'button', 'countdown', 'price',
+  'testimonial', 'faq', 'trustbadges', 'productcard', 'orderform', 'spacer',
+  'columns', 'divider', 'gallery', 'video', 'iconbox', 'stats', 'tabs',
+  'testimonialcarousel', 'socialproofbar', 'sharebar', 'pricingtable', 'stickycta',
+];
 
 export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string; isAdmin: boolean; onBack: () => void }) {
   const { data, isLoading } = useQuery({ queryKey: ['landing-page', pageId], queryFn: () => fn('get', { id: pageId }) });
@@ -111,6 +244,8 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const [breakpoint, setBreakpoint] = useState<'base' | 'desktop'>('base');
   const [saving, setSaving] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
+  // Simple linear undo stack of prior tree snapshots (bounded, in-memory only — resets on reload).
+  const [history, setHistory] = useState<Block[][]>([]);
 
   useEffect(() => {
     if (!data) return;
@@ -133,12 +268,23 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const previewProducts: LpProduct[] = useMemo(() => products.map((p) => ({ id: p.product_id, name_en: p.name_en, slug: '', price: p.price, quantity: p.quantity, display_price: p.display_price, effective_price: p.display_price ?? p.price })), [products]);
   const selected = tree.find((b) => b.id === selectedId) || null;
 
-  const updateBlock = (id: string, patch: Partial<Block>) => setTree((t) => t.map((b) => (b.id === id ? { ...b, ...patch } : b)));
-  const addBlock = (type: BlockType) => { const b = defaultBlock(type); setTree((t) => [...t, b]); setSelectedId(b.id); };
-  const removeBlock = (id: string) => { setTree((t) => t.filter((b) => b.id !== id)); if (selectedId === id) setSelectedId(null); };
+  const withHistory = (mutate: (t: Block[]) => Block[]) => {
+    setHistory((h) => [...h.slice(-19), tree]);
+    setTree(mutate);
+  };
+  const undo = () => setHistory((h) => { if (!h.length) return h; setTree(h[h.length - 1]); return h.slice(0, -1); });
+
+  const updateBlock = (id: string, patch: Partial<Block>) => withHistory((t) => t.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const addBlock = (type: BlockType) => { const b = defaultBlock(type); withHistory((t) => [...t, b]); setSelectedId(b.id); };
+  const duplicateBlock = (id: string) => withHistory((t) => {
+    const i = t.findIndex((b) => b.id === id); if (i < 0) return t;
+    const copy: Block = { ...t[i], id: `b${Date.now()}${Math.random().toString(36).slice(2, 7)}`, props: JSON.parse(JSON.stringify(t[i].props)), style: JSON.parse(JSON.stringify(t[i].style)) };
+    const n = [...t]; n.splice(i + 1, 0, copy); return n;
+  });
+  const removeBlock = (id: string) => { withHistory((t) => t.filter((b) => b.id !== id)); if (selectedId === id) setSelectedId(null); };
   const moveBlock = (from: string, to: string) => {
     if (from === to) return;
-    setTree((t) => {
+    withHistory((t) => {
       const arr = [...t]; const fi = arr.findIndex((b) => b.id === from); const ti = arr.findIndex((b) => b.id === to);
       if (fi < 0 || ti < 0) return t;
       const [item] = arr.splice(fi, 1); arr.splice(ti, 0, item); return arr;
@@ -165,6 +311,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         <Input className="max-w-xs" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Page title" />
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{status === 'published' ? 'Published' : 'Draft'}</span>
         <a href={`/lp/${data.page.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary"><ExternalLink className="h-3 w-3" />/lp/{data.page.slug}</a>
+        <Button size="sm" variant="ghost" disabled={!history.length} onClick={undo}>Undo</Button>
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="outline" disabled={saving} onClick={() => save()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save draft'}</Button>
           {status === 'published'
@@ -214,7 +361,8 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
               className={`flex cursor-pointer items-center gap-2 rounded-md border bg-card p-2 text-sm ${selectedId === b.id ? 'border-primary ring-1 ring-primary' : ''}`}
             >
               <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
-              <span className="flex-1 truncate">{BLOCK_LABELS[b.type]}</span>
+              <span className="flex-1 truncate">{BLOCK_LABELS[b.type]}{CONTAINER_TYPES.includes(b.type) ? ' 🧩' : ''}</span>
+              <button onClick={(e) => { e.stopPropagation(); duplicateBlock(b.id); }} title="Duplicate"><Copy className="h-4 w-4 text-muted-foreground" /></button>
               <button onClick={(e) => { e.stopPropagation(); removeBlock(b.id); }}><Trash2 className="h-4 w-4 text-destructive" /></button>
             </div>
           ))}
@@ -227,7 +375,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         </div>
 
         {/* Settings panel */}
-        <div className="space-y-3 rounded-lg border p-3">
+        <div className="space-y-3 overflow-auto rounded-lg border p-3">
           {selected ? (
             <>
               <p className="text-sm font-semibold">{BLOCK_LABELS[selected.type]}</p>

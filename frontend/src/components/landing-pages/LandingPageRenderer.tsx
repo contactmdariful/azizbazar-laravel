@@ -17,7 +17,10 @@ export interface LpProduct {
 function styleToCss(s: BlockStyle = {}): string {
   const out: string[] = [];
   if (s.color) out.push(`color:${s.color}`);
-  if (s.background) out.push(`background:${s.background}`);
+  if (s.backgroundImage) {
+    out.push(`background-image:${s.backgroundOverlay ? `linear-gradient(${s.backgroundOverlay},${s.backgroundOverlay}),` : ''}url('${s.backgroundImage}')`);
+    out.push('background-size:cover', 'background-position:center');
+  } else if (s.background) out.push(`background:${s.background}`);
   if (s.fontSize) out.push(`font-size:clamp(${Math.max(12, s.fontSize - 6)}px,${(s.fontSize / 16).toFixed(2)}vw,${s.fontSize}px)`);
   if (s.fontWeight) out.push(`font-weight:${s.fontWeight}`);
   if (s.textAlign) out.push(`text-align:${s.textAlign}`);
@@ -29,9 +32,12 @@ function styleToCss(s: BlockStyle = {}): string {
 }
 
 /** One <style> block per landing-page block: mobile-first base, desktop override at >=860px — the
- *  breakpoint pattern established in the approved archetype mockups. */
-function BlockStyleTag({ id, style }: { id: string; style: Block['style'] }) {
-  const css = `#lpblk-${id}{${styleToCss(style.base)}} ${style.desktop ? `@media(min-width:860px){#lpblk-${id}{${styleToCss(style.desktop)}}}` : ''}`;
+ *  breakpoint pattern established in the approved archetype mockups. Also accepts extra raw CSS
+ *  (base/desktop) for blocks that need something styleToCss doesn't cover, e.g. grid-template-columns. */
+function BlockStyleTag({ id, style, extraBase, extraDesktop }: { id: string; style: Block['style']; extraBase?: string; extraDesktop?: string }) {
+  const css = `#lpblk-${id}{${styleToCss(style.base)}${extraBase ? ';' + extraBase : ''}} ${
+    style.desktop || extraDesktop ? `@media(min-width:860px){#lpblk-${id}{${styleToCss(style.desktop)}${extraDesktop ? ';' + extraDesktop : ''}}}` : ''
+  }`;
   return <style>{css}</style>;
 }
 
@@ -107,12 +113,15 @@ function TestimonialBlock({ props }: { props: any }) {
 
 function FaqBlock({ props }: { props: any }) {
   const items: Array<{ q: string; a: string }> = Array.isArray(props.items) ? props.items : [];
+  const [open, setOpen] = useState<number | null>(0);
   return (
     <div className="mx-auto max-w-xl space-y-3 text-left">
       {items.map((it, i) => (
         <div key={i} className="rounded-lg border p-3">
-          <p className="font-semibold">{it.q}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{it.a}</p>
+          <button type="button" className="flex w-full items-center justify-between gap-2 text-left font-semibold" onClick={() => setOpen(open === i ? null : i)}>
+            <span>{it.q}</span><span className="shrink-0 text-muted-foreground">{open === i ? '−' : '+'}</span>
+          </button>
+          {open === i && <p className="mt-1 text-sm text-muted-foreground">{it.a}</p>}
         </div>
       ))}
     </div>
@@ -200,27 +209,244 @@ function OrderFormBlock({ slug, products, comboPrice }: { slug: string; products
   );
 }
 
-export function LandingPageRenderer({ tree, products, comboPrice, slug }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string }) {
-  const blocks = useMemo(() => tree || [], [tree]);
+// ---- Sub-phase 2 widgets --------------------------------------------------
+
+function DividerBlock({ props }: { props: any }) {
+  const widthPct = Number(props.widthPct) || 100;
+  return <hr style={{ width: `${widthPct}%`, borderTopWidth: Number(props.thickness) || 1 }} className="mx-auto border-border" />;
+}
+
+function GalleryBlock({ props }: { props: any }) {
+  const images: string[] = Array.isArray(props.images) ? props.images.filter(Boolean) : [];
+  const [active, setActive] = useState(0);
+  if (!images.length) return null;
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
-      {blocks.map((b) => (
-        <div key={b.id} id={`lpblk-${b.id}`}>
-          <BlockStyleTag id={b.id} style={b.style} />
-          {b.type === 'hero' && <HeroBlock props={b.props} />}
-          {b.type === 'text' && <TextBlock props={b.props} />}
-          {b.type === 'image' && <ImageBlock props={b.props} />}
-          {b.type === 'button' && <ButtonBlock props={b.props} />}
-          {b.type === 'countdown' && <CountdownBlock props={b.props} />}
-          {b.type === 'price' && <PriceBlock props={b.props} products={products} comboPrice={comboPrice} />}
-          {b.type === 'testimonial' && <TestimonialBlock props={b.props} />}
-          {b.type === 'faq' && <FaqBlock props={b.props} />}
-          {b.type === 'trustbadges' && <TrustBadgesBlock props={b.props} />}
-          {b.type === 'productcard' && <ProductCardBlock products={products} />}
-          {b.type === 'orderform' && <OrderFormBlock slug={slug} products={products} comboPrice={comboPrice} />}
-          {b.type === 'spacer' && <div style={{ height: Number(b.props.height) || 24 }} />}
+    <div className="mx-auto w-full max-w-md">
+      <img src={images[active]} alt="" className="aspect-square w-full rounded-lg object-cover" />
+      {images.length > 1 && (
+        <div className="mt-2 flex justify-center gap-2">
+          {images.map((img, i) => (
+            <button key={i} type="button" onClick={() => setActive(i)} className={`h-14 w-14 shrink-0 overflow-hidden rounded border-2 ${active === i ? 'border-primary' : 'border-transparent'}`}>
+              <img src={img} alt="" className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function videoEmbedUrl(url: string): string | null {
+  if (!url) return null;
+  const yt = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{6,})/);
+  if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
+  const fb = url.includes('facebook.com');
+  if (fb) return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=0`;
+  return url; // direct mp4 or already-embeddable URL
+}
+
+function VideoBlock({ props }: { props: any }) {
+  const embed = videoEmbedUrl(props.url);
+  if (!embed) return null;
+  const isDirect = /\.(mp4|webm|ogg)(\?.*)?$/i.test(props.url || '');
+  return (
+    <div className="mx-auto w-full max-w-xl overflow-hidden rounded-lg" style={{ aspectRatio: (props.ratio || '16:9').replace(':', '/') }}>
+      {isDirect
+        ? <video src={embed} controls className="h-full w-full object-cover" />
+        : <iframe src={embed} className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen title="video" />}
+    </div>
+  );
+}
+
+function IconBoxBlock({ props }: { props: any }) {
+  return (
+    <div className="flex flex-col items-center gap-2 text-center">
+      <span className="text-3xl">{props.icon || '✓'}</span>
+      <p className="font-bold">{props.heading}</p>
+      {props.text && <p className="text-sm text-muted-foreground">{props.text}</p>}
+    </div>
+  );
+}
+
+function StatsBlock({ props }: { props: any }) {
+  const items: Array<{ label: string; value: number; suffix?: string }> = Array.isArray(props.items) ? props.items : [];
+  const [shown, setShown] = useState(() => items.map(() => 0));
+  useEffect(() => {
+    const targets = items.map((it) => Number(it.value) || 0);
+    const steps = 30; let i = 0;
+    const t = setInterval(() => {
+      i += 1;
+      setShown(targets.map((v) => Math.round((v * i) / steps)));
+      if (i >= steps) clearInterval(t);
+    }, 30);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(items)]);
+  return (
+    <div className="flex flex-wrap justify-center gap-6">
+      {items.map((it, i) => (
+        <div key={i} className="text-center">
+          <p className="text-2xl font-extrabold text-primary tabular-nums">{(shown[i] ?? 0).toLocaleString()}{it.suffix || ''}</p>
+          <p className="text-xs text-muted-foreground">{it.label}</p>
         </div>
       ))}
+    </div>
+  );
+}
+
+function TestimonialCarouselBlock({ props }: { props: any }) {
+  const items: Array<{ name: string; quote: string; rating?: number }> = Array.isArray(props.items) ? props.items : [];
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (items.length < 2) return;
+    const t = setInterval(() => setI((n) => (n + 1) % items.length), 4500);
+    return () => clearInterval(t);
+  }, [items.length]);
+  if (!items.length) return null;
+  const cur = items[i % items.length];
+  return (
+    <div className="mx-auto max-w-sm text-center">
+      <div className="rounded-lg border bg-card p-4 shadow-sm">
+        <div className="mb-1 text-amber-500">{'★'.repeat(Math.min(5, Number(cur.rating) || 5))}</div>
+        <p className="italic text-muted-foreground">"{cur.quote}"</p>
+        <p className="mt-2 text-sm font-semibold">— {cur.name}</p>
+      </div>
+      {items.length > 1 && (
+        <div className="mt-2 flex justify-center gap-1.5">
+          {items.map((_, idx) => <span key={idx} className={`h-1.5 w-1.5 rounded-full ${idx === i ? 'bg-primary' : 'bg-foreground/20'}`} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SocialProofBarBlock({ props }: { props: any }) {
+  const items: string[] = Array.isArray(props.items) ? props.items : [];
+  return (
+    <div className="text-center">
+      {props.label && <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{props.label}</p>}
+      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-semibold text-muted-foreground/80">
+        {items.map((t, i) => <span key={i}>{t}</span>)}
+      </div>
+    </div>
+  );
+}
+
+const SHARE_ICON: Record<string, string> = { facebook: '📘', whatsapp: '💬', messenger: '✈️' };
+function ShareBarBlock({ props }: { props: any }) {
+  const platforms: string[] = Array.isArray(props.platforms) ? props.platforms : [];
+  return (
+    <div className="flex flex-col items-center gap-2">
+      {props.label && <p className="text-sm font-medium">{props.label}</p>}
+      <div className="flex gap-3">
+        {platforms.map((p, i) => <span key={i} className="flex h-9 w-9 items-center justify-center rounded-full bg-foreground/10 text-lg">{SHARE_ICON[p] || '🔗'}</span>)}
+      </div>
+    </div>
+  );
+}
+
+function PricingTableBlock({ props }: { props: any }) {
+  const tiers: Array<{ name: string; price: number; features: string[]; highlighted?: boolean }> = Array.isArray(props.tiers) ? props.tiers : [];
+  return (
+    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+      {tiers.map((t, i) => (
+        <div key={i} className={`rounded-xl border p-4 text-center ${t.highlighted ? 'border-primary shadow-md ring-1 ring-primary' : ''}`}>
+          {t.highlighted && <span className="mb-1 inline-block rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">জনপ্রিয়</span>}
+          <p className="font-bold">{t.name}</p>
+          <p className="my-1 text-2xl font-extrabold text-primary">{money(Number(t.price) || 0)}</p>
+          <ul className="mt-2 space-y-1 text-left text-sm text-muted-foreground">
+            {(t.features || []).map((f, j) => <li key={j}>✓ {f}</li>)}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StickyCtaBlock({ props }: { props: any }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 p-3 shadow-[0_-2px_10px_rgba(0,0,0,0.08)] backdrop-blur sm:hidden">
+      <a href={props.href || '#order'} className="block w-full rounded-md bg-primary py-3 text-center font-bold text-primary-foreground">{props.text || 'এখনই অর্ডার করুন'}</a>
+    </div>
+  );
+}
+
+// ---- Tree rendering (recursive — columns/tabs nest child blocks) ---------
+
+interface RenderCtx { products: LpProduct[]; comboPrice?: number | null; slug: string }
+
+function ColumnsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
+  const cols: Array<{ blocks: Block[] }> = Array.isArray(props.columns) ? props.columns : [];
+  const count = Number(props.count) || cols.length || 2;
+  const gridId = `cols-${Math.random().toString(36).slice(2, 8)}`;
+  return (
+    <div id={gridId} className="grid grid-cols-1 gap-4">
+      <style>{`@media(min-width:860px){#${gridId}{grid-template-columns:repeat(${Math.min(4, Math.max(1, count))},1fr)}}`}</style>
+      {cols.map((c, i) => (
+        <div key={i} className="flex flex-col gap-3">
+          {(c.blocks || []).map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TabsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
+  const tabs: Array<{ label: string; blocks: Block[] }> = Array.isArray(props.tabs) ? props.tabs : [];
+  const [active, setActive] = useState(0);
+  if (!tabs.length) return null;
+  return (
+    <div className="mx-auto w-full max-w-xl text-left">
+      <div className="mb-3 flex justify-center gap-2 border-b">
+        {tabs.map((t, i) => (
+          <button key={i} type="button" onClick={() => setActive(i)} className={`px-3 py-2 text-sm font-semibold ${active === i ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground'}`}>{t.label}</button>
+        ))}
+      </div>
+      <div className="flex flex-col gap-3">
+        {(tabs[active]?.blocks || []).map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}
+      </div>
+    </div>
+  );
+}
+
+function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
+  return (
+    <div id={`lpblk-${b.id}`}>
+      <BlockStyleTag id={b.id} style={b.style} />
+      {b.type === 'hero' && <HeroBlock props={b.props} />}
+      {b.type === 'text' && <TextBlock props={b.props} />}
+      {b.type === 'image' && <ImageBlock props={b.props} />}
+      {b.type === 'button' && <ButtonBlock props={b.props} />}
+      {b.type === 'countdown' && <CountdownBlock props={b.props} />}
+      {b.type === 'price' && <PriceBlock props={b.props} products={ctx.products} comboPrice={ctx.comboPrice} />}
+      {b.type === 'testimonial' && <TestimonialBlock props={b.props} />}
+      {b.type === 'faq' && <FaqBlock props={b.props} />}
+      {b.type === 'trustbadges' && <TrustBadgesBlock props={b.props} />}
+      {b.type === 'productcard' && <ProductCardBlock products={ctx.products} />}
+      {b.type === 'orderform' && <OrderFormBlock slug={ctx.slug} products={ctx.products} comboPrice={ctx.comboPrice} />}
+      {b.type === 'spacer' && <div style={{ height: Number(b.props.height) || 24 }} />}
+      {b.type === 'divider' && <DividerBlock props={b.props} />}
+      {b.type === 'gallery' && <GalleryBlock props={b.props} />}
+      {b.type === 'video' && <VideoBlock props={b.props} />}
+      {b.type === 'iconbox' && <IconBoxBlock props={b.props} />}
+      {b.type === 'stats' && <StatsBlock props={b.props} />}
+      {b.type === 'testimonialcarousel' && <TestimonialCarouselBlock props={b.props} />}
+      {b.type === 'socialproofbar' && <SocialProofBarBlock props={b.props} />}
+      {b.type === 'sharebar' && <ShareBarBlock props={b.props} />}
+      {b.type === 'pricingtable' && <PricingTableBlock props={b.props} />}
+      {b.type === 'stickycta' && <StickyCtaBlock props={b.props} />}
+      {b.type === 'columns' && <ColumnsBlock props={b.props} ctx={ctx} />}
+      {b.type === 'tabs' && <TabsBlock props={b.props} ctx={ctx} />}
+    </div>
+  );
+}
+
+export function LandingPageRenderer({ tree, products, comboPrice, slug }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string }) {
+  const blocks = useMemo(() => tree || [], [tree]);
+  const ctx: RenderCtx = { products, comboPrice, slug };
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
+      {blocks.map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}
     </div>
   );
 }
