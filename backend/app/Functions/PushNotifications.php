@@ -128,6 +128,30 @@ final class PushNotifications
         return FunctionContext::ok(['success' => true, 'sent' => $sent, 'failed' => $failed, 'total' => $subs->count()]);
     }
 
+    /**
+     * Sends a push notification to a single subscriber's devices (e.g. a reseller's subscription
+     * renewal reminder). Not an admin broadcast, so it is not logged in push_broadcasts. Silently
+     * does nothing if that subscriber has no push subscription — the caller should still fall back
+     * to its own in-app/email notice.
+     */
+    public static function sendToSubscriber(string $audience, string $subscriberId, string $title, string $body, ?string $url = null): int
+    {
+        $subs = DB::table('push_subscriptions')->where('audience', $audience)->where('subscriber_id', $subscriberId)->get();
+        if ($subs->isEmpty()) { return 0; }
+        $cfg = self::vapidConfig();
+        $wp = new WebPush(['VAPID' => $cfg], [], null, null, null, null, app('log'));
+        $payload = json_encode(['title' => $title, 'body' => $body, 'url' => $url]);
+        foreach ($subs as $s) {
+            $wp->queueNotification(Subscription::create(['endpoint' => $s->endpoint, 'keys' => ['p256dh' => $s->p256dh, 'auth' => $s->auth]]), $payload);
+        }
+        $sent = 0; $dead = [];
+        foreach ($wp->flush() as $report) {
+            if ($report->isSuccess()) { $sent++; } elseif ($report->isSubscriptionExpired()) { $dead[] = $report->getRequest()->getUri()->__toString(); }
+        }
+        if ($dead) { DB::table('push_subscriptions')->whereIn('endpoint_hash', array_map(fn ($e) => hash('sha256', $e), $dead))->delete(); }
+        return $sent;
+    }
+
     private static function history(FunctionContext $c): array
     {
         if (! $c->isStaff()) { return FunctionContext::fail('Only staff can view broadcast history', 403); }

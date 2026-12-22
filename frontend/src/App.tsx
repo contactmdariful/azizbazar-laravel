@@ -192,6 +192,7 @@ const App = () => (
                     <Route path="/admin/resellers" element={<ProtectedRoute><AdminResellers /></ProtectedRoute>} />
                     <Route path="/admin/resellers/settings" element={<ProtectedRoute><AdminResellerManagement section="settings" /></ProtectedRoute>} />
                     <Route path="/admin/resellers/withdrawals" element={<ProtectedRoute><AdminResellerManagement section="withdrawals" /></ProtectedRoute>} />
+                    <Route path="/admin/resellers/subscriptions" element={<ProtectedRoute><AdminResellerManagement section="subscriptions" /></ProtectedRoute>} />
                     <Route path="/admin/resellers/notices" element={<ProtectedRoute><AdminResellerManagement section="notices" /></ProtectedRoute>} />
                     <Route path="/admin/resellers/tutorials" element={<ProtectedRoute><AdminResellerManagement section="tutorials" /></ProtectedRoute>} />
                     <Route path="/admin/email" element={<ProtectedRoute><AdminEmailSettings /></ProtectedRoute>} />

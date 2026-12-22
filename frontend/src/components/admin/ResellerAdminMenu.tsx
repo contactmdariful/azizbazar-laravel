@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bell, BookOpen, ChevronDown, Settings, UsersRound, Wallet } from 'lucide-react';
+import { Bell, BookOpen, ChevronDown, CreditCard, Settings, UsersRound, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 
 const items = [
   { title: 'Reseller Settings', url: '/admin/resellers/settings', icon: Settings },
+  { title: 'Subscription Plans', url: '/admin/resellers/subscriptions', icon: CreditCard },
   { title: 'Tutorials', url: '/admin/resellers/tutorials', icon: BookOpen },
   { title: 'Withdrawal Requests', url: '/admin/resellers/withdrawals', icon: Wallet },
   { title: 'Reseller Notice Board', url: '/admin/resellers/notices', icon: Bell },

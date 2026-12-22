@@ -48,6 +48,20 @@ final class Uddoktapay
         return $topup;
     }
 
+    /** Activates a pending reseller_subscriptions row once its invoice is confirmed COMPLETED by the gateway. Idempotent. */
+    private static function markSubscriptionPaid(string $invoice): ?object
+    {
+        $sub = DB::table('reseller_subscriptions')->where('invoice_id', $invoice)->first();
+        if (! $sub) { return null; }
+        if ($sub->status === 'active') { return $sub; } // already activated — never extend twice from one invoice
+        $plan = DB::table('reseller_subscription_plans')->where('id', $sub->plan_id)->first();
+        $days = $plan ? (int) $plan->billing_period_days : 30;
+        DB::table('reseller_subscriptions')->where('id', $sub->id)->update([
+            'status' => 'active', 'started_at' => now(), 'current_period_end' => now()->addDays(max(1, $days)), 'updated_at' => now(),
+        ]);
+        return DB::table('reseller_subscriptions')->where('id', $sub->id)->first();
+    }
+
     public static function handle(array $body, FunctionContext $c): array
     {
         $cfg = self::cfg();
@@ -98,6 +112,35 @@ final class Uddoktapay
                 DB::table('reseller_topups')->where('id', $topupId)->update(['status' => 'failed', 'updated_at' => now()]);
                 return $bad($j['message'] ?? 'Failed to create payment');
             }
+            if ($action === 'subscription_checkout_create') {
+                if (! $c->user) { return $bad('Unauthorized', 401); }
+                $reseller = DB::table('resellers')->where('user_id', $c->user->getKey())->first();
+                if (! $reseller || $reseller->status !== 'approved') { return $bad('Only approved resellers can subscribe', 403); }
+                $plan = DB::table('reseller_subscription_plans')->where('id', $body['plan_id'] ?? null)->first();
+                if (! $plan || ! $plan->is_active) { return $bad('Plan not found', 404); }
+                if (! $plan->is_premium || (float) $plan->price <= 0) { return $bad('This plan has no charge. Use subscribe_free instead.'); }
+                $existing = DB::table('reseller_subscriptions')->where('reseller_id', $reseller->id)->whereIn('status', ['active', 'pending'])->orderByDesc('created_at')->first();
+                if ($existing && $existing->status === 'active' && $existing->plan_id === $plan->id && $existing->current_period_end && strtotime($existing->current_period_end) > time()) {
+                    return $bad('You are already subscribed to this plan until ' . date('Y-m-d', strtotime($existing->current_period_end)) . '.');
+                }
+                $subId = (string) Str::uuid();
+                DB::table('reseller_subscriptions')->insert(['id' => $subId, 'reseller_id' => $reseller->id, 'plan_id' => $plan->id, 'status' => 'pending',
+                    'auto_renew' => (bool) ($body['auto_renew'] ?? true), 'gateway' => 'uddoktapay', 'created_at' => now(), 'updated_at' => now()]);
+                $webhook = rtrim(config('app.url'), '/') . '/api/functions/uddoktapay/webhook';
+                $url = str_ends_with($apiUrl, '/api') ? "$apiUrl/checkout-v2" : rtrim($apiUrl, '/') . '/api/checkout-v2';
+                $res = Http::withHeaders(['RT-UDDOKTAPAY-API-KEY' => $key])->acceptJson()->timeout(25)->post($url, array_filter([
+                    'full_name' => $reseller->full_name ?: 'Reseller', 'email' => $reseller->email ?: 'reseller@example.com', 'amount' => (string) $plan->price,
+                    'metadata' => ['type' => 'subscription', 'subscription_id' => $subId],
+                    'redirect_url' => $body['redirect_url'] ?? null, 'return_type' => 'GET', 'cancel_url' => $body['cancel_url'] ?? null, 'webhook_url' => $webhook,
+                ], fn ($v) => $v !== null));
+                $j = (array) $res->json();
+                if (($j['status'] ?? false) && ! empty($j['payment_url'])) {
+                    DB::table('reseller_subscriptions')->where('id', $subId)->update(['invoice_id' => $j['invoice_id'] ?? null, 'updated_at' => now()]);
+                    return FunctionContext::ok(['success' => true, 'payment_url' => $j['payment_url'], 'invoice_id' => $j['invoice_id'] ?? null]);
+                }
+                DB::table('reseller_subscriptions')->where('id', $subId)->update(['status' => 'cancelled', 'updated_at' => now()]);
+                return $bad($j['message'] ?? 'Failed to create payment');
+            }
             if ($action === 'mark_failed') {
                 $oid = $body['order_id'] ?? null;
                 if (! $oid) { return $bad('Order ID required'); }
@@ -123,6 +166,10 @@ final class Uddoktapay
                         if ($t = self::markTopupPaid((string) $inv)) {
                             return FunctionContext::ok(['success' => true, 'status' => 'COMPLETED', 'type' => 'reseller_topup', 'amount' => (float) $t->amount]);
                         }
+                    } elseif (($j['metadata']['type'] ?? null) === 'subscription' || DB::table('reseller_subscriptions')->where('invoice_id', $inv)->exists()) {
+                        if ($s = self::markSubscriptionPaid((string) $inv)) {
+                            return FunctionContext::ok(['success' => true, 'status' => 'COMPLETED', 'type' => 'subscription', 'current_period_end' => $s->current_period_end]);
+                        }
                     } elseif ($o = self::markPaid((string) $inv, $j)) {
                         return FunctionContext::ok(['success' => true, 'status' => 'COMPLETED', 'order_number' => $o->order_number]);
                     }
@@ -132,10 +179,15 @@ final class Uddoktapay
             if ($action === 'webhook') {
                 $inv = $body['invoice_id'] ?? null;
                 $isTopup = ($body['metadata']['type'] ?? null) === 'reseller_topup' || DB::table('reseller_topups')->where('invoice_id', $inv)->exists();
+                $isSubscription = ($body['metadata']['type'] ?? null) === 'subscription' || DB::table('reseller_subscriptions')->where('invoice_id', $inv)->exists();
                 if (($body['status'] ?? null) === 'COMPLETED' && $inv && $isTopup) {
                     // Never trust the callback body: confirm the invoice with the gateway first.
                     $j = self::gatewayVerify($cfg, (string) $inv);
                     if (($j['status'] ?? null) === 'COMPLETED') { self::markTopupPaid((string) $inv); }
+                } elseif (($body['status'] ?? null) === 'COMPLETED' && $inv && $isSubscription) {
+                    // Never trust the callback body: confirm the invoice with the gateway first.
+                    $j = self::gatewayVerify($cfg, (string) $inv);
+                    if (($j['status'] ?? null) === 'COMPLETED') { self::markSubscriptionPaid((string) $inv); }
                 } elseif (($body['status'] ?? null) === 'COMPLETED' && $inv && ! empty($body['metadata']['order_id'])) {
                     // Never trust the callback body: confirm the invoice with the gateway first.
                     $j = self::gatewayVerify($cfg, (string) $inv);
