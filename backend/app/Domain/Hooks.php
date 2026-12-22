@@ -70,6 +70,7 @@ final class Hooks
         }
         self::resellerWalletUpdate($o, $n);
         self::resellerDeliveryPrepaidRefund($o, $n);
+        self::resellerProductPrepaidRefund($o, $n);
         self::validateLifecycle($n);
     }
 
@@ -158,6 +159,29 @@ final class Hooks
         if (in_array($st, ['cancelled', 'returned'], true) && ! $wasDispatched) {
             self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount]);
             $n['reseller_delivery_refunded_at'] = Ctx::now();
+        }
+    }
+
+    /**
+     * Phase 8 (white-label courier) mirror of resellerDeliveryPrepaidRefund(): when a reseller
+     * ships through their own courier (rule খ), the FULL product cost is reserved upfront instead
+     * of the delivery charge. Refunds it back to prepaid_balance if cancelled/returned before the
+     * reseller's own courier has picked it up; once dispatched, the reservation stays spent.
+     */
+    private static function resellerProductPrepaidRefund(array $o, array &$n): void
+    {
+        if (empty($n['reseller_id'])) {
+            return;
+        }
+        $amount = (float) ($o['reseller_product_prepaid'] ?? 0);
+        if ($amount <= 0 || ! empty($o['reseller_product_prepaid_refunded_at'])) {
+            return;
+        }
+        $st = $n['status'];
+        $wasDispatched = in_array($o['pickup_status'] ?? 'none', ['requested', 'picked_up'], true);
+        if (in_array($st, ['cancelled', 'returned'], true) && ! $wasDispatched) {
+            self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount]);
+            $n['reseller_product_prepaid_refunded_at'] = Ctx::now();
         }
     }
 

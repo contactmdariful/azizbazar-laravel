@@ -1,4 +1,4 @@
-export type ResellerSection = 'overview' | 'products' | 'new-order' | 'orders' | 'wallet' | 'subscription' | 'reports' | 'fraud-checker' | 'tutorials' | 'account';
+export type ResellerSection = 'overview' | 'products' | 'new-order' | 'orders' | 'wallet' | 'subscription' | 'store-settings' | 'reports' | 'fraud-checker' | 'tutorials' | 'account';
 
 export type ResellerOrder = {
   id: string;

@@ -58,6 +58,16 @@ final class ManageSubscriptions
             ->first();
     }
 
+    /** True only if the reseller has an active, currently-in-period subscription to a premium plan. Used to gate landing pages / white-label courier. */
+    public static function isPremiumActive(string $resellerId): bool
+    {
+        $sub = self::current($resellerId);
+        if (! $sub || $sub->status !== 'active') { return false; }
+        if ($sub->current_period_end && strtotime($sub->current_period_end) <= time()) { return false; }
+        $plan = self::plan($sub->plan_id);
+        return (bool) ($plan->is_premium ?? false);
+    }
+
     private static function listPlans(bool $includeInactive = false): array
     {
         $q = DB::table('reseller_subscription_plans')->orderBy('sort_order');

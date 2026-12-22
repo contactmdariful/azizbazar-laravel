@@ -16,7 +16,7 @@ final class Writer
     /** Tables whose old trigger refreshed updated_at on UPDATE. */
     private const TOUCH_UPDATED_AT = ['email_settings', 'manual_payment_methods', 'order_advance_payments', 'order_returns', 'pickup_batches',
         'product_reseller_prices', 'reseller_notices', 'reseller_payout_accounts', 'reseller_settings', 'reseller_tutorials',
-        'reseller_withdrawals', 'resellers', 'reseller_subscription_plans', 'reseller_subscriptions'];
+        'reseller_withdrawals', 'resellers', 'reseller_subscription_plans', 'reseller_subscriptions', 'reseller_couriers'];
     private const APPEND_ONLY = ['courier_tracking_events', 'inventory_movements', 'order_events'];
 
     public static function insert(string $table, array $row): array

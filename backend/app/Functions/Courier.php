@@ -92,16 +92,30 @@ final class Courier
     {
         $code = strtolower((string) ($b['courier_code'] ?? ''));
         $oid = (string) ($b['order_id'] ?? '');
-        $o = DB::table('orders')->where('id', $oid)->where('is_deleted', 0)->first(['notes', 'order_number']);
+        $o = DB::table('orders')->where('id', $oid)->where('is_deleted', 0)->first(['notes', 'order_number', 'reseller_id', 'courier_source']);
         if (! $o) { return FunctionContext::fail('Order not found', 404); }
+        if (! in_array($code, ['pathao', 'steadfast', 'redx'], true)) { return FunctionContext::fail("Unsupported courier: {$b['courier_code']}"); }
         $b['special_instruction'] = CourierStatus::customerNote($o->notes);
         $b['invoice_number'] = $o->order_number ?: $oid;
-        $courier = DB::table('couriers')->where('code', $code)->where('is_active', 1)->first();
-        if (! $courier) { return FunctionContext::fail("Courier {$b['courier_code']} not found or inactive", 404); }
-        if (! in_array($code, ['pathao', 'steadfast', 'redx'], true)) { return FunctionContext::fail("Unsupported courier: {$b['courier_code']}"); }
         foreach (['recipient_name', 'recipient_phone', 'recipient_address'] as $f) { if (empty($b[$f])) { return FunctionContext::fail("$f is required"); } }
-        $res = self::fetch($b + ['_c' => $code], $courier->api_key, $courier->api_secret);
-        Writer::update('orders', ['id' => $oid], ['courier_id' => $courier->id, 'consignment_id' => $res['consignment_id'], 'tracking_code' => $res['tracking_code'], 'status' => 'shipped']);
+
+        // Phase 8 (white-label courier): an order reserved under the reseller's own-courier path
+        // (courier_source = 'reseller') ships with THEIR connected courier credentials, not Aziz
+        // Bazar's global ones — the parcel and any return go to the reseller's own account.
+        $updates = [];
+        if ($o->courier_source === 'reseller' && $o->reseller_id) {
+            $rc = DB::table('reseller_couriers')->where('reseller_id', $o->reseller_id)->where('code', $code)->where('is_active', 1)->first();
+            if (! $rc) { return FunctionContext::fail("This reseller has not connected a $code account", 404); }
+            $b['store_id'] = $rc->store_id ?: ''; // never trust a store_id from the request on this path
+            $res = self::fetch($b + ['_c' => $code], $rc->api_key, $rc->api_secret);
+            $updates = ['reseller_courier_id' => $rc->id];
+        } else {
+            $courier = DB::table('couriers')->where('code', $code)->where('is_active', 1)->first();
+            if (! $courier) { return FunctionContext::fail("Courier {$b['courier_code']} not found or inactive", 404); }
+            $res = self::fetch($b + ['_c' => $code], $courier->api_key, $courier->api_secret);
+            $updates = ['courier_id' => $courier->id];
+        }
+        Writer::update('orders', ['id' => $oid], $updates + ['consignment_id' => $res['consignment_id'], 'tracking_code' => $res['tracking_code'], 'status' => 'shipped']);
         return FunctionContext::ok(['success' => true, 'consignment_id' => $res['consignment_id'], 'tracking_code' => $res['tracking_code'], 'courier' => $b['courier_code']]);
     }
 

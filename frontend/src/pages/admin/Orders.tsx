@@ -1156,6 +1156,11 @@ const Orders = () => {
                             Reseller{(order as any).reseller_business_name ? `: ${(order as any).reseller_business_name}` : ''}
                           </Badge>
                         )}
+                        {(order as any).reseller_id && (order as any).courier_source === 'reseller' && (
+                          <Badge variant="outline" className="text-xs border-amber-500 text-amber-700 dark:text-amber-400" title="This order ships under the reseller's own courier account, not Aziz Bazar's — do not create an Aziz Bazar consignment for it.">
+                            White-label courier
+                          </Badge>
+                        )}
                         {(() => {
                           const tr: any = trackingMap.get(order.id);
                           if (tr?.purchase_sent_at) {

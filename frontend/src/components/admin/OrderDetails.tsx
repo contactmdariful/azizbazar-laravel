@@ -887,6 +887,11 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
             </div>
           ) : canAssignCourier ? (
             <div className="space-y-3">
+              {(order as any).courier_source === 'reseller' && (
+                <p className="rounded-md border border-amber-500/40 bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/20 dark:text-amber-400">
+                  This is a white-label order — pick the same courier service the reseller connected in their Store Settings. The parcel will ship under the reseller's own account, not Aziz Bazar's.
+                </p>
+              )}
               <div className="space-y-2">
                 <label className="text-sm font-medium">Select Courier</label>
                 <Select value={selectedCourier} onValueChange={setSelectedCourier}>
@@ -1281,6 +1286,18 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
             <span className="text-muted-foreground">Reseller price (we receive)</span><span className="text-right">৳{Number((order as any).reseller_base_amount).toFixed(0)}</span>
             <span className="text-muted-foreground">Packaging</span><span className="text-right">৳{Number((order as any).reseller_packaging_cost).toFixed(0)}</span>
             <span className="font-medium">Reseller profit</span><span className="text-right font-medium">৳{Number((order as any).reseller_profit).toFixed(0)} ({(order as any).reseller_profit_state})</span>
+            {(order as any).courier_source === 'reseller' ? (
+              <>
+                <span className="text-muted-foreground">Shipping</span>
+                <span className="text-right"><Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">White-label — reseller's own courier</Badge></span>
+                <span className="text-muted-foreground">Product cost prepaid</span><span className="text-right">৳{Number((order as any).reseller_product_prepaid).toFixed(0)}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-muted-foreground">Shipping</span><span className="text-right">Aziz Bazar courier</span>
+                <span className="text-muted-foreground">Delivery charge prepaid</span><span className="text-right">৳{Number((order as any).reseller_delivery_prepaid).toFixed(0)}</span>
+              </>
+            )}
           </CardContent>
         </Card>
       )}

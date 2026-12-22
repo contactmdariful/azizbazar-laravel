@@ -93,7 +93,8 @@ final class ManageResellers
         $user = $c->user;
         if (! $user) { return FunctionContext::fail($c->request->header('Authorization') ? 'Unauthorized' : 'No authorization header', 401); }
         if ($action === 'create_order') { return self::createOrder($b, $user); }
-        if (in_array($action, ['self_update', 'avatar_update', 'email_verify_request', 'email_verify_confirm', 'email_otp_request', 'email_otp_verify', 'phone_otp_request', 'phone_otp_verify', 'payout_otp_request', 'payout_otp_verify'], true)) {
+        if (in_array($action, ['self_update', 'avatar_update', 'email_verify_request', 'email_verify_confirm', 'email_otp_request', 'email_otp_verify', 'phone_otp_request', 'phone_otp_verify', 'payout_otp_request', 'payout_otp_verify',
+            'store_settings_update', 'courier_credentials_list', 'courier_credentials_upsert', 'courier_credentials_delete', 'toggle_own_courier'], true)) {
             return self::selfService($b, $user);
         }
         if (! $c->access()->isStaff()) { return FunctionContext::fail('Only staff can manage resellers', 403); }
@@ -172,17 +173,22 @@ final class ManageResellers
         $profit = $sale - $base - $packaging;
         if ($profit < 0) { return FunctionContext::fail('Selling price must be at least ৳' . ($base + $packaging)); }
         $phone = '880' . substr($raw, 1);
-        // Default path is Aziz Bazar's own courier (white-label own-courier shipping is Phase 8,
-        // not yet built), so every order today must prepay delivery charge + packaging cost —
-        // never the product cost itself (that's only collected from the customer on delivery).
-        $deliveryToReserve = $shipping + $packaging;
+        // Phase 8 (white-label courier): a premium reseller who has turned on "ship under your own
+        // courier" prepays the FULL product cost upfront instead of the delivery charge — their own
+        // courier handles collection and returns, so Aziz Bazar never fronts or collects that money.
+        // Re-check premium here (not just the toggle) so a lapsed subscription quietly falls back to
+        // the normal Aziz Bazar courier path rather than blocking order creation.
+        $useOwnCourier = (bool) $me->use_own_courier && ManageSubscriptions::isPremiumActive($me->id)
+            && DB::table('reseller_couriers')->where('reseller_id', $me->id)->where('is_active', true)->exists();
+        $toReserve = $useOwnCourier ? $base : ($shipping + $packaging);
         try {
-            return DB::transaction(function () use ($me, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $b, $deliveryToReserve) {
+            return DB::transaction(function () use ($me, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $b, $toReserve, $useOwnCourier) {
                 $r = DB::table('resellers')->where('id', $me->id)->lockForUpdate()->first();
-                if ((float) $r->prepaid_balance < $deliveryToReserve) {
-                    throw new DomainException('Insufficient prepaid balance for delivery charge. Please top up your wallet with at least ৳' . number_format($deliveryToReserve, 2) . '.');
+                if ((float) $r->prepaid_balance < $toReserve) {
+                    $what = $useOwnCourier ? 'product cost' : 'delivery charge';
+                    throw new DomainException("Insufficient prepaid balance for $what. Please top up your wallet with at least ৳" . number_format($toReserve, 2) . '.');
                 }
-                DB::table('resellers')->where('id', $me->id)->update(['prepaid_balance' => round((float) $r->prepaid_balance - $deliveryToReserve, 6)]);
+                DB::table('resellers')->where('id', $me->id)->update(['prepaid_balance' => round((float) $r->prepaid_balance - $toReserve, 6)]);
                 $cust = DB::table('customers')->where('phone', $phone)->first();
                 if (! $cust) {
                     $cid = (string) Str::uuid();
@@ -194,7 +200,8 @@ final class ManageResellers
                 $o = Writer::insert('orders', ['order_number' => $num, 'customer_id' => $cust->id, 'customer_name' => $name, 'customer_phone' => $phone, 'customer_address' => $addr,
                     'shipping_zone' => $zone, 'shipping_cost' => $shipping, 'subtotal' => $sale, 'total' => $sale + $shipping, 'notes' => self::s($b['notes'] ?? null, 1000) ?: null, 'status' => 'pending',
                     'reseller_id' => $me->id, 'reseller_base_amount' => $base, 'reseller_sale_amount' => $sale, 'reseller_packaging_cost' => $packaging, 'reseller_profit' => $profit,
-                    'reseller_delivery_prepaid' => $deliveryToReserve, 'admin_notes' => 'Reseller order — ' . $me->business_name]);
+                    'reseller_delivery_prepaid' => $useOwnCourier ? 0 : $toReserve, 'reseller_product_prepaid' => $useOwnCourier ? $toReserve : 0,
+                    'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar', 'admin_notes' => 'Reseller order — ' . $me->business_name]);
                 foreach ($lines as $l) {
                     DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o['id'], 'product_id' => $l['p']->id, 'product_name' => $l['p']->name_en, 'product_price' => $l['rp'], 'quantity' => $l['qty'],
                         'size' => $l['size'], 'color' => $l['color'], 'total' => $l['rp'] * $l['qty'], 'cost_price' => $l['p']->cost_price ?? null]);
@@ -226,6 +233,56 @@ final class ManageResellers
             Writer::update('resellers', ['id' => $me->id], ['full_name' => $n, 'phone' => $ph, 'business_name' => $bz, 'page_url' => self::s($b['page_url'] ?? null) ?: null,
                 'address' => self::s($b['address'] ?? null, 500) ?: null] + ($ph !== $me->phone ? ['phone_verified_at' => null] : []));
             return $ok();
+        }
+        if ($act === 'store_settings_update') {
+            Writer::update('resellers', ['id' => $me->id], ['store_name' => self::s($b['store_name'] ?? null, 150) ?: null,
+                'store_address' => self::s($b['store_address'] ?? null, 500) ?: null, 'store_logo_url' => self::s($b['store_logo_url'] ?? null, 1000) ?: null]);
+            return $ok();
+        }
+        // Phase 8 (white-label courier): own courier credentials and the own-courier toggle are
+        // premium-only — a reseller on the Free plan always ships through Aziz Bazar's own courier.
+        if ($act === 'courier_credentials_list') {
+            $rows = DB::table('reseller_couriers')->where('reseller_id', $me->id)->orderBy('code')->get(['id', 'code', 'store_id', 'is_active', 'created_at']);
+            return $ok(['couriers' => $rows, 'is_premium' => ManageSubscriptions::isPremiumActive($me->id), 'use_own_courier' => (bool) $me->use_own_courier]);
+        }
+        if ($act === 'courier_credentials_upsert') {
+            if (! ManageSubscriptions::isPremiumActive($me->id)) { return $no('Connecting your own courier account requires an active Premium subscription.'); }
+            $code = strtolower(self::s($b['code'] ?? null, 20));
+            if (! in_array($code, ['pathao', 'steadfast', 'redx'], true)) { return FunctionContext::fail('Unsupported courier'); }
+            $key = self::s($b['api_key'] ?? null, 500);
+            if ($key === '') { return FunctionContext::fail('API key is required'); }
+            $row = ['reseller_id' => $me->id, 'code' => $code, 'api_key' => $key, 'api_secret' => self::s($b['api_secret'] ?? null, 500) ?: null,
+                'store_id' => self::s($b['store_id'] ?? null, 100) ?: null, 'is_active' => true];
+            $existing = DB::table('reseller_couriers')->where('reseller_id', $me->id)->where('code', $code)->first();
+            if ($existing) {
+                Writer::update('reseller_couriers', ['id' => $existing->id], $row);
+            } else {
+                // reseller_couriers is a brand-new table with no entry in schema_meta.json yet, so
+                // Writer::insert() (which reads that file for pk metadata) would fail here — insert
+                // raw, same pattern already used for reseller_topups and the Phase 6 subscription tables.
+                DB::table('reseller_couriers')->insert($row + ['id' => (string) \Illuminate\Support\Str::uuid(), 'created_at' => now(), 'updated_at' => now()]);
+            }
+            return $ok();
+        }
+        if ($act === 'courier_credentials_delete') {
+            $code = strtolower(self::s($b['code'] ?? null, 20));
+            $row = DB::table('reseller_couriers')->where('reseller_id', $me->id)->where('code', $code)->first();
+            if ($row) {
+                DB::table('reseller_couriers')->where('id', $row->id)->delete();
+                if (! DB::table('reseller_couriers')->where('reseller_id', $me->id)->where('is_active', true)->exists()) {
+                    Writer::update('resellers', ['id' => $me->id], ['use_own_courier' => false]);
+                }
+            }
+            return $ok();
+        }
+        if ($act === 'toggle_own_courier') {
+            $on = (bool) ($b['on'] ?? false);
+            if ($on) {
+                if (! ManageSubscriptions::isPremiumActive($me->id)) { return $no('This requires an active Premium subscription.'); }
+                if (! DB::table('reseller_couriers')->where('reseller_id', $me->id)->where('is_active', true)->exists()) { return $no('Connect at least one courier account first.'); }
+            }
+            Writer::update('resellers', ['id' => $me->id], ['use_own_courier' => $on]);
+            return $ok(['use_own_courier' => $on]);
         }
         if ($act === 'avatar_update') {
             $url = self::s($b['avatar_url'] ?? null, 500);
