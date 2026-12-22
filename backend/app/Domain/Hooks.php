@@ -125,6 +125,15 @@ final class Hooks
         } elseif (! in_array($st, ['cancelled', 'returned', 'delivered'], true) && $old === 'void') {
             self::adjustReseller($n['reseller_id'], ['pending_balance' => $p]);
             $n['reseller_profit_state'] = 'pending';
+        } elseif (in_array($old, ['pending', 'credited'], true)) {
+            // No lifecycle transition this update, but reseller_profit itself may have changed
+            // (e.g. admin added an item to the order via AddOrderItemModal) — top up or claw back
+            // whichever bucket currently holds this reseller's profit for this order.
+            $delta = $p - (float) ($o['reseller_profit'] ?? 0);
+            if ($delta !== 0.0) {
+                $bucket = $old === 'pending' ? 'pending_balance' : 'wallet_balance';
+                self::adjustReseller($n['reseller_id'], [$bucket => $delta], floorPending: $old === 'pending');
+            }
         }
     }
 

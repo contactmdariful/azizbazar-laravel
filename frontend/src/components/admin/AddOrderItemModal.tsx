@@ -36,10 +36,25 @@ interface AddOrderItemModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   orderId: string;
+  /** When the order belongs to a reseller, pass its reseller fields so this modal can
+   *  pull the reseller's cost and recalculate reseller_profit when an item is added. */
+  resellerId?: string | null;
+  resellerBaseAmount?: number;
+  resellerSaleAmount?: number;
+  resellerPackagingCost?: number;
   onItemAdded: () => void;
 }
 
-const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrderItemModalProps) => {
+const AddOrderItemModal = ({
+  open,
+  onOpenChange,
+  orderId,
+  resellerId = null,
+  resellerBaseAmount = 0,
+  resellerSaleAmount = 0,
+  resellerPackagingCost = 0,
+  onItemAdded,
+}: AddOrderItemModalProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<ProductWithVariants | null>(null);
   const [selectedSizeId, setSelectedSizeId] = useState<string | null>(null);
@@ -51,6 +66,25 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
   const [customPrice, setCustomPrice] = useState('');
   const [customCost, setCustomCost] = useState('');
   const [customQty, setCustomQty] = useState(1);
+  // Only used when this order belongs to a reseller: the price the reseller told us
+  // they're selling this newly-added item for, so reseller_profit stays correct.
+  const [resellerItemSellingPrice, setResellerItemSellingPrice] = useState('');
+
+  const isResellerOrder = Boolean(resellerId);
+
+  const { data: resellerUnitCost } = useQuery({
+    queryKey: ['reseller-price-for-item', resellerId, selectedProduct?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('product_reseller_prices')
+        .select('reseller_price')
+        .eq('product_id', selectedProduct!.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? Number(data.reseller_price) : null;
+    },
+    enabled: isResellerOrder && Boolean(selectedProduct?.id),
+  });
 
   const { data: products, isLoading } = useQuery({
     queryKey: ['admin-products-search-variants', searchQuery],
@@ -124,10 +158,16 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
   // Check if selection is complete
   const hasColors = availableColors.length > 0;
   const hasSizes = availableSizes.length > 0;
-  const isSelectionComplete = 
-    (!hasSizes || selectedSizeId) && 
+  const resellerPriceNum = Number(resellerItemSellingPrice);
+  const resellerCostForSelection = (resellerUnitCost ?? 0) * quantity;
+  const isResellerPriceValid =
+    !isResellerOrder ||
+    (Number.isFinite(resellerPriceNum) && resellerPriceNum > 0 && resellerPriceNum >= resellerCostForSelection);
+  const isSelectionComplete =
+    (!hasSizes || selectedSizeId) &&
     (!hasColors || selectedColorId) &&
-    selectedVariantStock > 0;
+    selectedVariantStock > 0 &&
+    isResellerPriceValid;
 
   const handleAddItem = async () => {
     if (!selectedProduct || !isSelectionComplete) return;
@@ -135,10 +175,16 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
     setIsAdding(true);
     try {
       const itemTotal = selectedProduct.price * quantity;
-      
+
       // Get size and color names for display
       const sizeName = selectedVariant?.sizes?.name || '';
       const colorName = selectedVariant?.colors?.name || null;
+
+      // For a reseller order, the item's cost for profit purposes is the reseller price
+      // (what we charge the reseller), not the product's generic cost_price.
+      const itemCostPrice = isResellerOrder
+        ? (resellerUnitCost ?? selectedProduct.cost_price ?? 0)
+        : selectedProduct.cost_price || 0;
 
       // Insert new order item
       const { error: insertError } = await supabase
@@ -148,7 +194,7 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
           product_id: selectedProduct.id,
           product_name: selectedProduct.name_en,
           product_price: selectedProduct.price,
-          cost_price: selectedProduct.cost_price || 0,
+          cost_price: itemCostPrice,
           size: sizeName as any, // Size name stored in size field
           color: colorName,
           quantity,
@@ -170,13 +216,23 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
       const discountAmount = Number(currentOrder.discount_amount) || 0;
       const newTotal = newSubtotal + Number(currentOrder.shipping_cost) - discountAmount;
 
+      const orderUpdate: Record<string, unknown> = {
+        subtotal: newSubtotal,
+        total: newTotal,
+      };
+
+      if (isResellerOrder) {
+        const newBase = resellerBaseAmount + itemCostPrice * quantity;
+        const newSale = resellerSaleAmount + resellerPriceNum;
+        orderUpdate.reseller_base_amount = newBase;
+        orderUpdate.reseller_sale_amount = newSale;
+        orderUpdate.reseller_profit = newSale - newBase - resellerPackagingCost;
+      }
+
       // Update order totals
       const { error: updateError } = await supabase
         .from('orders')
-        .update({
-          subtotal: newSubtotal,
-          total: newTotal,
-        })
+        .update(orderUpdate)
         .eq('id', orderId);
 
       if (updateError) throw updateError;
@@ -192,12 +248,16 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
 
   const customPriceNum = Number(customPrice);
   const customCostNum = customCost.trim() === '' ? 0 : Number(customCost);
+  // For a reseller order there is no catalog reseller_price to look up for a custom item,
+  // so the admin must enter the reseller's cost for it directly (not optional, unlike a
+  // normal order where it's just for internal profit reporting).
   const isCustomValid =
     customName.trim().length > 0 &&
     customName.trim().length <= 200 &&
     Number.isFinite(customPriceNum) && customPriceNum > 0 &&
     Number.isFinite(customCostNum) && customCostNum >= 0 &&
-    customQty >= 1;
+    customQty >= 1 &&
+    (!isResellerOrder || (customCost.trim() !== '' && customCostNum >= 0 && customPriceNum >= customCostNum));
 
   const handleAddCustom = async () => {
     if (!isCustomValid) return;
@@ -226,9 +286,19 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
 
       const newSubtotal = Number(currentOrder.subtotal) + itemTotal;
       const newTotal = newSubtotal + Number(currentOrder.shipping_cost) - (Number(currentOrder.discount_amount) || 0);
+      const orderUpdate: Record<string, unknown> = { subtotal: newSubtotal, total: newTotal };
+
+      if (isResellerOrder) {
+        const newBase = resellerBaseAmount + customCostNum * customQty;
+        const newSale = resellerSaleAmount + itemTotal;
+        orderUpdate.reseller_base_amount = newBase;
+        orderUpdate.reseller_sale_amount = newSale;
+        orderUpdate.reseller_profit = newSale - newBase - resellerPackagingCost;
+      }
+
       const { error: updateError } = await supabase
         .from('orders')
-        .update({ subtotal: newSubtotal, total: newTotal })
+        .update(orderUpdate)
         .eq('id', orderId);
       if (updateError) throw updateError;
 
@@ -252,6 +322,7 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
     setSelectedSizeId(null);
     setSelectedColorId(null);
     setQuantity(1);
+    setResellerItemSellingPrice('');
     onOpenChange(false);
   };
 
@@ -294,10 +365,15 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
                 <Input type="number" min={1} value={customPrice} onChange={(e) => setCustomPrice(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>Cost price (৳)</Label>
-                <Input type="number" min={0} value={customCost} onChange={(e) => setCustomCost(e.target.value)} placeholder="For profit report" />
+                <Label>Cost price (৳){isResellerOrder ? ' *' : ''}</Label>
+                <Input type="number" min={0} value={customCost} onChange={(e) => setCustomCost(e.target.value)} placeholder={isResellerOrder ? 'Required for reseller orders' : 'For profit report'} />
               </div>
             </div>
+            {isResellerOrder && (
+              <p className="text-xs text-muted-foreground">
+                This is a reseller order — the cost price above is what the reseller owes for this item, and the selling price must be at least that much so their profit stays correct.
+              </p>
+            )}
             <div className="space-y-2">
               <Label>Quantity</Label>
               <div className="flex items-center gap-2">
@@ -515,6 +591,23 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
                       <Plus className="h-4 w-4" />
                     </Button>
                   </div>
+                </div>
+              )}
+
+              {/* Reseller selling price — required for a reseller order so profit recalculates correctly */}
+              {isResellerOrder && (!hasSizes || selectedSizeId) && (!hasColors || selectedColorId) && selectedVariantStock > 0 && (
+                <div className="space-y-2">
+                  <Label>This reseller's selling price for this item (৳) *</Label>
+                  <Input
+                    type="number"
+                    min={resellerCostForSelection || 1}
+                    value={resellerItemSellingPrice}
+                    onChange={(e) => setResellerItemSellingPrice(e.target.value)}
+                    placeholder="Ask the reseller what they're selling this for"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Reseller's cost for this item: ৳{resellerCostForSelection.toFixed(0)} (reseller price × {quantity}). Selling price must be at least this much.
+                  </p>
                 </div>
               )}
 

@@ -113,6 +113,59 @@ class ResellerFunctionsTest extends TestCase
         $this->postJson('/api/auth/login', ['email' => 'r@example.com', 'password' => 'brandnew'])->assertOk();
     }
 
+    public function test_admin_adding_item_to_reseller_order_recalculates_profit(): void
+    {
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'additem@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01712345679', 'business_name' => 'RS Shop 2'])->assertOk();
+        $rid = DB::table('resellers')->value('id');
+        $rh = $this->login('additem@example.com', 'rpass12');
+        $ah = $this->admin();
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'update', 'reseller_id' => $rid, 'full_name' => 'Rafi', 'phone' => '01712345679', 'business_name' => 'RS Shop 2', 'status' => 'approved'], $ah)->assertOk();
+
+        $p1 = (string) Str::uuid(); $v1 = (string) Str::uuid();
+        $p2 = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $p1, 'name_en' => 'Mug', 'slug' => 'mug-ai', 'price' => 200, 'is_active' => 1]);
+        DB::table('product_variants')->insert(['id' => $v1, 'product_id' => $p1, 'stock' => 10]);
+        DB::table('products')->insert(['id' => $p2, 'name_en' => 'Plate', 'slug' => 'plate-ai', 'price' => 120, 'is_active' => 1]);
+        DB::table('product_reseller_prices')->insert(['product_id' => $p2, 'reseller_price' => 50]);
+        DB::table('reseller_settings')->insert(['id' => (string) Str::uuid(), 'packaging_cost' => 10]);
+
+        $body = ['action' => 'create_order', 'customer_name' => 'Cust', 'customer_phone' => '01811111112', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+            'items' => [['product_id' => $p1, 'variant_id' => $v1, 'quantity' => 2]], 'sale_amount' => 500];
+        $o = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
+        $this->assertEquals(90, $o->json('profit')); // 500 - (200*2) - 10 packaging
+        $orderId = DB::table('orders')->where('order_number', $o->json('order_number'))->value('id');
+        $this->assertEquals(90, DB::table('resellers')->where('id', $rid)->value('pending_balance'));
+
+        // Admin adds a new item (plate, reseller cost 50 x1), and the reseller said they'll sell it for 80.
+        $this->postJson('/api/db', ['table' => 'order_items', 'action' => 'insert', 'values' => [
+            'order_id' => $orderId, 'product_id' => $p2, 'product_name' => 'Plate', 'product_price' => 80, 'cost_price' => 50, 'quantity' => 1, 'total' => 80,
+        ]], $ah)->assertOk();
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => [
+            'subtotal' => 580, 'total' => 640, 'reseller_base_amount' => 450, 'reseller_sale_amount' => 580, 'reseller_profit' => 120, // 580 - 450 - 10
+        ], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $orderId]]], $ah)->assertOk();
+
+        // The reseller's pending balance moved by the new item's margin (80 - 50 = 30), not just left at the old 90.
+        $this->assertEquals(120, DB::table('resellers')->where('id', $rid)->value('pending_balance'));
+        $this->assertEquals(120, DB::table('orders')->where('id', $orderId)->value('reseller_profit'));
+        $this->assertSame('pending', DB::table('orders')->where('id', $orderId)->value('reseller_profit_state'));
+
+        // Move the order to delivered (pending -> shipped -> delivered) so the profit is credited to the wallet.
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'shipped'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $orderId]]], $ah)->assertOk();
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'delivered'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $orderId]]], $ah)->assertOk();
+        $this->assertEquals(0, DB::table('resellers')->where('id', $rid)->value('pending_balance'));
+        $this->assertEquals(120, DB::table('resellers')->where('id', $rid)->value('wallet_balance'));
+
+        // Adding yet another item after delivery (profit already credited) must adjust the wallet directly, not pending_balance.
+        $this->postJson('/api/db', ['table' => 'order_items', 'action' => 'insert', 'values' => [
+            'order_id' => $orderId, 'product_id' => null, 'product_name' => 'Gift wrap', 'product_price' => 40, 'cost_price' => 20, 'quantity' => 1, 'total' => 40,
+        ]], $ah)->assertOk();
+        $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => [
+            'subtotal' => 620, 'total' => 680, 'reseller_base_amount' => 470, 'reseller_sale_amount' => 620, 'reseller_profit' => 140, // 620 - 470 - 10
+        ], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $orderId]]], $ah)->assertOk();
+        $this->assertEquals(0, DB::table('resellers')->where('id', $rid)->value('pending_balance'));
+        $this->assertEquals(140, DB::table('resellers')->where('id', $rid)->value('wallet_balance'));
+    }
+
     public function test_phone_otp_flow_for_reseller(): void
     {
         $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'p@example.com', 'password' => 'ppass12', 'full_name' => 'P', 'phone' => '01712345678', 'business_name' => 'B'])->assertOk();

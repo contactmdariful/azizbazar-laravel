@@ -1391,6 +1391,10 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         open={addItemModalOpen}
         onOpenChange={setAddItemModalOpen}
         orderId={order.id}
+        resellerId={(order as any).reseller_id ?? null}
+        resellerBaseAmount={Number((order as any).reseller_base_amount ?? 0)}
+        resellerSaleAmount={Number((order as any).reseller_sale_amount ?? 0)}
+        resellerPackagingCost={Number((order as any).reseller_packaging_cost ?? 0)}
         onItemAdded={handleRefreshOrder}
       />
 
