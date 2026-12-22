@@ -1,11 +1,15 @@
-# Deploy report 2026-12-22T11:08:00Z commit 851a122
+# Deploy report 2026-12-22T15:10:58Z commit 8842fbb
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
+
+  2026_12_22_000002_add_prepaid_balance_to_resellers ............. 5.82ms DONE
+  2026_12_22_000003_create_reseller_topups_table ................ 41.07ms DONE
+  2026_12_22_000004_add_reseller_delivery_prepaid_to_orders ...... 8.11ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -16,7 +20,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Events cached successfully.  
 
-MIGRATIONS: 83 ran
+MIGRATIONS: 86 ran
 CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
