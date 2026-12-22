@@ -16,10 +16,11 @@ import ResellerOverview from '@/components/reseller/ResellerOverview';
 import ResellerReports from '@/components/reseller/ResellerReports';
 import ResellerFraudChecker from '@/components/reseller/ResellerFraudChecker';
 import ResellerTutorials from '@/components/reseller/ResellerTutorials';
+import { LandingPageList } from '@/components/landing-pages/LandingPageList';
 import PushOptIn from '@/components/common/PushOptIn';
 import { ResellerSection, hasUnverifiedContacts } from '@/components/reseller/reseller-utils';
 import { ResellerCartProvider, useResellerCart } from '@/contexts/ResellerCartContext';
-import { BarChart3, Bell, BookOpen, Boxes, ChevronDown, CircleUserRound, ClipboardList, Clock, CreditCard, LayoutDashboard, Loader2, LogOut, Menu, PlusCircle, ShieldCheck, Store, Truck, Wallet, X, XCircle } from 'lucide-react';
+import { BarChart3, Bell, BookOpen, Boxes, ChevronDown, CircleUserRound, ClipboardList, Clock, CreditCard, FileImage, LayoutDashboard, Loader2, LogOut, Menu, PlusCircle, ShieldCheck, Store, Truck, Wallet, X, XCircle } from 'lucide-react';
 import '@fontsource/sora/600.css';
 import '@fontsource/manrope/400.css';
 import '@fontsource/manrope/500.css';
@@ -38,6 +39,7 @@ const navigation: Array<{ id: ResellerSection; label: string; icon: any; mobile?
   { id: 'wallet', label: 'Wallet', icon: Wallet, mobile: true, tone: 'text-[hsl(330_75%_62%)]' },
   { id: 'subscription', label: 'Subscription', icon: CreditCard, tone: 'text-[hsl(260_70%_60%)]' },
   { id: 'store-settings', label: 'Store Settings', icon: Truck, tone: 'text-[hsl(20_85%_55%)]' },
+  { id: 'landing-pages', label: 'Landing Pages', icon: FileImage, tone: 'text-[hsl(340_75%_58%)]' },
   { id: 'reports', label: 'Reports', icon: BarChart3, tone: 'text-[hsl(45_95%_55%)]' },
   { id: 'fraud-checker', label: 'Fraud Checker', icon: ShieldCheck, tone: 'text-[hsl(190_80%_50%)]' },
   { id: 'tutorials', label: 'Tutorials', icon: BookOpen, tone: 'text-sidebar-primary' },
@@ -76,7 +78,7 @@ const ResellerDashboardInner = () => {
   if (!reseller) return <Navigate to="/reseller/register" replace />;
   if (reseller.status !== 'approved') return <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4"><div className="w-full max-w-lg border bg-card p-8 text-center shadow-sm"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">{reseller.status === 'pending' ? <Clock /> : <XCircle />}</div><h1 className="text-2xl font-semibold">{reseller.status === 'pending' ? 'Application under review' : reseller.status === 'rejected' ? 'Application not approved' : 'Account suspended'}</h1><p className="mt-2 text-muted-foreground">{reseller.status === 'pending' ? 'Our team will review your application and contact you soon.' : 'Please contact support for details.'}</p>{reseller.admin_note && <p className="mt-3 text-sm">Note: {reseller.admin_note}</p>}<Button variant="outline" className="mt-6" onClick={signOut}>Sign out</Button></div></div>;
 
-  const content = section === 'tutorials' ? <ResellerTutorials /> : section === 'overview' ? <ResellerOverview reseller={reseller} onOpenOrders={() => setSection('orders')} /> : section === 'products' ? <ResellerCatalog onCheckout={() => setSection('new-order')} /> : section === 'new-order' ? <ResellerNewOrder /> : section === 'orders' ? <ResellerOrders /> : section === 'wallet' ? <ResellerWallet reseller={reseller} /> : section === 'subscription' ? <ResellerSubscription /> : section === 'store-settings' ? <ResellerStoreSettings reseller={reseller} /> : section === 'reports' ? <ResellerReports reseller={reseller} /> : section === 'fraud-checker' ? <ResellerFraudChecker /> : <ResellerAccount reseller={reseller} />;
+  const content = section === 'tutorials' ? <ResellerTutorials /> : section === 'overview' ? <ResellerOverview reseller={reseller} onOpenOrders={() => setSection('orders')} /> : section === 'products' ? <ResellerCatalog onCheckout={() => setSection('new-order')} /> : section === 'new-order' ? <ResellerNewOrder /> : section === 'orders' ? <ResellerOrders /> : section === 'wallet' ? <ResellerWallet reseller={reseller} /> : section === 'subscription' ? <ResellerSubscription /> : section === 'store-settings' ? <ResellerStoreSettings reseller={reseller} /> : section === 'landing-pages' ? <LandingPageList isAdmin={false} /> : section === 'reports' ? <ResellerReports reseller={reseller} /> : section === 'fraud-checker' ? <ResellerFraudChecker /> : <ResellerAccount reseller={reseller} />;
 
   return <div className="reseller-workspace min-h-screen bg-muted/30 md:grid md:grid-cols-[250px_1fr]">
     {sidebarOpen && <Button aria-label="Close navigation" variant="ghost" className="fixed inset-0 z-40 h-auto w-auto rounded-none bg-foreground/30 p-0 hover:bg-foreground/30 md:hidden" onClick={() => setSidebarOpen(false)} />}

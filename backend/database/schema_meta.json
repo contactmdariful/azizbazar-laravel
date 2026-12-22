@@ -857,6 +857,93 @@
   "pk": [],
   "unique": []
  },
+ "landing_page_products": {
+  "columns": {
+   "created_at": "datetime",
+   "display_price": "float",
+   "id": "uuid",
+   "landing_page_id": "uuid",
+   "product_id": "uuid",
+   "quantity": "int",
+   "sort_order": "int",
+   "updated_at": "datetime"
+  },
+  "fks": [
+   {
+    "cols": [
+     "landing_page_id"
+    ],
+    "onDelete": "cascade",
+    "ref": "landing_pages",
+    "refcols": [
+     "id"
+    ]
+   },
+   {
+    "cols": [
+     "product_id"
+    ],
+    "onDelete": "cascade",
+    "ref": "products",
+    "refcols": [
+     "id"
+    ]
+   }
+  ],
+  "nullable": [
+   "display_price"
+  ],
+  "pk": [
+   "id"
+  ],
+  "unique": [
+   [
+    "landing_page_id",
+    "product_id"
+   ]
+  ]
+ },
+ "landing_pages": {
+  "columns": {
+   "combo_price": "float",
+   "created_at": "datetime",
+   "id": "uuid",
+   "owner_reseller_id": "uuid",
+   "owner_type": "text",
+   "published_at": "datetime",
+   "slug": "text",
+   "status": "text",
+   "title": "text",
+   "tree": "json",
+   "updated_at": "datetime"
+  },
+  "fks": [
+   {
+    "cols": [
+     "owner_reseller_id"
+    ],
+    "onDelete": "cascade",
+    "ref": "resellers",
+    "refcols": [
+     "id"
+    ]
+   }
+  ],
+  "nullable": [
+   "owner_reseller_id",
+   "tree",
+   "combo_price",
+   "published_at"
+  ],
+  "pk": [
+   "id"
+  ],
+  "unique": [
+   [
+    "slug"
+   ]
+  ]
+ },
  "manual_payment_methods": {
   "columns": {
    "account_type": "text",
@@ -1481,6 +1568,7 @@
    "is_flagged": "bool",
    "is_on_hold": "bool",
    "label_created_at": "datetime",
+   "landing_page_id": "uuid",
    "last_activity_at": "datetime",
    "notes": "text",
    "order_number": "text",
@@ -1538,6 +1626,16 @@
     "refcols": [
      "id"
     ]
+   },
+   {
+    "cols": [
+     "landing_page_id"
+    ],
+    "onDelete": "set null",
+    "ref": "landing_pages",
+    "refcols": [
+     "id"
+    ]
    }
   ],
   "nullable": [
@@ -1575,7 +1673,8 @@
    "reseller_packaging_cost",
    "reseller_profit",
    "reseller_sale_amount",
-   "tracking_code"
+   "tracking_code",
+   "landing_page_id"
   ],
   "pk": [
    "id"

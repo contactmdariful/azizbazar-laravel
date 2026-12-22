@@ -144,7 +144,26 @@ final class ManageResellers
         if (! $items) { return FunctionContext::fail('Add at least one product'); }
         $sale = $b['sale_amount'] ?? null;
         if (! is_numeric($sale) || $sale <= 0 || $sale > 10000000) { return FunctionContext::fail('Enter a valid selling price'); }
-        $sale = (float) $sale;
+        return self::placeOrder($me, $name, $addr, $raw, $zone, $items, (float) $sale, ['notes' => self::s($b['notes'] ?? null, 1000) ?: null]);
+    }
+
+    /**
+     * Shared order-creation core. Used by the authenticated reseller POS flow (createOrder, above)
+     * and — Phase 7 — by public, unauthenticated landing-page checkout (see LandingPages::checkout).
+     *
+     * $reseller null means a plain storefront order with no reseller attribution: no prepaid-balance
+     * deduction, no profit/margin bookkeeping, no white-label-courier branching — exactly how an
+     * admin-owned landing page's checkout behaves. $reseller non-null reproduces createOrder's
+     * original behavior unchanged (prepaid delivery/product-cost reservation, margin floor check,
+     * own-courier branching).
+     *
+     * @param array<int,array{product_id:string,quantity:int|float,variant_id?:string}> $items
+     * @param array{notes?:?string,landing_page_id?:?string} $extra
+     */
+    public static function placeOrder(?object $reseller, string $name, string $addr, string $raw, string $zone, array $items, float $sale, array $extra = []): array
+    {
+        $landingPageId = $extra['landing_page_id'] ?? null;
+        $notes = $extra['notes'] ?? null;
         $ids = array_values(array_unique(array_map(fn ($i) => (string) ($i['product_id'] ?? ''), $items)));
         $prods = DB::table('products')->whereIn('id', $ids)->get()->keyBy('id');
         $rprices = DB::table('product_reseller_prices')->whereIn('product_id', $ids)->pluck('reseller_price', 'product_id');
@@ -170,38 +189,45 @@ final class ManageResellers
             $lines[] = compact('p', 'qty', 'rp', 'size', 'color', 'variant');
         }
         $shipping = (float) ($rates[$zone] ?? ($zone === 'inside_dhaka' ? 60 : 120));
-        $profit = $sale - $base - $packaging;
-        if ($profit < 0) { return FunctionContext::fail('Selling price must be at least ৳' . ($base + $packaging)); }
+        $profit = $reseller ? ($sale - $base - $packaging) : null;
+        if ($reseller && $profit < 0) { return FunctionContext::fail('Selling price must be at least ৳' . ($base + $packaging)); }
         $phone = '880' . substr($raw, 1);
         // Phase 8 (white-label courier): a premium reseller who has turned on "ship under your own
         // courier" prepays the FULL product cost upfront instead of the delivery charge — their own
         // courier handles collection and returns, so Aziz Bazar never fronts or collects that money.
         // Re-check premium here (not just the toggle) so a lapsed subscription quietly falls back to
         // the normal Aziz Bazar courier path rather than blocking order creation.
-        $useOwnCourier = (bool) $me->use_own_courier && ManageSubscriptions::isPremiumActive($me->id)
-            && DB::table('reseller_couriers')->where('reseller_id', $me->id)->where('is_active', true)->exists();
-        $toReserve = $useOwnCourier ? $base : ($shipping + $packaging);
+        $useOwnCourier = $reseller && (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
+            && DB::table('reseller_couriers')->where('reseller_id', $reseller->id)->where('is_active', true)->exists();
+        $toReserve = $reseller ? ($useOwnCourier ? $base : ($shipping + $packaging)) : 0.0;
         try {
-            return DB::transaction(function () use ($me, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $b, $toReserve, $useOwnCourier) {
-                $r = DB::table('resellers')->where('id', $me->id)->lockForUpdate()->first();
-                if ((float) $r->prepaid_balance < $toReserve) {
-                    $what = $useOwnCourier ? 'product cost' : 'delivery charge';
-                    throw new DomainException("Insufficient prepaid balance for $what. Please top up your wallet with at least ৳" . number_format($toReserve, 2) . '.');
+            return DB::transaction(function () use ($reseller, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $notes, $toReserve, $useOwnCourier, $landingPageId) {
+                $me = null;
+                if ($reseller) {
+                    $me = DB::table('resellers')->where('id', $reseller->id)->lockForUpdate()->first();
+                    if ((float) $me->prepaid_balance < $toReserve) {
+                        $what = $useOwnCourier ? 'product cost' : 'delivery charge';
+                        throw new DomainException("Insufficient prepaid balance for $what. Please top up your wallet with at least ৳" . number_format($toReserve, 2) . '.');
+                    }
+                    DB::table('resellers')->where('id', $me->id)->update(['prepaid_balance' => round((float) $me->prepaid_balance - $toReserve, 6)]);
                 }
-                DB::table('resellers')->where('id', $me->id)->update(['prepaid_balance' => round((float) $r->prepaid_balance - $toReserve, 6)]);
                 $cust = DB::table('customers')->where('phone', $phone)->first();
                 if (! $cust) {
                     $cid = (string) Str::uuid();
                     DB::table('customers')->insert(['id' => $cid, 'name' => $name, 'phone' => $phone, 'address' => $addr]);
                     $cust = DB::table('customers')->where('id', $cid)->first();
                 }
-                $num = 'RS-' . gmdate('Ymd') . '-' . str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+                $num = ($reseller ? 'RS-' : 'LP-') . gmdate('Ymd') . '-' . str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
                 Ctx::begin(new \App\Gateway\Access(null));
-                $o = Writer::insert('orders', ['order_number' => $num, 'customer_id' => $cust->id, 'customer_name' => $name, 'customer_phone' => $phone, 'customer_address' => $addr,
-                    'shipping_zone' => $zone, 'shipping_cost' => $shipping, 'subtotal' => $sale, 'total' => $sale + $shipping, 'notes' => self::s($b['notes'] ?? null, 1000) ?: null, 'status' => 'pending',
-                    'reseller_id' => $me->id, 'reseller_base_amount' => $base, 'reseller_sale_amount' => $sale, 'reseller_packaging_cost' => $packaging, 'reseller_profit' => $profit,
-                    'reseller_delivery_prepaid' => $useOwnCourier ? 0 : $toReserve, 'reseller_product_prepaid' => $useOwnCourier ? $toReserve : 0,
-                    'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar', 'admin_notes' => 'Reseller order — ' . $me->business_name]);
+                $row = ['order_number' => $num, 'customer_id' => $cust->id, 'customer_name' => $name, 'customer_phone' => $phone, 'customer_address' => $addr,
+                    'shipping_zone' => $zone, 'shipping_cost' => $shipping, 'subtotal' => $sale, 'total' => $sale + $shipping, 'notes' => $notes ?: null, 'status' => 'pending',
+                    'landing_page_id' => $landingPageId];
+                $row += $reseller
+                    ? ['reseller_id' => $me->id, 'reseller_base_amount' => $base, 'reseller_sale_amount' => $sale, 'reseller_packaging_cost' => $packaging, 'reseller_profit' => $profit,
+                        'reseller_delivery_prepaid' => $useOwnCourier ? 0 : $toReserve, 'reseller_product_prepaid' => $useOwnCourier ? $toReserve : 0,
+                        'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar', 'admin_notes' => 'Reseller order — ' . $me->business_name . ($landingPageId ? ' (landing page)' : '')]
+                    : ['courier_source' => 'aziz_bazar', 'admin_notes' => $landingPageId ? 'Landing page order' : null];
+                $o = Writer::insert('orders', $row);
                 foreach ($lines as $l) {
                     DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o['id'], 'product_id' => $l['p']->id, 'product_name' => $l['p']->name_en, 'product_price' => $l['rp'], 'quantity' => $l['qty'],
                         'size' => $l['size'], 'color' => $l['color'], 'total' => $l['rp'] * $l['qty'], 'cost_price' => $l['p']->cost_price ?? null]);
@@ -211,7 +237,7 @@ final class ManageResellers
                     }
                 }
                 DB::table('customers')->where('id', $cust->id)->update(['total_orders' => ($cust->total_orders ?: 0) + 1]);
-                return FunctionContext::ok(['success' => true, 'order_number' => $num, 'profit' => $profit == (int) $profit ? (int) $profit : $profit]);
+                return FunctionContext::ok(['success' => true, 'order_number' => $num, 'profit' => $profit !== null ? ($profit == (int) $profit ? (int) $profit : $profit) : null]);
             });
         } catch (DomainException|\Illuminate\Database\QueryException $e) {
             return FunctionContext::fail($e->getMessage());

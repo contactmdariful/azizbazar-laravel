@@ -27,6 +27,7 @@ class FunctionsController extends Controller
         'uddoktapay' => \App\Functions\Uddoktapay::class,
         'push-notifications' => \App\Functions\PushNotifications::class,
         'manage-subscriptions' => \App\Functions\ManageSubscriptions::class,
+        'landing-pages' => \App\Functions\LandingPages::class,
         'low-stock-notification' => \App\Functions\LowStockNotification::class,
         'check-courier-history' => \App\Functions\CheckCourierHistory::class,
         'reseller-fraud-check' => \App\Functions\ResellerFraudCheck::class,

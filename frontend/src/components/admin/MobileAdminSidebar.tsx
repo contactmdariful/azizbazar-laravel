@@ -42,6 +42,7 @@ import {
   UsersRound,
   Shield,
   Clock,
+  FileImage,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -91,6 +92,7 @@ const contentMenuItems = [
   { title: 'Contact Page', url: '/admin/content?tab=contact', icon: MessageSquare },
   { title: 'Static Pages', url: '/admin/pages', icon: FileText },
   { title: 'Menus', url: '/admin/menus', icon: MenuIcon },
+  { title: 'Landing Pages', url: '/admin/landing-pages', icon: FileImage },
 ];
 
 // ⚙️ Settings Sub-items
