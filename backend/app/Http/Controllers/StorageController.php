@@ -19,6 +19,7 @@ class StorageController extends Controller
     /** bucket => [public, max bytes] */
     public const BUCKETS = [
         'product-images' => [true, null],
+        'product-description-images' => [true, 8388608],
         'branding' => [true, null],
         'payment-screenshots' => [true, null],
         'team-avatars' => [true, 2097152],
@@ -58,7 +59,7 @@ class StorageController extends Controller
         if (! $a) { return false; }
         $staff = $a->isStaff(); $mine = $this->firstFolder($path) === $a->userId;
         return match ($bucket) {
-            'product-images', 'branding' => $staff,
+            'product-images', 'product-description-images', 'branding' => $staff,
             'payment-screenshots' => match ($op) { 'insert' => $mine && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::IMG_EXT, true), 'update' => false, default => $staff },
             'reseller-avatars' => $op === 'select' ? ($mine || $staff) : $mine,
             // team-avatars: public read; write own avatar, or admin/super_admin manage anyone's (as the old storage policies allowed)

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import RichTextEditor from './RichTextEditor';
+import { sanitizeDescriptionHtml } from '@/lib/richDescriptionSanitize';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Plus, X, Upload, Image as ImageIcon, Trash2, FolderOpen, Video, Star } from 'lucide-react';
@@ -185,7 +186,7 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
       const productData = {
         name_en: formData.name_en,
         slug,
-        description_en: formData.description_en || null,
+        description_en: formData.description_en ? sanitizeDescriptionHtml(formData.description_en) : null,
         price: parseFloat(formData.price),
         compare_price: formData.compare_price ? parseFloat(formData.compare_price) : null,
         cost_price: formData.cost_price ? parseFloat(formData.cost_price) : 0,

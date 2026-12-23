@@ -63,4 +63,17 @@ class StorageTest extends TestCase
         $this->postJson('/api/storage/product-images/remove', ['paths' => ['x/a.jpg']], $staff)->assertOk();
         $this->get('/storage/v1/object/public/product-images/x/a.jpg')->assertStatus(404);
     }
+
+    public function test_product_description_images_bucket_is_staff_only_and_public_read(): void
+    {
+        Storage::fake('public');
+        [, $staff] = $this->login('d@example.com', 'super_admin');
+        [, $reseller] = $this->login('rd@example.com');
+        $img = UploadedFile::fake()->image('d.jpg');
+
+        $this->post('/api/storage/product-description-images/upload', ['path' => 'y/d.jpg', 'file' => $img])->assertStatus(403);
+        $this->post('/api/storage/product-description-images/upload', ['path' => 'y/d.jpg', 'file' => $img], $reseller)->assertStatus(403);
+        $this->post('/api/storage/product-description-images/upload', ['path' => 'y/d.jpg', 'file' => $img], $staff)->assertOk();
+        $this->get('/storage/v1/object/public/product-description-images/y/d.jpg')->assertOk();
+    }
 }
