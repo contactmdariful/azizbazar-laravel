@@ -33,6 +33,7 @@ import { Json } from '@/integrations/supabase/types';
 import { generateCronSetupSql } from '@/hooks/useCronSetup';
 import { useSearchParams } from 'react-router-dom';
 import CourierRatingProviderSettings from '@/components/admin/settings/CourierRatingProviderSettings';
+import BlockedEntriesSettings from '@/components/admin/settings/BlockedEntriesSettings';
 
 interface PaymentGatewayConfig {
   uddoktapay_api_key: string;
@@ -1714,6 +1715,7 @@ const Settings = () => {
                 )}
               </CardContent>
             </Card>
+            <BlockedEntriesSettings />
           </div>
         )}
 
