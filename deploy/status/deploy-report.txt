@@ -1,14 +1,11 @@
-# Deploy report 2026-12-23T19:11:44Z commit ed7cfdd
+# Deploy report 2026-12-23T19:17:54Z commit 10f6117
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Running migrations.  
-
-  2026_12_24_000001_create_coupons_table ......................... 7.60ms DONE
-  2026_12_24_000002_add_coupon_fields_to_orders ................. 12.61ms DONE
+   INFO  Nothing to migrate.  
 
 
    INFO  Configuration cached successfully.  
