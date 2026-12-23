@@ -117,6 +117,7 @@ const landingPageMenuItems = [
 // 📣 Marketing — tracking & promo surfaces grouped together
 const marketingMenuItems = [
   { title: 'Banners', titleBn: 'ব্যানার', url: '/admin/banners', icon: Image },
+  { title: 'Coupons', titleBn: 'কুপন', url: '/admin/coupons', icon: Tags },
   { title: 'Meta Tracking', titleBn: 'মেটা ট্র্যাকিং', url: '/admin/settings?tab=meta-tracking', icon: Globe },
 ];
 

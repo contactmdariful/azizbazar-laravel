@@ -265,6 +265,39 @@
   ],
   "unique": []
  },
+ "coupons": {
+  "columns": {
+   "code": "text",
+   "created_at": "datetime",
+   "discount_type": "text",
+   "ends_at": "datetime",
+   "id": "uuid",
+   "is_active": "bool",
+   "max_discount": "float",
+   "min_subtotal": "float",
+   "note": "text",
+   "starts_at": "datetime",
+   "updated_at": "datetime",
+   "usage_limit": "int",
+   "used_count": "int",
+   "value": "float"
+  },
+  "fks": [],
+  "nullable": [
+   "min_subtotal",
+   "max_discount",
+   "starts_at",
+   "ends_at",
+   "usage_limit",
+   "note"
+  ],
+  "pk": [
+   "id"
+  ],
+  "unique": [
+   "code"
+  ]
+ },
  "courier_sync_runs": {
   "columns": {
    "checked": "int",
@@ -1563,6 +1596,8 @@
    "advance_payment_status": "text",
    "advance_payment_zone": "text",
    "consignment_id": "text",
+   "coupon_counted": "bool",
+   "coupon_id": "uuid",
    "courier_charge_source": "text",
    "courier_delivery_charge": "float",
    "courier_id": "uuid",
@@ -1698,7 +1733,8 @@
    "reseller_profit",
    "reseller_sale_amount",
    "tracking_code",
-   "landing_page_id"
+   "landing_page_id",
+   "coupon_id"
   ],
   "pk": [
    "id"
