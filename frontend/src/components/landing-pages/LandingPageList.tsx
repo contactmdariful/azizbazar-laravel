@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -15,8 +16,9 @@ async function fn(action: string, body: Record<string, any> = {}) {
 
 export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [editing, setEditing] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(searchParams.get('new') === '1');
   const { data, isLoading, refetch } = useQuery({ queryKey: ['landing-pages', isAdmin], queryFn: () => fn('list') });
 
   if (editing) return <LandingPageBuilder pageId={editing} isAdmin={isAdmin} onBack={() => { setEditing(null); refetch(); qc.invalidateQueries({ queryKey: ['landing-pages'] }); }} />;

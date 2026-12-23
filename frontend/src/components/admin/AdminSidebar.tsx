@@ -100,14 +100,24 @@ const accountingMenuItems = [
 const contentMenuItems = [
   { title: 'Homepage', titleBn: 'হোমপেজ', url: '/admin/content', icon: Layout },
   { title: 'Footer', titleBn: 'ফুটার', url: '/admin/content?tab=footer', icon: FileText },
-  { title: 'Banners', titleBn: 'ব্যানার', url: '/admin/banners', icon: Image },
   { title: 'Purchase Notifications', titleBn: 'পারচেজ নোটিফিকেশন', url: '/admin/purchase-notifications', icon: BellRing },
   { title: 'Push Notifications', titleBn: 'পুশ নোটিফিকেশন', url: '/admin/push-notifications', icon: Bell },
-  { title: 'Landing Pages', titleBn: 'ল্যান্ডিং পেজ', url: '/admin/landing-pages', icon: FileImage },
   { title: 'About Page', titleBn: 'আমাদের সম্পর্কে', url: '/admin/content?tab=about', icon: FileText },
   { title: 'Contact Page', titleBn: 'যোগাযোগ', url: '/admin/content?tab=contact', icon: MessageSquare },
   { title: 'Static Pages', titleBn: 'স্ট্যাটিক পেজ', url: '/admin/pages', icon: FileText },
   { title: 'Menus', titleBn: 'মেনু', url: '/admin/menus', icon: MenuIcon },
+];
+
+// 🖼️ Landing Pages — its own group (was buried under Content)
+const landingPageMenuItems = [
+  { title: 'All Pages', titleBn: 'সব পেজ', url: '/admin/landing-pages', icon: FileImage },
+  { title: 'New Page', titleBn: 'নতুন পেজ', url: '/admin/landing-pages?new=1', icon: Layout },
+];
+
+// 📣 Marketing — tracking & promo surfaces grouped together
+const marketingMenuItems = [
+  { title: 'Banners', titleBn: 'ব্যানার', url: '/admin/banners', icon: Image },
+  { title: 'Meta Tracking', titleBn: 'মেটা ট্র্যাকিং', url: '/admin/settings?tab=meta-tracking', icon: Globe },
 ];
 
 // ⚙️ Settings Sub-items - Grouped by function
@@ -255,6 +265,77 @@ const AdminSidebar = () => {
           <SidebarGroupContent>
             <SidebarMenu>
               {productMenuItems.map((item) => {
+                const hasTabParam = item.url.includes('?tab=');
+                const active = hasTabParam
+                  ? isSubItemActive(item.url)
+                  : location.pathname === item.url || location.pathname.startsWith(item.url + '/');
+
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild>
+                      <Link
+                        to={item.url}
+                        className={cn(
+                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                          "hover:bg-accent hover:text-accent-foreground",
+                          active && "bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                        )}
+                      >
+                        <item.icon className="h-4 w-4 shrink-0" />
+                        {!collapsed && <span>{item.title}</span>}
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {/* 🖼️ Landing Pages */}
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
+            {!collapsed && 'Landing Pages'}
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {landingPageMenuItems.map((item) => {
+                const hasQueryParam = item.url.includes('?');
+                const basePath = item.url.split('?')[0];
+                const active = hasQueryParam
+                  ? location.pathname === basePath && location.search === item.url.slice(basePath.length)
+                  : location.pathname === item.url || (location.pathname.startsWith(item.url + '/') && location.search === '');
+
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild>
+                      <Link
+                        to={item.url}
+                        className={cn(
+                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                          "hover:bg-accent hover:text-accent-foreground",
+                          active && "bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                        )}
+                      >
+                        <item.icon className="h-4 w-4 shrink-0" />
+                        {!collapsed && <span>{item.title}</span>}
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {/* 📣 Marketing */}
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
+            {!collapsed && 'Marketing'}
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {marketingMenuItems.map((item) => {
                 const hasTabParam = item.url.includes('?tab=');
                 const active = hasTabParam
                   ? isSubItemActive(item.url)
