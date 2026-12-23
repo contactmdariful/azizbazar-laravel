@@ -206,7 +206,31 @@ const teamGroup: NavGroup = {
   ],
 };
 
-const isItemActive = (location: ReturnType<typeof useLocation>, url: string) => {
+// Single source of truth for the nav structure — both the desktop sidebar and the mobile
+// drawer (`MobileAdminSidebar.tsx`) consume this so they can never drift out of sync again.
+export function useAdminNavGroups(): NavGroup[] {
+  const { hasPermission } = useAuth();
+  const canViewAccounting = hasPermission('accounting.view');
+  const canViewContent = hasPermission('content.view');
+  const canViewSettings = hasPermission('settings.view');
+  const canViewTeam = hasPermission('team.manage');
+
+  return [
+    ordersGroup,
+    productsGroup,
+    landingPagesGroup,
+    customersGroup,
+    marketingGroup,
+    ...(canViewAccounting ? [analyticsGroup, financeGroup] : []),
+    ...(canViewContent ? [onlineStoreGroup] : []),
+    ...(canViewSettings ? [settingsGroup] : []),
+    ...(canViewTeam ? [logsGroup, teamGroup] : []),
+  ];
+}
+
+export type { NavGroup, NavItem };
+
+export const isItemActive = (location: ReturnType<typeof useLocation>, url: string) => {
   const [basePath, query] = url.split('?');
   if (query) {
     const urlParams = new URLSearchParams(query);
@@ -224,18 +248,13 @@ const isItemActive = (location: ReturnType<typeof useLocation>, url: string) => 
 };
 
 const AdminSidebar = () => {
-  const { signOut, user, userRoles, hasPermission } = useAuth();
+  const { signOut, user, userRoles } = useAuth();
   const { state } = useSidebar();
   const collapsed = state === 'collapsed';
   const location = useLocation();
   const navigate = useNavigate();
   const { data: pendingOrders = 0 } = usePendingOrdersCount();
   const { profile } = useMyProfile();
-
-  const canViewAccounting = hasPermission('accounting.view');
-  const canViewContent = hasPermission('content.view');
-  const canViewSettings = hasPermission('settings.view');
-  const canViewTeam = hasPermission('team.manage');
 
   const primaryRole = userRoles.includes('super_admin') ? 'Super Admin'
     : userRoles.includes('admin') ? 'Admin'
@@ -245,17 +264,7 @@ const AdminSidebar = () => {
     : 'Member';
   const userInitials = (profile?.display_name || user?.email || 'AD').slice(0, 2).toUpperCase();
 
-  const groups: NavGroup[] = [
-    ordersGroup,
-    productsGroup,
-    landingPagesGroup,
-    customersGroup,
-    marketingGroup,
-    ...(canViewAccounting ? [analyticsGroup, financeGroup] : []),
-    ...(canViewContent ? [onlineStoreGroup] : []),
-    ...(canViewSettings ? [settingsGroup] : []),
-    ...(canViewTeam ? [logsGroup, teamGroup] : []),
-  ];
+  const groups = useAdminNavGroups();
 
   const isGroupActive = (group: NavGroup) => group.items.some((item) => isItemActive(location, item.url));
 
