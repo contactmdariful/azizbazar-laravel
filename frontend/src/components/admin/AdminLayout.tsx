@@ -154,8 +154,9 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
             </div>
           </header>
           
-          <main className="flex-1 p-6 overflow-auto">
-            <div className="max-w-7xl mx-auto">
+          {/* Full width on every admin page: no centred box leaving empty side gaps on wide screens. */}
+          <main className="flex-1 min-w-0 p-4 lg:p-6 overflow-auto">
+            <div className="w-full min-w-0">
               <AdminBreadcrumb />
               {children}
             </div>

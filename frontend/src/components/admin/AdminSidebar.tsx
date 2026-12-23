@@ -230,11 +230,11 @@ const AdminSidebar = () => {
                       to={item.url}
                       end={item.url === '/admin'}
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                         "hover:bg-accent hover:text-accent-foreground",
                         "group"
                       )}
-                      activeClassName="bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
                       {!collapsed && (
@@ -279,9 +279,9 @@ const AdminSidebar = () => {
                       <Link
                         to={item.url}
                         className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                           "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                         )}
                       >
                         <item.icon className="h-4 w-4 shrink-0" />
@@ -315,9 +315,9 @@ const AdminSidebar = () => {
                       <Link
                         to={item.url}
                         className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                           "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                         )}
                       >
                         <item.icon className="h-4 w-4 shrink-0" />
@@ -350,9 +350,9 @@ const AdminSidebar = () => {
                       <Link
                         to={item.url}
                         className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                           "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                         )}
                       >
                         <item.icon className="h-4 w-4 shrink-0" />
@@ -380,10 +380,10 @@ const AdminSidebar = () => {
                       <NavLink
                         to={item.url}
                         className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                           "hover:bg-accent hover:text-accent-foreground"
                         )}
-                        activeClassName="bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                        activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                       >
                         <item.icon className="h-4 w-4 shrink-0" />
                         {!collapsed && <span>{item.title}</span>}
@@ -416,9 +416,9 @@ const AdminSidebar = () => {
                       <Link
                         to={item.url}
                         className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                           "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                         )}
                       >
                         <item.icon className="h-4 w-4 shrink-0" />
@@ -514,10 +514,10 @@ const AdminSidebar = () => {
                     <NavLink
                       to="/admin/team"
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                         "hover:bg-accent hover:text-accent-foreground"
                       )}
-                      activeClassName="bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                     >
                       <UsersRound className="h-4 w-4 shrink-0" />
                       {!collapsed && <span>Members</span>}
@@ -529,10 +529,10 @@ const AdminSidebar = () => {
                     <NavLink
                       to="/admin/roles"
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                         "hover:bg-accent hover:text-accent-foreground"
                       )}
-                      activeClassName="bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                     >
                       <Shield className="h-4 w-4 shrink-0" />
                       {!collapsed && <span>Roles & Permissions</span>}
@@ -544,10 +544,10 @@ const AdminSidebar = () => {
                     <NavLink
                       to="/admin/activity-log"
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                         "hover:bg-accent hover:text-accent-foreground"
                       )}
-                      activeClassName="bg-primary text-primary-foreground font-medium hover:bg-primary hover:text-primary-foreground"
+                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
                     >
                       <ClipboardList className="h-4 w-4 shrink-0" />
                       {!collapsed && <span>Activity Log</span>}
