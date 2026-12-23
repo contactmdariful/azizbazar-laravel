@@ -111,6 +111,7 @@ const settingsSubItems = [
   { title: 'SMS Logs', url: '/admin/settings?tab=sms-logs', icon: ScrollText },
   { title: 'Webhook Logs', url: '/admin/settings?tab=webhook-logs', icon: Webhook },
   { title: 'Meta Tracking', url: '/admin/settings?tab=meta-tracking', icon: Globe },
+  { title: 'Microsoft Clarity', url: '/admin/settings?tab=clarity', icon: BarChart3 },
 ];
 
 const MobileAdminSidebar = ({ onNavigate }: MobileAdminSidebarProps) => {

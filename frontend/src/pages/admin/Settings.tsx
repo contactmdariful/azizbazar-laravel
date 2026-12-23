@@ -29,6 +29,7 @@ import AdminNotificationSettings from '@/components/admin/settings/AdminNotifica
 
 import ColorsSettings from '@/components/admin/settings/ColorsSettings';
 import MetaTrackingSettings from '@/components/admin/settings/MetaTrackingSettings';
+import ClaritySettings from '@/components/admin/settings/ClaritySettings';
 import { Json } from '@/integrations/supabase/types';
 import { generateCronSetupSql } from '@/hooks/useCronSetup';
 import { useSearchParams } from 'react-router-dom';
@@ -1736,6 +1737,9 @@ const Settings = () => {
 
         {/* Meta Tracking Tab */}
         {activeTab === 'meta-tracking' && <MetaTrackingSettings />}
+
+        {/* Clarity Tab */}
+        {activeTab === 'clarity' && <ClaritySettings />}
 
         {/* Order Limits Tab */}
         {activeTab === 'order-limits' && (

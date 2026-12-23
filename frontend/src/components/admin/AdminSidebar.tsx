@@ -119,6 +119,7 @@ const marketingMenuItems = [
   { title: 'Banners', titleBn: 'ব্যানার', url: '/admin/banners', icon: Image },
   { title: 'Coupons', titleBn: 'কুপন', url: '/admin/coupons', icon: Tags },
   { title: 'Meta Tracking', titleBn: 'মেটা ট্র্যাকিং', url: '/admin/settings?tab=meta-tracking', icon: Globe },
+  { title: 'Microsoft Clarity', titleBn: 'মাইক্রোসফট ক্ল্যারিটি', url: '/admin/settings?tab=clarity', icon: BarChart3 },
 ];
 
 // ⚙️ Settings Sub-items - Grouped by function
@@ -143,6 +144,7 @@ const settingsSubItems = [
   { title: 'Webhook Logs', url: '/admin/settings?tab=webhook-logs', icon: Webhook, group: 'logs' },
   // Tracking
   { title: 'Meta Tracking', url: '/admin/settings?tab=meta-tracking', icon: Globe, group: 'integration' },
+  { title: 'Microsoft Clarity', url: '/admin/settings?tab=clarity', icon: BarChart3, group: 'integration' },
 ];
 
 const AdminSidebar = () => {
