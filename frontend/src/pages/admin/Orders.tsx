@@ -3,7 +3,7 @@ import { courierPhoneKey } from '@/lib/courierRating';
 import type { TablesUpdate } from '@/integrations/supabase/types';
 import MetaEventHistoryDialog from '@/components/admin/MetaEventHistoryDialog';
 import { customerOrderNote } from '@/lib/orderNotes';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase, FUNCTIONS_URL } from '@/integrations/supabase/client';
@@ -73,6 +73,8 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Link } from 'react-router-dom';
 import OrdersWorkspaceNav, { WorkspaceView } from '@/components/admin/lifecycle/OrdersWorkspaceNav';
 import { useOrdersRealtime } from '@/hooks/useOrdersRealtime';
+import { useOrderLocks } from '@/hooks/useOrderLock';
+import OrderLockBadge from '@/components/admin/orders/OrderLockBadge';
 import SyncAllCouriersButton from '@/components/admin/lifecycle/SyncAllCouriersButton';
 import PickupBatches from '@/pages/admin/PickupBatches';
 import Returns from '@/pages/admin/Returns';
@@ -125,6 +127,8 @@ const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
 const Orders = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const live = useOrdersRealtime();
+  const { data: orderLocks } = useOrderLocks();
+  const orderLocksMap = useMemo(() => new Map((orderLocks ?? []).map((l) => [l.order_id, l])), [orderLocks]);
   const viewParam = searchParams.get('view');
   const view: WorkspaceView = viewParam === 'pickups' || viewParam === 'returns' || viewParam === 'reports' ? viewParam : 'orders';
   const setView = (v: WorkspaceView) => setSearchParams((p) => { if (v === 'orders') p.delete('view'); else p.set('view', v); return p; });
@@ -1154,6 +1158,7 @@ const Orders = () => {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{order.order_number}</span>
+                        {orderLocksMap.has(order.id) && <OrderLockBadge lock={orderLocksMap.get(order.id)!} />}
                         {(order as any).reseller_id && (
                           <Badge variant="secondary" className="text-xs" title="Placed by a reseller">
                             Reseller{(order as any).reseller_business_name ? `: ${(order as any).reseller_business_name}` : ''}

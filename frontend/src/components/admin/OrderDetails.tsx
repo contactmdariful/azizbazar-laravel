@@ -58,6 +58,8 @@ import AddOrderItemModal from './AddOrderItemModal';
 import EditDiscountModal from './EditDiscountModal';
 import CustomerCourierRating from './CustomerCourierRating';
 import OrderLifecyclePanel from './lifecycle/OrderLifecyclePanel';
+import { useOrderLock } from '@/hooks/useOrderLock';
+import OrderLockBanner from './orders/OrderLockBanner';
 
 interface Courier {
   id: string;
@@ -98,6 +100,8 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
   const createConsignment = useCreateConsignment();
   const { data: siteInfo } = useSiteInfo();
   const sendNotification = useSendOrderNotification();
+  const { holder: lockHolder, takeOver: takeOverLock } = useOrderLock(order.id);
+  const lockedByOther = !!lockHolder;
 
   // Fetch courier rating for this customer
   const [liveRating] = useAdminCourierRatings([order.customer_phone]);
@@ -735,6 +739,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
 
   return (
     <div className="space-y-6">
+      {lockHolder && <OrderLockBanner holder={lockHolder} onTakeOver={() => { void takeOverLock(); }} />}
       {/* Order Status */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center gap-4 flex-wrap">
@@ -842,7 +847,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
             {(order.advance_payment_status === 'pending' || order.advance_payment_status === 'failed') && (
               <Button
                 onClick={handleConfirmAdvancePayment}
-                disabled={isConfirmingPayment}
+                disabled={isConfirmingPayment || lockedByOther}
                 className="w-full mt-3"
                 variant="default"
               >
@@ -962,7 +967,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
               Customer Information
             </CardTitle>
             {!editingCustomer && (
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={startEditingCustomer}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={startEditingCustomer} disabled={lockedByOther} title={lockedByOther ? 'অন্য একজন এই অর্ডারে কাজ করছেন' : undefined}>
                 <Pencil className="h-4 w-4" />
               </Button>
             )}
@@ -1001,7 +1006,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                 </RadioGroup>
               </div>
               <div className="flex gap-2 pt-1">
-                <Button size="sm" onClick={handleSaveCustomer} disabled={savingCustomer}>
+                <Button size="sm" onClick={handleSaveCustomer} disabled={savingCustomer || lockedByOther}>
                   {savingCustomer ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Save className="mr-1 h-3 w-3" />}
                   Save
                 </Button>
@@ -1124,6 +1129,8 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                 variant="outline"
                 size="sm"
                 onClick={() => setAddItemModalOpen(true)}
+                disabled={lockedByOther}
+                title={lockedByOther ? 'অন্য একজন এই অর্ডারে কাজ করছেন' : undefined}
               >
                 <Plus className="mr-1 h-3 w-3" />
                 Add Item
@@ -1275,6 +1282,8 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                   size="sm"
                   className="h-6 px-2"
                   onClick={() => setDiscountModalOpen(true)}
+                  disabled={lockedByOther}
+                  title={lockedByOther ? 'অন্য একজন এই অর্ডারে কাজ করছেন' : undefined}
                 >
                   <Pencil className="h-3 w-3" />
                 </Button>
@@ -1349,7 +1358,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
         </Card>
       )}
 
-      {order.status !== 'abandoned' && <OrderLifecyclePanel orderId={order.id} />}
+      {order.status !== 'abandoned' && <OrderLifecyclePanel orderId={order.id} readOnly={lockedByOther} />}
       {order.status !== 'abandoned' && <OrderProfitCard orderId={order.id} />}
 
       {/* Meta Info */}

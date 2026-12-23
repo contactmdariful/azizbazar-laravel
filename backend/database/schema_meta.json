@@ -1383,6 +1383,21 @@
   ],
   "unique": []
  },
+ "order_locks": {
+  "columns": {
+   "order_id": "text",
+   "user_id": "text",
+   "user_name": "text",
+   "locked_at": "datetime",
+   "last_seen": "datetime"
+  },
+  "fks": [],
+  "nullable": [],
+  "pk": [
+   "order_id"
+  ],
+  "unique": []
+ },
  "order_return_items": {
   "columns": {
    "accessories_complete": "bool",

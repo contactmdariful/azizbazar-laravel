@@ -26,7 +26,7 @@ type Action = { kind: 'ready_to_ship' | 'undo_ready' | 'record_label' | 'request
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: string })?.message || 'Something went wrong');
 
-const OrderLifecyclePanel = ({ orderId }: { orderId: string }) => {
+const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; readOnly?: boolean }) => {
   const { hasPermission } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -36,6 +36,12 @@ const OrderLifecyclePanel = ({ orderId }: { orderId: string }) => {
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
   const [resolving, setResolving] = useState<{ id: string; text: string } | null>(null);
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  // Another staff member currently has this order locked (see OrderDetails/useOrderLock): block
+  // every status-changing action here, same as the customer-edit/add-item/discount triggers do.
+  const blockIfLocked = () => {
+    if (readOnly) { toast({ title: 'এই অর্ডারটি এখন অন্য কেউ এডিট করছেন', variant: 'destructive' }); return true; }
+    return false;
+  };
 
   const { data: order, isLoading } = useQuery({
     queryKey: ['admin-orders', 'lifecycle', orderId],
@@ -162,7 +168,7 @@ const OrderLifecyclePanel = ({ orderId }: { orderId: string }) => {
   const courierName = couriers?.find((c) => c.id === order.courier_id)?.name;
   const stale = isTrackingStale(order);
 
-  const open = (kind: Action['kind'], preset: Record<string, string> = {}) => { setReturnQuantities({}); setForm(preset); setFollowUp(false); setAction({ kind }); };
+  const open = (kind: Action['kind'], preset: Record<string, string> = {}) => { if (blockIfLocked()) return; setReturnQuantities({}); setForm(preset); setFollowUp(false); setAction({ kind }); };
 
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
     <div className="flex items-start justify-between gap-3 py-1.5 border-b last:border-0">
@@ -268,7 +274,7 @@ const OrderLifecyclePanel = ({ orderId }: { orderId: string }) => {
                       <Button size="sm" disabled={!resolving.text.trim() || resolve.isPending} onClick={() => resolve.mutate(resolving)}>{resolve.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button>
                       <Button size="sm" variant="ghost" onClick={() => setResolving(null)}>Cancel</Button>
                     </div>
-                  ) : <Button size="sm" variant="link" className="px-0 h-auto mt-1" onClick={() => setResolving({ id: n.id, text: '' })}>Mark resolved</Button>
+                  ) : <Button size="sm" variant="link" className="px-0 h-auto mt-1" onClick={() => { if (!blockIfLocked()) setResolving({ id: n.id, text: '' }); }}>Mark resolved</Button>
                 )}
               </div>
             );

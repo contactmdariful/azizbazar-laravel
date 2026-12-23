@@ -36,6 +36,7 @@ class FunctionsController extends Controller
         'track-order' => \App\Functions\TrackOrder::class,
         'abandoned-checkout' => \App\Functions\AbandonedCheckout::class,
         'meta-capi' => \App\Functions\MetaCapiFn::class,
+        'order-lock' => \App\Functions\OrderLock::class,
     ];
 
     public function __invoke(Request $request, string $name, ?string $action = null): JsonResponse
