@@ -121,6 +121,60 @@
     --sidebar-border: 220 18% 16%;
     --sidebar-ring: 205 100% 55%;
   }
+
+  /* Admin-only theme override — matches Zabely's admin color system (Dec 2026 UI-parity pass).
+     Scoped to body.admin-area (toggled by AdminLayout) rather than :root, so the storefront's own
+     palette is never touched. Radix dialogs/popovers portal to document.body, so this must live on
+     body, not a wrapper div, to reach them too. */
+  body.admin-area {
+    --background: 210 20% 98%;
+    --foreground: 230 40% 14%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 230 40% 14%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 230 40% 14%;
+
+    --primary: 24 85% 50%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 230 40% 16%;
+    --secondary-foreground: 210 15% 95%;
+
+    --muted: 214 20% 95%;
+    --muted-foreground: 215 16% 36%;
+
+    --accent: 38 92% 50%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 18% 90%;
+    --input: 214 18% 90%;
+    --ring: 24 85% 50%;
+
+    --radius: 0.75rem;
+
+    --chart-1: 24 85% 50%;
+    --chart-2: 160 65% 42%;
+    --chart-3: 230 40% 30%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 0 72% 51%;
+
+    --sidebar-background: 230 30% 97%;
+    --sidebar-foreground: 230 25% 20%;
+    --sidebar-primary: 24 85% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 214 20% 95%;
+    --sidebar-accent-foreground: 230 25% 20%;
+    --sidebar-border: 214 18% 90%;
+    --sidebar-ring: 24 85% 50%;
+
+    --shadow-card-rest: 0 1px 3px 0 hsl(230 40% 14% / 0.04), 0 1px 2px -1px hsl(230 40% 14% / 0.04);
+    --shadow-card-hover: 0 20px 40px -12px hsl(24 85% 50% / 0.15), 0 8px 20px -8px hsl(230 40% 14% / 0.08);
+  }
 }
 
 @layer base {
@@ -581,3 +635,15 @@ h1, h2, h3, h4, h5, h6 {
 /* Eye-catching deep orange for product prices */
 .price-hot { color: hsl(22 92% 46%); }
 .dark .price-hot { color: hsl(28 95% 58%); }
+
+/* Admin popups: never wider/taller than the screen; content scrolls inside (phones + small windows).
+   Ported from Zabely's admin UI pass (Dec 2026) — scoped to body.admin-area, so storefront dialogs
+   (product quick-view, cart, etc.) are untouched. */
+body.admin-area :is([role="dialog"], [role="alertdialog"]) { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); overflow-y: auto; overflow-x: hidden; grid-template-columns: minmax(0, 1fr); }
+body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(.grid > *, form, section) { min-width: 0; }
+body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(input, textarea, select, img, video) { max-width: 100%; }
+body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(table) { min-width: revert; }
+body.admin-area [role="dialog"] .overflow-x-auto { max-width: 100%; }
+@media (max-width: 639px) {
+  body.admin-area :is([role="dialog"], [role="alertdialog"]):not([data-side]) { padding: 1rem; width: calc(100vw - 1rem); }
+}

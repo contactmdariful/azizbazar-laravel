@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -27,9 +27,17 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
 
   const userInitials = (profile?.display_name || user?.email || 'AD').slice(0, 2).toUpperCase();
 
+  // Scope the admin-only color theme (and dialog/popover sizing rules) to admin routes by tagging
+  // <body>, not just a wrapper div — Radix dialogs/popovers portal straight to document.body, so a
+  // class on a wrapper div never reaches them, but a CSS variable override on body does.
+  useEffect(() => {
+    document.body.classList.add('admin-area');
+    return () => document.body.classList.remove('admin-area');
+  }, []);
+
   if (isMobile) {
     return (
-      <div className="flex min-h-screen w-full flex-col bg-muted/30">
+      <div className="admin-area flex min-h-screen w-full flex-col bg-muted/30">
         {/* Mobile Header */}
         <header className="h-14 border-b bg-background flex items-center px-4 gap-3 sticky top-0 z-50 shadow-sm">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -68,7 +76,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-screen w-full">
+      <div className="admin-area flex min-h-screen w-full">
         <AdminSidebar />
         <div className="flex-1 flex flex-col bg-muted/30">
           {/* Desktop Header */}
