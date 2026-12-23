@@ -333,4 +333,47 @@ class LandingPagesTest extends TestCase
         $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $pageId, 'tree' => $tree], $ah)->assertOk();
         $this->assertSame($originalTreeJson, DB::table('landing_page_templates')->where('id', $templateId)->value('tree'));
     }
+
+    public function test_idempotent_reseed_migration_fills_gaps_without_duplicating_existing_rows(): void
+    {
+        // Regression guard for the live bug where the admin reported seeing no templates at all
+        // despite every seeding migration showing as "Ran" in the deploy log -- whatever actually
+        // caused that on the live database, this migration is meant to make the end state
+        // unconditional. Simulate both the "nothing missing" case (must be a safe no-op) and the
+        // "some rows are missing" case (must refill exactly the gap, by slug, with no duplicates).
+        $this->assertCount(25, DB::table('landing_page_templates')->get());
+
+        $migration = require base_path('database/migrations/2026_12_24_000003_reseed_landing_page_templates_idempotent.php');
+
+        // Case 1: table already complete -- running it again must change nothing.
+        $migration->up();
+        $this->assertCount(25, DB::table('landing_page_templates')->get());
+        $this->assertSame(1, DB::table('landing_page_templates')->where('slug', 'grocery-honey')->count());
+
+        // Case 2: simulate the live symptom -- delete a few rows (as if they'd never made it in),
+        // then confirm the migration refills exactly those slugs, with the exact original content,
+        // and touches nothing else.
+        $untouchedTree = DB::table('landing_page_templates')->where('slug', 'ethnic-saree')->value('tree');
+        DB::table('landing_page_templates')->whereIn('slug', ['grocery-honey', 'casual-footwear'])->delete();
+        $this->assertCount(23, DB::table('landing_page_templates')->get());
+
+        $migration->up();
+
+        $this->assertCount(25, DB::table('landing_page_templates')->get());
+        $this->assertSame(1, DB::table('landing_page_templates')->where('slug', 'grocery-honey')->count());
+        $this->assertSame(1, DB::table('landing_page_templates')->where('slug', 'casual-footwear')->count());
+        // A slug that was never missing must be completely untouched by the refill.
+        $this->assertSame($untouchedTree, DB::table('landing_page_templates')->where('slug', 'ethnic-saree')->value('tree'));
+        // 'digital-course' must never come back -- Aziz Bazar sells no digital products, ever.
+        $this->assertSame(0, DB::table('landing_page_templates')->where('slug', 'digital-course')->count());
+
+        // Refilled rows must be genuinely usable, not placeholder/empty trees.
+        $ah = $this->admin();
+        $list = $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'], $ah)->assertOk();
+        $this->assertCount(25, $list->json('templates'));
+        $templateId = DB::table('landing_page_templates')->where('slug', 'grocery-honey')->value('id');
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId], $ah)->assertOk();
+        $tree = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $create->json('page.id')], $ah)->json('page.tree');
+        $this->assertContains('hero', collect($tree)->pluck('type')->all());
+    }
 }

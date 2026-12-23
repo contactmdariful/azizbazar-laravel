@@ -17,7 +17,7 @@ async function fn(action: string, body: Record<string, any> = {}) {
 export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(searchParams.get('edit'));
   const [creating, setCreating] = useState(searchParams.get('new') === '1');
   const { data, isLoading, refetch } = useQuery({ queryKey: ['landing-pages', isAdmin], queryFn: () => fn('list') });
 

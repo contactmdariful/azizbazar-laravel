@@ -103,6 +103,8 @@ const landingPagesGroup: NavGroup = {
   icon: FileImage,
   items: [
     { title: 'All Pages', url: '/admin/landing-pages', icon: FileImage },
+    { title: 'New Page', url: '/admin/landing-pages?new=1', icon: FileImage },
+    { title: 'Templates', url: '/admin/landing-pages/templates', icon: FileImage },
   ],
 };
 
@@ -214,7 +216,11 @@ const isItemActive = (location: ReturnType<typeof useLocation>, url: string) => 
     }
     return location.pathname === basePath && location.search === `?${query}`;
   }
-  return location.pathname === basePath || location.pathname.startsWith(basePath + '/');
+  if (location.pathname === basePath) { return true; }
+  // A sub-route gets its own distinct nav item (e.g. "/admin/landing-pages/templates"), so the
+  // parent "All Pages"-style item must not also light up for it via a loose prefix match.
+  if (basePath === '/admin/landing-pages' && location.pathname === '/admin/landing-pages/templates') { return false; }
+  return location.pathname.startsWith(basePath + '/');
 };
 
 const AdminSidebar = () => {
