@@ -43,6 +43,8 @@ import {
   Sun,
   Moon,
   Sunset,
+  Bell as BellIcon,
+  PackageCheck,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -63,6 +65,7 @@ import AdminLayout from '@/components/admin/AdminLayout';
 import StatCard from '@/components/admin/StatCard';
 import { Link } from 'react-router-dom';
 import { format, subDays, startOfDay, endOfDay, eachDayOfInterval } from 'date-fns';
+import { cn } from '@/lib/utils';
 
 const LOW_STOCK_THRESHOLD = 5;
 
@@ -115,6 +118,49 @@ const getBanglaDate = () => {
   return format(new Date(), 'dd MMMM yyyy, EEEE');
 };
 
+/** Compact operational tile — denser than StatCard, for the "Needs attention" / today's-activity rows. */
+const CompactTile = ({
+  label,
+  value,
+  icon: Icon,
+  tone = 'default',
+  isLoading,
+  to,
+}: {
+  label: string;
+  value: string | number;
+  icon: React.ElementType;
+  tone?: 'default' | 'info' | 'warning' | 'success' | 'danger';
+  isLoading?: boolean;
+  to?: string;
+}) => {
+  const toneStyles: Record<string, string> = {
+    default: 'bg-muted text-muted-foreground',
+    info: 'bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400',
+    warning: 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400',
+    success: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400',
+    danger: 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400',
+  };
+
+  const content = (
+    <div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 hover:shadow-sm transition-shadow">
+      <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md', toneStyles[tone])}>
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0">
+        {isLoading ? (
+          <Skeleton className="h-5 w-10" />
+        ) : (
+          <p className="text-lg font-bold leading-tight tabular-nums">{value}</p>
+        )}
+        <p className="text-[11px] text-muted-foreground truncate">{label}</p>
+      </div>
+    </div>
+  );
+
+  return to ? <Link to={to} className="block">{content}</Link> : content;
+};
+
 const Dashboard = () => {
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
   const greeting = getGreeting();
@@ -156,6 +202,9 @@ const Dashboard = () => {
       const todayDeliveredRevenue = todayOrdersList
         .filter((o) => o.status === 'delivered')
         .reduce((sum, o) => sum + Number(o.total), 0);
+      const todayPending = todayOrdersList.filter((o) => o.status === 'pending').length;
+      const todayConfirmed = todayOrdersList.filter((o) => o.status === 'confirmed').length;
+      const todayDelivered = todayOrdersList.filter((o) => o.status === 'delivered').length;
 
       const pending = orders?.filter((o) => o.status === 'pending').length || 0;
       const confirmed = orders?.filter((o) => o.status === 'confirmed').length || 0;
@@ -182,6 +231,9 @@ const Dashboard = () => {
         todayOrders,
         todaySales,
         todayDeliveredRevenue,
+        todayPending,
+        todayConfirmed,
+        todayDelivered,
         pending,
         confirmed,
         shipped,
@@ -652,19 +704,37 @@ const Dashboard = () => {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <Link to="/admin/orders">
-              <Button size="sm" variant="outline" className="gap-1.5">
+              <Button size="sm" className="gap-1.5 rounded-full">
                 <Plus className="h-3.5 w-3.5" />
                 New Order
               </Button>
             </Link>
             <Link to="/admin/products">
-              <Button size="sm" variant="outline" className="gap-1.5">
+              <Button size="sm" variant="outline" className="gap-1.5 rounded-full">
                 <Package className="h-3.5 w-3.5" />
                 Add Product
               </Button>
             </Link>
+            <Link to="/admin/orders">
+              <Button size="sm" variant="outline" className="gap-1.5 rounded-full">
+                <ShoppingCart className="h-3.5 w-3.5" />
+                Orders
+              </Button>
+            </Link>
+            <Link to="/admin/inventory">
+              <Button size="sm" variant="outline" className="gap-1.5 rounded-full">
+                <PackageX className="h-3.5 w-3.5" />
+                Inventory
+              </Button>
+            </Link>
+            <Link to="/admin/customers">
+              <Button size="sm" variant="outline" className="gap-1.5 rounded-full">
+                <Users className="h-3.5 w-3.5" />
+                Customers
+              </Button>
+            </Link>
             <Link to="/admin/reports">
-              <Button size="sm" variant="outline" className="gap-1.5">
+              <Button size="sm" variant="outline" className="gap-1.5 rounded-full">
                 <FileText className="h-3.5 w-3.5" />
                 Reports
               </Button>
@@ -680,6 +750,94 @@ const Dashboard = () => {
               </SelectContent>
             </Select>
           </div>
+        </div>
+
+        {/* Needs attention — Zabely-style compact operational tiles */}
+        <Card className="bg-muted/30">
+          <CardHeader className="pb-2 pt-4">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold text-muted-foreground">Needs attention</CardTitle>
+              {!ordersLoading && (
+                <Badge variant="secondary" className="text-xs font-normal">
+                  {(orderStats?.todayPending || 0) + (orderStats?.confirmed || 0) + (orderStats?.shipped || 0)} waiting
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="pt-0 pb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              <CompactTile
+                label="New orders"
+                value={orderStats?.todayPending ?? 0}
+                icon={BellIcon}
+                tone="warning"
+                isLoading={ordersLoading}
+                to="/admin/orders?status=pending"
+              />
+              <CompactTile
+                label="Incomplete"
+                value={orderStats?.abandoned ?? 0}
+                icon={Clock}
+                tone="default"
+                isLoading={ordersLoading}
+                to="/admin/returns"
+              />
+              <CompactTile
+                label="To ship"
+                value={orderStats?.confirmed ?? 0}
+                icon={PackageCheck}
+                tone="info"
+                isLoading={ordersLoading}
+                to="/admin/orders?status=confirmed"
+              />
+              <CompactTile
+                label="In transit"
+                value={orderStats?.shipped ?? 0}
+                icon={Truck}
+                tone="info"
+                isLoading={ordersLoading}
+                to="/admin/orders?status=shipped"
+              />
+              <CompactTile
+                label="Delivered today"
+                value={orderStats?.todayDelivered ?? 0}
+                icon={CheckCircle}
+                tone="success"
+                isLoading={ordersLoading}
+                to="/admin/orders?status=delivered"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Today's activity — second compact-tile row */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <CompactTile
+            label="Orders today"
+            value={orderStats?.todayOrders ?? 0}
+            icon={ShoppingCart}
+            isLoading={ordersLoading}
+          />
+          <CompactTile
+            label="Today's order value"
+            value={`৳${(orderStats?.todaySales ?? 0).toLocaleString()}`}
+            icon={Wallet}
+            isLoading={ordersLoading}
+          />
+          <CompactTile
+            label="Confirmed today"
+            value={orderStats?.todayConfirmed ?? 0}
+            icon={CheckCircle}
+            tone="success"
+            isLoading={ordersLoading}
+          />
+          <CompactTile
+            label="Today's profit"
+            value={`৳${(todayProfit?.profit ?? 0).toLocaleString()}`}
+            icon={DollarSign}
+            tone="success"
+            isLoading={todayProfitLoading}
+          />
         </div>
 
         {/* Highlighted Quick Stats */}

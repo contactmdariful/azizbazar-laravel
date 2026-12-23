@@ -1,10 +1,11 @@
 import { BellRing } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { NavLink } from '@/components/NavLink';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
 import { useSiteInfo } from '@/hooks/useSettings';
+import { useMyProfile } from '@/hooks/useMyProfile';
 import ResellerAdminMenu from '@/components/admin/ResellerAdminMenu';
 import {
   LayoutDashboard,
@@ -18,12 +19,10 @@ import {
   Truck,
   Webhook,
   Warehouse,
-  Menu as MenuIcon,
   Star,
   Layout,
   FileText,
   ChevronDown,
-  ChevronRight,
   Palette,
   Building2,
   Bell,
@@ -37,7 +36,6 @@ import {
   Globe,
   Banknote,
   ScrollText,
-  
   BarChart3,
   RotateCcw,
   UsersRound,
@@ -45,142 +43,235 @@ import {
   ClipboardList,
   Clock,
   FileImage,
+  Undo2,
+  Menu as MenuIcon,
 } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubItem,
-  SidebarMenuSubButton,
   SidebarFooter,
   SidebarHeader,
   useSidebar,
 } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// MENU CONFIGURATION - Professional grouped structure
+// MENU CONFIGURATION — Zabely-style collapsible top-level groups
 // ═══════════════════════════════════════════════════════════════════════════
 
-// 📊 Main Operations - Daily tasks
-const storeMenuItems = [
-  { title: 'Dashboard', titleBn: 'ড্যাশবোর্ড', url: '/admin', icon: LayoutDashboard, badge: false },
-  { title: 'Orders', titleBn: 'অর্ডার', url: '/admin/orders', icon: ShoppingCart, badge: 'orders' },
-  { title: 'Customers', titleBn: 'কাস্টমার', url: '/admin/customers', icon: Users, badge: false },
-];
+type NavItem = { title: string; url: string; icon: React.ElementType; badge?: 'orders' };
+type NavGroup = { key: string; title: string; icon: React.ElementType; items: NavItem[] };
 
-// 📦 Product Management
-const productMenuItems = [
-  { title: 'Products', titleBn: 'প্রডাক্ট', url: '/admin/products', icon: Package },
-  { title: 'Categories', titleBn: 'ক্যাটাগরি', url: '/admin/categories', icon: Tags },
-  { title: 'Brands', titleBn: 'ব্র্যান্ড', url: '/admin/brands', icon: Building2 },
-  { title: 'Colors', titleBn: 'কালার', url: '/admin/settings?tab=colors', icon: Palette },
-  { title: 'Inventory', titleBn: 'ইনভেন্টরি', url: '/admin/inventory', icon: Warehouse },
-  { title: 'Reviews', titleBn: 'রিভিউ', url: '/admin/reviews', icon: Star },
-];
+const ordersGroup: NavGroup = {
+  key: 'orders',
+  title: 'Orders',
+  icon: ShoppingCart,
+  items: [
+    { title: 'All Orders', url: '/admin/orders', icon: ShoppingCart, badge: 'orders' },
+    { title: 'Pickups', url: '/admin/pickups', icon: Truck },
+    { title: 'Returns', url: '/admin/returns', icon: Undo2 },
+    { title: 'Logistics Report', url: '/admin/logistics-report', icon: BarChart3 },
+  ],
+};
 
-// 💰 Accounting
-const accountingMenuItems = [
-  { title: 'Overview', titleBn: 'সারসংক্ষেপ', url: '/admin/accounting', icon: Calculator },
-  { title: 'Income', titleBn: 'আয়', url: '/admin/income', icon: Wallet },
-  { title: 'Expenses', titleBn: 'ব্যয়', url: '/admin/expenses', icon: Receipt },
-  { title: 'Reports', titleBn: 'রিপোর্ট', url: '/admin/reports', icon: BarChart3 },
-];
+const productsGroup: NavGroup = {
+  key: 'products',
+  title: 'Products',
+  icon: Package,
+  items: [
+    { title: 'Products', url: '/admin/products', icon: Package },
+    { title: 'Categories', url: '/admin/categories', icon: Tags },
+    { title: 'Brands', url: '/admin/brands', icon: Building2 },
+    { title: 'Colors', url: '/admin/settings?tab=colors', icon: Palette },
+    { title: 'Inventory', url: '/admin/inventory', icon: Warehouse },
+    { title: 'Reviews', url: '/admin/reviews', icon: Star },
+  ],
+};
 
-// 📝 Content Management
-const contentMenuItems = [
-  { title: 'Homepage', titleBn: 'হোমপেজ', url: '/admin/content', icon: Layout },
-  { title: 'Footer', titleBn: 'ফুটার', url: '/admin/content?tab=footer', icon: FileText },
-  { title: 'Purchase Notifications', titleBn: 'পারচেজ নোটিফিকেশন', url: '/admin/purchase-notifications', icon: BellRing },
-  { title: 'Push Notifications', titleBn: 'পুশ নোটিফিকেশন', url: '/admin/push-notifications', icon: Bell },
-  { title: 'About Page', titleBn: 'আমাদের সম্পর্কে', url: '/admin/content?tab=about', icon: FileText },
-  { title: 'Contact Page', titleBn: 'যোগাযোগ', url: '/admin/content?tab=contact', icon: MessageSquare },
-  { title: 'Static Pages', titleBn: 'স্ট্যাটিক পেজ', url: '/admin/pages', icon: FileText },
-  { title: 'Menus', titleBn: 'মেনু', url: '/admin/menus', icon: MenuIcon },
-];
+const landingPagesGroup: NavGroup = {
+  key: 'landing-pages',
+  title: 'Landing Pages',
+  icon: FileImage,
+  items: [
+    { title: 'All Pages', url: '/admin/landing-pages', icon: FileImage },
+  ],
+};
 
-// 🖼️ Landing Pages — its own group (was buried under Content)
-const landingPageMenuItems = [
-  { title: 'All Pages', titleBn: 'সব পেজ', url: '/admin/landing-pages', icon: FileImage },
-  { title: 'New Page', titleBn: 'নতুন পেজ', url: '/admin/landing-pages?new=1', icon: Layout },
-];
+const customersGroup: NavGroup = {
+  key: 'customers',
+  title: 'Customers',
+  icon: Users,
+  items: [
+    { title: 'All Customers', url: '/admin/customers', icon: Users },
+  ],
+};
 
-// 📣 Marketing — tracking & promo surfaces grouped together
-const marketingMenuItems = [
-  { title: 'Banners', titleBn: 'ব্যানার', url: '/admin/banners', icon: Image },
-  { title: 'Coupons', titleBn: 'কুপন', url: '/admin/coupons', icon: Tags },
-  { title: 'Meta Tracking', titleBn: 'মেটা ট্র্যাকিং', url: '/admin/settings?tab=meta-tracking', icon: Globe },
-  { title: 'Microsoft Clarity', titleBn: 'মাইক্রোসফট ক্ল্যারিটি', url: '/admin/settings?tab=clarity', icon: BarChart3 },
-];
+const marketingGroup: NavGroup = {
+  key: 'marketing',
+  title: 'Marketing',
+  icon: Image,
+  items: [
+    { title: 'Banners', url: '/admin/banners', icon: Image },
+    { title: 'Coupons', url: '/admin/coupons', icon: Tags },
+    { title: 'Purchase Notifications', url: '/admin/purchase-notifications', icon: BellRing },
+    { title: 'Push Notifications', url: '/admin/push-notifications', icon: Bell },
+    { title: 'Meta Tracking', url: '/admin/settings?tab=meta-tracking', icon: Globe },
+    { title: 'Microsoft Clarity', url: '/admin/settings?tab=clarity', icon: BarChart3 },
+  ],
+};
 
-// ⚙️ Settings Sub-items - Grouped by function
-const settingsSubItems = [
-  // Store Settings
-  { title: 'Site Info', url: '/admin/settings?tab=site-info', icon: Globe, group: 'store' },
-  { title: 'Branding', url: '/admin/settings?tab=branding', icon: Building2, group: 'store' },
-  { title: 'Theme', url: '/admin/settings?tab=theme', icon: Palette, group: 'store' },
-  // Payment & Shipping
-  { title: 'Shipping', url: '/admin/settings?tab=shipping', icon: Truck, group: 'payment' },
-  { title: 'Payment Gateway', url: '/admin/settings?tab=payment', icon: CreditCard, group: 'payment' },
-  { title: 'Advance Payment', url: '/admin/settings?tab=advance-payment', icon: Banknote, group: 'payment' },
-  { title: 'Order Limits', url: '/admin/settings?tab=order-limits', icon: Clock, group: 'payment' },
-  // Integrations
-  { title: 'Couriers', url: '/admin/settings?tab=couriers', icon: Truck, group: 'integration' },
-  { title: 'SMS Settings', url: '/admin/settings?tab=sms', icon: MessageSquare, group: 'integration' },
-  { title: 'Email (SMTP)', url: '/admin/email', icon: MessageSquare, group: 'integration' },
-  { title: 'Admin Notifications', url: '/admin/settings?tab=admin-notifications', icon: MessageSquare, group: 'integration' },
-  { title: 'Fraud Check', url: '/admin/settings?tab=fraud-check', icon: ShieldCheck, group: 'integration' },
-  // Logs
-  { title: 'SMS Logs', url: '/admin/settings?tab=sms-logs', icon: ScrollText, group: 'logs' },
-  { title: 'Webhook Logs', url: '/admin/settings?tab=webhook-logs', icon: Webhook, group: 'logs' },
-  // Tracking
-  { title: 'Meta Tracking', url: '/admin/settings?tab=meta-tracking', icon: Globe, group: 'integration' },
-  { title: 'Microsoft Clarity', url: '/admin/settings?tab=clarity', icon: BarChart3, group: 'integration' },
-];
+const analyticsGroup: NavGroup = {
+  key: 'analytics',
+  title: 'Analytics',
+  icon: BarChart3,
+  items: [
+    { title: 'Reports', url: '/admin/reports', icon: BarChart3 },
+  ],
+};
+
+const financeGroup: NavGroup = {
+  key: 'finance',
+  title: 'Finance',
+  icon: Wallet,
+  items: [
+    { title: 'Overview', url: '/admin/accounting', icon: Calculator },
+    { title: 'Income', url: '/admin/income', icon: Wallet },
+    { title: 'Expenses', url: '/admin/expenses', icon: Receipt },
+  ],
+};
+
+const onlineStoreGroup: NavGroup = {
+  key: 'online-store',
+  title: 'Online Store',
+  icon: Store,
+  items: [
+    { title: 'Homepage', url: '/admin/content', icon: Layout },
+    { title: 'Footer', url: '/admin/content?tab=footer', icon: FileText },
+    { title: 'About Page', url: '/admin/content?tab=about', icon: FileText },
+    { title: 'Contact Page', url: '/admin/content?tab=contact', icon: MessageSquare },
+    { title: 'Static Pages', url: '/admin/pages', icon: FileText },
+    { title: 'Menus', url: '/admin/menus', icon: MenuIcon },
+  ],
+};
+
+const settingsGroup: NavGroup = {
+  key: 'settings',
+  title: 'Settings',
+  icon: Settings,
+  items: [
+    { title: 'Site Info', url: '/admin/settings?tab=site-info', icon: Globe },
+    { title: 'Branding', url: '/admin/settings?tab=branding', icon: Building2 },
+    { title: 'Theme', url: '/admin/settings?tab=theme', icon: Palette },
+    { title: 'Shipping', url: '/admin/settings?tab=shipping', icon: Truck },
+    { title: 'Payment Gateway', url: '/admin/settings?tab=payment', icon: CreditCard },
+    { title: 'Advance Payment', url: '/admin/settings?tab=advance-payment', icon: Banknote },
+    { title: 'Order Limits', url: '/admin/settings?tab=order-limits', icon: Clock },
+    { title: 'Couriers', url: '/admin/settings?tab=couriers', icon: Truck },
+    { title: 'SMS Settings', url: '/admin/settings?tab=sms', icon: MessageSquare },
+    { title: 'Email (SMTP)', url: '/admin/email', icon: MessageSquare },
+    { title: 'Admin Notifications', url: '/admin/settings?tab=admin-notifications', icon: MessageSquare },
+    { title: 'Fraud Check', url: '/admin/settings?tab=fraud-check', icon: ShieldCheck },
+  ],
+};
+
+const logsGroup: NavGroup = {
+  key: 'logs',
+  title: 'Logs',
+  icon: ScrollText,
+  items: [
+    { title: 'Activity Log', url: '/admin/activity-log', icon: ClipboardList },
+    { title: 'SMS Logs', url: '/admin/settings?tab=sms-logs', icon: ScrollText },
+    { title: 'Webhook Logs', url: '/admin/settings?tab=webhook-logs', icon: Webhook },
+  ],
+};
+
+const teamGroup: NavGroup = {
+  key: 'team',
+  title: 'Team',
+  icon: UsersRound,
+  items: [
+    { title: 'Members', url: '/admin/team', icon: UsersRound },
+    { title: 'Roles & Permissions', url: '/admin/roles', icon: Shield },
+  ],
+};
+
+const isItemActive = (location: ReturnType<typeof useLocation>, url: string) => {
+  const [basePath, query] = url.split('?');
+  if (query) {
+    const urlParams = new URLSearchParams(query);
+    const currentParams = new URLSearchParams(location.search);
+    if (urlParams.has('tab')) {
+      return location.pathname === basePath && currentParams.get('tab') === urlParams.get('tab');
+    }
+    return location.pathname === basePath && location.search === `?${query}`;
+  }
+  return location.pathname === basePath || location.pathname.startsWith(basePath + '/');
+};
 
 const AdminSidebar = () => {
-  const { signOut, user, isAdmin, hasPermission, isSuperAdmin } = useAuth();
+  const { signOut, user, userRoles, hasPermission } = useAuth();
   const { state } = useSidebar();
   const collapsed = state === 'collapsed';
   const location = useLocation();
   const navigate = useNavigate();
   const { data: pendingOrders = 0 } = usePendingOrdersCount();
-  const badgeCount = (b: unknown) => (b === 'orders' ? pendingOrders : 0);
-  
+  const { profile } = useMyProfile();
+
   const canViewAccounting = hasPermission('accounting.view');
   const canViewContent = hasPermission('content.view');
   const canViewSettings = hasPermission('settings.view');
   const canViewTeam = hasPermission('team.manage');
-  
-  // Helper to check if a settings sub-item is active
-  const isSubItemActive = (url: string) => {
-    const basePath = url.split('?')[0];
-    const urlParams = new URLSearchParams(url.split('?')[1] || '');
-    const currentParams = new URLSearchParams(location.search);
-    
-    // For settings sub-items with tab parameter
-    if (basePath === '/admin/settings' && urlParams.has('tab')) {
-      return location.pathname === '/admin/settings' && 
-             currentParams.get('tab') === urlParams.get('tab');
-    }
-    
-    // For other pages like couriers, sms-logs, webhook-logs
-    return location.pathname === basePath || location.pathname.startsWith(basePath + '/');
-  };
-  
-  // Check if any settings submenu is active
-  const isSettingsActive = settingsSubItems.some(item => isSubItemActive(item.url));
-  
-  const [settingsOpen, setSettingsOpen] = useState(isSettingsActive);
+
+  const primaryRole = userRoles.includes('super_admin') ? 'Super Admin'
+    : userRoles.includes('admin') ? 'Admin'
+    : userRoles.includes('manager') ? 'Manager'
+    : userRoles.includes('support') ? 'Support'
+    : userRoles.includes('technical') ? 'Technical'
+    : 'Member';
+  const userInitials = (profile?.display_name || user?.email || 'AD').slice(0, 2).toUpperCase();
+
+  const groups: NavGroup[] = [
+    ordersGroup,
+    productsGroup,
+    landingPagesGroup,
+    customersGroup,
+    marketingGroup,
+    ...(canViewAccounting ? [analyticsGroup, financeGroup] : []),
+    ...(canViewContent ? [onlineStoreGroup] : []),
+    ...(canViewSettings ? [settingsGroup] : []),
+    ...(canViewTeam ? [logsGroup, teamGroup] : []),
+  ];
+
+  const isGroupActive = (group: NavGroup) => group.items.some((item) => isItemActive(location, item.url));
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    groups.forEach((g) => { initial[g.key] = isGroupActive(g); });
+    return initial;
+  });
+
+  useEffect(() => {
+    setOpenGroups((prev) => {
+      const next = { ...prev };
+      groups.forEach((g) => { if (isGroupActive(g)) next[g.key] = true; });
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, location.search]);
+
+  const toggleGroup = (key: string) => setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const badgeFor = (item: NavItem) => (item.badge === 'orders' ? pendingOrders : 0);
+
   const { data: siteInfo } = useSiteInfo();
   const logoUrl = siteInfo?.header_logo_url || siteInfo?.logo_url;
   const siteName = siteInfo?.name_en || 'Aziz Bazar';
@@ -216,367 +307,144 @@ const AdminSidebar = () => {
       </SidebarHeader>
 
       <SidebarContent className="px-2">
-        {/* 📊 Store Operations */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-            {!collapsed && 'Store'}
-          </SidebarGroupLabel>
+        {/* Dashboard — direct link, no accordion, matches Zabely */}
+        <SidebarGroup className="pb-0">
           <SidebarGroupContent>
             <SidebarMenu>
-              {storeMenuItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to={item.url}
-                      end={item.url === '/admin'}
-                      className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                        "hover:bg-accent hover:text-accent-foreground",
-                        "group"
-                      )}
-                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                    >
-                      <item.icon className="h-4 w-4 shrink-0" />
-                      {!collapsed && (
-                        <span className="flex-1">{item.title}</span>
-                      )}
-                      {badgeCount(item.badge) > 0 && (
-                        <Badge 
-                          variant="destructive" 
-                          className={cn(
-                            "h-5 min-w-5 px-1.5 text-xs font-semibold",
-                            collapsed && "absolute -top-1 -right-1 h-4 min-w-4 px-1 text-[10px]"
-                          )}
-                        >
-                          {badgeCount(item.badge) > 99 ? '99+' : badgeCount(item.badge)}
-                        </Badge>
-                      )}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <NavLink
+                    to="/admin"
+                    end
+                    className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+                    activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
+                  >
+                    <LayoutDashboard className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span>Dashboard</span>}
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               <SidebarMenuItem><ResellerAdminMenu collapsed={collapsed} /></SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* 📦 Products */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-            {!collapsed && 'Products'}
-          </SidebarGroupLabel>
+        {/* Every other section — Zabely-style collapsible accordion group with a chevron */}
+        <SidebarGroup className="pt-1">
           <SidebarGroupContent>
             <SidebarMenu>
-              {productMenuItems.map((item) => {
-                const hasTabParam = item.url.includes('?tab=');
-                const active = hasTabParam
-                  ? isSubItemActive(item.url)
-                  : location.pathname === item.url || location.pathname.startsWith(item.url + '/');
+              {groups.map((group) => {
+                const active = isGroupActive(group);
+                const open = !!openGroups[group.key];
+                const groupBadge = group.items.reduce((sum, item) => sum + badgeFor(item), 0);
 
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild>
-                      <Link
-                        to={item.url}
-                        className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                          "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                        )}
-                      >
-                        <item.icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span>{item.title}</span>}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {/* 🖼️ Landing Pages */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-            {!collapsed && 'Landing Pages'}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {landingPageMenuItems.map((item) => {
-                const hasQueryParam = item.url.includes('?');
-                const basePath = item.url.split('?')[0];
-                const active = hasQueryParam
-                  ? location.pathname === basePath && location.search === item.url.slice(basePath.length)
-                  : location.pathname === item.url || (location.pathname.startsWith(item.url + '/') && location.search === '');
-
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild>
-                      <Link
-                        to={item.url}
-                        className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                          "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                        )}
-                      >
-                        <item.icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span>{item.title}</span>}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {/* 📣 Marketing */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-            {!collapsed && 'Marketing'}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {marketingMenuItems.map((item) => {
-                const hasTabParam = item.url.includes('?tab=');
-                const active = hasTabParam
-                  ? isSubItemActive(item.url)
-                  : location.pathname === item.url || location.pathname.startsWith(item.url + '/');
-
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild>
-                      <Link
-                        to={item.url}
-                        className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                          "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                        )}
-                      >
-                        <item.icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span>{item.title}</span>}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {/* 💰 Accounting */}
-        {canViewAccounting && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-              {!collapsed && 'Accounting'}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {accountingMenuItems.map((item) => (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild>
-                      <NavLink
-                        to={item.url}
-                        className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                          "hover:bg-accent hover:text-accent-foreground"
-                        )}
-                        activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                      >
-                        <item.icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span>{item.title}</span>}
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* 📝 Content */}
-        {canViewContent && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-              {!collapsed && 'Content'}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-            <SidebarMenu>
-              {contentMenuItems.map((item) => {
-                const hasTabParam = item.url.includes('?tab=');
-                const active = hasTabParam
-                  ? isSubItemActive(item.url)
-                  : location.pathname === item.url || location.pathname.startsWith(item.url + '/');
-
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild>
-                      <Link
-                        to={item.url}
-                        className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                          "hover:bg-accent hover:text-accent-foreground",
-                          active && "bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                        )}
-                      >
-                        <item.icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span>{item.title}</span>}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* ⚙️ Settings with Submenu */}
-        {canViewSettings && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-              {!collapsed && 'Settings'}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <Collapsible
-                  open={settingsOpen}
-                  onOpenChange={setSettingsOpen}
-                  className="group/collapsible"
-                >
-                  <SidebarMenuItem>
-                    <CollapsibleTrigger asChild>
-                      <SidebarMenuButton 
-                        className={cn(
-                          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all w-full",
-                          "hover:bg-accent hover:text-accent-foreground",
-                          isSettingsActive && "bg-accent/50"
-                        )}
-                      >
-                        <Settings className="h-4 w-4 shrink-0" />
-                        {!collapsed && (
-                          <>
-                            <span className="flex-1 text-left">All Settings</span>
-                            {settingsOpen ? (
-                              <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                            ) : (
-                              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                            )}
-                          </>
-                        )}
+                if (collapsed) {
+                  return (
+                    <SidebarMenuItem key={group.key}>
+                      <SidebarMenuButton asChild tooltip={group.title}>
+                        <Link to={group.items[0]?.url || '#'} className={cn(active && 'bg-primary/10 text-primary')}>
+                          <group.icon className="h-4 w-4 shrink-0" />
+                        </Link>
                       </SidebarMenuButton>
-                    </CollapsibleTrigger>
-                    
-                    {!collapsed && (
+                    </SidebarMenuItem>
+                  );
+                }
+
+                return (
+                  <Collapsible key={group.key} open={open} onOpenChange={() => toggleGroup(group.key)}>
+                    <SidebarMenuItem>
+                      <CollapsibleTrigger asChild>
+                        <SidebarMenuButton
+                          className={cn(
+                            "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors w-full",
+                            "hover:bg-accent hover:text-accent-foreground",
+                            active && !open && "bg-primary/10 text-primary"
+                          )}
+                        >
+                          <group.icon className="h-4 w-4 shrink-0" />
+                          <span className="flex-1 text-left">{group.title}</span>
+                          {groupBadge > 0 && (
+                            <Badge variant="destructive" className="h-5 min-w-5 px-1.5 text-xs font-semibold">
+                              {groupBadge > 99 ? '99+' : groupBadge}
+                            </Badge>
+                          )}
+                          <ChevronDown className={cn("h-4 w-4 text-muted-foreground shrink-0 transition-transform", !open && "-rotate-90")} />
+                        </SidebarMenuButton>
+                      </CollapsibleTrigger>
                       <CollapsibleContent className="animate-accordion-down">
-                        <SidebarMenuSub className="ml-4 mt-1 border-l pl-2">
-                          {settingsSubItems.map((item) => (
-                            <SidebarMenuSubItem key={item.title}>
-                              <SidebarMenuSubButton asChild>
-                                <Link
-                                  to={item.url}
-                                  className={cn(
-                                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all",
-                                    "hover:bg-accent hover:text-accent-foreground",
-                                    isSubItemActive(item.url)
-                                      ? "bg-primary/10 text-primary font-medium"
-                                      : "text-muted-foreground"
-                                  )}
-                                >
-                                  <item.icon className="h-3.5 w-3.5 shrink-0" />
-                                  <span>{item.title}</span>
-                                </Link>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
+                        <div className="ml-4 mt-1 space-y-1 border-l pl-2">
+                          {group.items.map((item) => {
+                            const itemActive = isItemActive(location, item.url);
+                            const count = badgeFor(item);
+                            return (
+                              <Link
+                                key={item.url}
+                                to={item.url}
+                                className={cn(
+                                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+                                  "hover:bg-accent hover:text-accent-foreground",
+                                  itemActive ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground"
+                                )}
+                              >
+                                <item.icon className="h-3.5 w-3.5 shrink-0" />
+                                <span className="flex-1">{item.title}</span>
+                                {count > 0 && (
+                                  <Badge variant="destructive" className="h-5 min-w-5 px-1.5 text-xs font-semibold">
+                                    {count > 99 ? '99+' : count}
+                                  </Badge>
+                                )}
+                              </Link>
+                            );
+                          })}
+                        </div>
                       </CollapsibleContent>
-                    )}
-                  </SidebarMenuItem>
-                </Collapsible>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* 👥 Team Management */}
-        {canViewTeam && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground px-2 py-2">
-              {!collapsed && 'Team'}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to="/admin/team"
-                      className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                        "hover:bg-accent hover:text-accent-foreground"
-                      )}
-                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                    >
-                      <UsersRound className="h-4 w-4 shrink-0" />
-                      {!collapsed && <span>Members</span>}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to="/admin/roles"
-                      className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                        "hover:bg-accent hover:text-accent-foreground"
-                      )}
-                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                    >
-                      <Shield className="h-4 w-4 shrink-0" />
-                      {!collapsed && <span>Roles & Permissions</span>}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to="/admin/activity-log"
-                      className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                        "hover:bg-accent hover:text-accent-foreground"
-                      )}
-                      activeClassName="bg-primary/10 text-primary font-medium hover:bg-primary/10 hover:text-primary"
-                    >
-                      <ClipboardList className="h-4 w-4 shrink-0" />
-                      {!collapsed && <span>Activity Log</span>}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
+                    </SidebarMenuItem>
+                  </Collapsible>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       </SidebarContent>
 
+      {/* Footer — user identity + sign out, moved here to match Zabely (top header stays to just search+bell) */}
       <SidebarFooter className="border-t p-3">
-        <Button
-          variant="ghost"
-          size={collapsed ? 'icon' : 'sm'}
-          onClick={async () => {
-            await signOut();
-            navigate('/admin/login', { replace: true });
-          }}
+        <Link
+          to="/admin/my-profile"
           className={cn(
-            "w-full gap-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10",
-            !collapsed && "justify-start"
+            "flex items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-accent transition-colors min-w-0",
+            collapsed && "justify-center px-0"
           )}
         >
-          <LogOut className="h-4 w-4" />
-          {!collapsed && 'Sign Out'}
-        </Button>
+          <Avatar className="h-9 w-9 shrink-0">
+            <AvatarImage src={profile?.avatar_url || undefined} />
+            <AvatarFallback className="bg-primary text-primary-foreground text-xs font-medium">
+              {userInitials}
+            </AvatarFallback>
+          </Avatar>
+          {!collapsed && (
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">{profile?.display_name || user?.email?.split('@')[0]}</p>
+              <p className="text-xs text-muted-foreground truncate">{primaryRole}</p>
+            </div>
+          )}
+          {!collapsed && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+              onClick={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                await signOut();
+                navigate('/admin/login', { replace: true });
+              }}
+              aria-label="Sign Out"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          )}
+        </Link>
       </SidebarFooter>
     </Sidebar>
   );

@@ -13,14 +13,6 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useMyProfile } from '@/hooks/useMyProfile';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Link } from 'react-router-dom';
 
 interface AdminLayoutProps {
@@ -30,16 +22,8 @@ interface AdminLayoutProps {
 const AdminLayout = ({ children }: AdminLayoutProps) => {
   const isMobile = useIsMobile();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, signOut, userRoles } = useAuth();
+  const { user } = useAuth();
   const { profile } = useMyProfile();
-  
-  const primaryRole = userRoles.includes('super_admin') ? 'Super Admin' 
-    : userRoles.includes('admin') ? 'Admin'
-    : userRoles.includes('manager') ? 'Manager'
-    : userRoles.includes('support') ? 'Support'
-    : userRoles.includes('technical') ? 'Technical'
-    
-    : 'Member';
 
   const userInitials = (profile?.display_name || user?.email || 'AD').slice(0, 2).toUpperCase();
 
@@ -103,54 +87,14 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
             </div>
             
             <div className="flex items-center gap-2 ml-auto">
-              {/* Notifications */}
+              {/* Notifications — identity (avatar/name/role/sign-out) now lives in the sidebar footer */}
               <PushOptIn label="Enable admin alerts" iconOnly />
               <OrderNotificationBell />
-              
-              {/* User Menu */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="gap-2 pl-2 pr-3">
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={profile?.avatar_url || undefined} />
-                      <AvatarFallback className="bg-primary text-primary-foreground text-xs font-medium">
-                        {userInitials}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="text-sm font-medium hidden lg:inline-block">
-                      {user?.email?.split('@')[0]}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel>
-                    <div className="flex flex-col">
-                    <span className="font-medium">My Account</span>
-                      <span className="text-xs text-muted-foreground font-normal truncate">
-                        {user?.email}
-                      </span>
-                      <span className="text-xs text-primary font-medium">{primaryRole}</span>
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link to="/admin/my-profile">My Profile</Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/admin/settings">Settings</Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/" target="_blank">View Store</Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem 
-                    onClick={signOut}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    Sign Out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <Link to="/" target="_blank" className="hidden lg:inline-flex">
+                <Button variant="ghost" size="sm" className="text-muted-foreground">
+                  View Store
+                </Button>
+              </Link>
             </div>
           </header>
           
