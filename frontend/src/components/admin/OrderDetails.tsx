@@ -69,15 +69,17 @@ interface Courier {
 interface OrderDetailsProps {
   order: Order;
   onClose?: () => void;
+  /** Open straight into the print-invoice view (e.g. from the orders list's "Print invoice" action). */
+  autoOpenPrint?: boolean;
 }
 
-const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
+const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
   const customerNote = customerOrderNote(order.notes);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [selectedCourier, setSelectedCourier] = useState<string>('');
   const [trackingModalOpen, setTrackingModalOpen] = useState(false);
-  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printModalOpen, setPrintModalOpen] = useState(!!autoOpenPrint);
   const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
   const [addItemModalOpen, setAddItemModalOpen] = useState(false);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
@@ -89,6 +91,7 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editAddress, setEditAddress] = useState('');
+  const [editNote, setEditNote] = useState('');
   const [editShippingZone, setEditShippingZone] = useState<string>('');
   const [savingCustomer, setSavingCustomer] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
@@ -629,6 +632,7 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
     setEditName(order.customer_name);
     setEditPhone(order.customer_phone);
     setEditAddress(order.customer_address);
+    setEditNote(customerNote || '');
     setEditShippingZone(order.shipping_zone);
     setEditingCustomer(true);
   };
@@ -664,12 +668,24 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
 
       const newTotal = Number(order.subtotal) + newShippingCost - Number(order.discount_amount || 0);
 
+      // Legacy abandoned-checkout payloads keep their other keys; only the customer's note changes.
+      let notesValue: string | null = editNote.trim() || null;
+      if (typeof order.notes === 'string' && order.notes.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(order.notes);
+          if (parsed && typeof parsed === 'object') {
+            notesValue = JSON.stringify({ ...parsed, customer_note: editNote.trim() });
+          }
+        } catch { /* ordinary text that happens to start with { — keep as plain note */ }
+      }
+
       const { error } = await supabase
         .from('orders')
         .update({
           customer_name: editName.trim(),
           customer_phone: editPhone.trim(),
           customer_address: editAddress.trim(),
+          notes: notesValue,
           shipping_zone: editShippingZone as ShippingZone,
           shipping_cost: newShippingCost,
           total: Math.max(0, newTotal),
@@ -966,6 +982,10 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
               <div className="space-y-1">
                 <Label className="text-xs">ঠিকানা</Label>
                 <Textarea value={editAddress} onChange={(e) => setEditAddress(e.target.value)} placeholder="Full address" rows={2} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">নোট (কুরিয়ারকে পাঠানো হবে)</Label>
+                <Textarea value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="যেমন: ২৫ তারিখে ডেলিভারি দিন, আসার আগে কল করুন" rows={2} maxLength={500} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Shipping Zone</Label>

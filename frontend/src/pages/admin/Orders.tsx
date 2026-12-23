@@ -59,6 +59,7 @@ import { format, startOfDay, endOfDay } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Order, OrderStatus, AdvancePaymentStatus } from '@/types/database';
 import OrderDetails from '@/components/admin/OrderDetails';
+import OrderActionsMenu from '@/components/admin/orders/OrderActionsMenu';
 import BulkShippingModal from '@/components/admin/BulkShippingModal';
 import BulkStatusModal from '@/components/admin/BulkStatusModal';
 import CreateOrderModal from '@/components/admin/CreateOrderModal';
@@ -133,6 +134,7 @@ const Orders = () => {
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [autoPrintOrder, setAutoPrintOrder] = useState(false);
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [bulkShippingOpen, setBulkShippingOpen] = useState(false);
   const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
@@ -1357,22 +1359,13 @@ const Orders = () => {
                             </Button>
                           </TooltipTrigger><TooltipContent>Check courier status</TooltipContent></Tooltip></TooltipProvider>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setSelectedOrder(order)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => setDeleteOrderId(order.id)}
-                          title="Delete Order"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <OrderActionsMenu
+                          orderNumber={order.order_number}
+                          customerPhone={order.customer_phone}
+                          onView={() => setSelectedOrder(order)}
+                          onPrintInvoice={() => { setAutoPrintOrder(true); setSelectedOrder(order); }}
+                          onDelete={() => setDeleteOrderId(order.id)}
+                        />
                       </div>
                     </TableCell>
                   </TableRow>
@@ -1647,12 +1640,12 @@ const Orders = () => {
         )}
       </div>
 
-      <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
+      <Dialog open={!!selectedOrder} onOpenChange={() => { setSelectedOrder(null); setAutoPrintOrder(false); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Order Details - {selectedOrder?.order_number}</DialogTitle>
           </DialogHeader>
-          {selectedOrder && <OrderDetails order={selectedOrder} onClose={() => setSelectedOrder(null)} />}
+          {selectedOrder && <OrderDetails order={selectedOrder} onClose={() => { setSelectedOrder(null); setAutoPrintOrder(false); }} autoOpenPrint={autoPrintOrder} />}
         </DialogContent>
       </Dialog>
 

@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useMyProfile } from '@/hooks/useMyProfile';
 import { Link } from 'react-router-dom';
+import { useRadixBodyPointerEventsFix } from '@/hooks/useRadixBodyPointerEventsFix';
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -24,6 +25,10 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user } = useAuth();
   const { profile } = useMyProfile();
+  // Fixes the sidebar/page silently stopping responding to clicks after opening and
+  // closing the order-detail dialog (which nests a Select/AlertDialog/Dialog) — see hook
+  // for the root cause.
+  useRadixBodyPointerEventsFix();
 
   const userInitials = (profile?.display_name || user?.email || 'AD').slice(0, 2).toUpperCase();
 
