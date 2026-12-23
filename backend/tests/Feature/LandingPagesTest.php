@@ -204,6 +204,14 @@ class LandingPagesTest extends TestCase
         $this->assertArrayHasKey('swatch_color', $templates[0]);
         $this->assertArrayHasKey('category', $templates[0]);
 
+        // Each template's grid-card preview is derived from its own real hero block (heading/
+        // subheading/colors), not a generic placeholder — picker shows genuine distinct content.
+        $this->assertArrayHasKey('preview', $templates[0]);
+        $this->assertArrayHasKey('heading', $templates[0]['preview']);
+        $this->assertNotSame('', $templates[0]['preview']['heading']);
+        $honey = collect($templates)->firstWhere('slug', 'grocery-honey');
+        $this->assertStringContainsString('মধু', $honey['preview']['heading']);
+
         // Template browsing needs no auth at all for staff/resellers to see the catalog, but a
         // genuinely unauthenticated caller should still be rejected like any other non-public action.
         $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'])->assertStatus(401);

@@ -3,9 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, LayoutTemplate } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
-export interface LpTemplate { id: string; slug: string; name: string; category: string; swatch_color: string }
+export interface LpTemplatePreview { background: string; color: string; eyebrow: string; heading: string; subheading: string }
+export interface LpTemplate { id: string; slug: string; name: string; category: string; swatch_color: string; preview?: LpTemplatePreview }
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -73,8 +74,17 @@ export function LandingPageTemplatePicker({ onCreated }: { onCreated: (pageId: s
               onClick={() => { setPicking(t); setTitle(t.name); }}
               className="flex flex-col items-start gap-2 rounded-lg border p-3 text-left transition hover:border-primary hover:shadow-sm"
             >
-              <div className="flex h-16 w-full items-center justify-center rounded" style={{ background: t.swatch_color }}>
-                <LayoutTemplate className="h-6 w-6 text-white/80" />
+              <div
+                className="flex h-28 w-full flex-col items-start justify-center gap-0.5 overflow-hidden rounded px-3 py-2"
+                style={{ background: t.preview?.background || t.swatch_color, color: t.preview?.color || '#fff' }}
+              >
+                {t.preview?.eyebrow && (
+                  <span className="text-[9px] font-semibold uppercase tracking-wide opacity-80">{t.preview.eyebrow}</span>
+                )}
+                <span className="line-clamp-2 text-xs font-bold leading-tight">{t.preview?.heading || t.name}</span>
+                {t.preview?.subheading && (
+                  <span className="line-clamp-1 text-[10px] opacity-85">{t.preview.subheading}</span>
+                )}
               </div>
               <div>
                 <p className="text-sm font-medium leading-tight">{t.name}</p>

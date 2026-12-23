@@ -63,8 +63,32 @@ final class LandingPages
     private static function templatesList(): array
     {
         $rows = DB::table('landing_page_templates')->where('is_active', true)->orderBy('sort_order')
-            ->get(['id', 'slug', 'name', 'category', 'swatch_color']);
-        return FunctionContext::ok(['templates' => $rows->all()]);
+            ->get(['id', 'slug', 'name', 'category', 'swatch_color', 'tree']);
+        $out = $rows->map(function ($row) {
+            // Pull the hero block's real heading/subheading/colors out of the template's own tree so
+            // the picker can show a genuine mini-preview instead of a flat swatch + generic icon —
+            // no renderer reuse needed (avoids the countdown timer / order-form side effects a live,
+            // scaled-down render of the full page would carry), just the real first-block content.
+            $tree = json_decode($row->tree ?? '[]', true) ?: [];
+            $hero = $tree[0] ?? null;
+            $props = (is_array($hero) && ($hero['type'] ?? null) === 'hero') ? ($hero['props'] ?? []) : [];
+            $base = (is_array($hero) ? ($hero['style']['base'] ?? []) : []);
+            return [
+                'id' => $row->id,
+                'slug' => $row->slug,
+                'name' => $row->name,
+                'category' => $row->category,
+                'swatch_color' => $row->swatch_color,
+                'preview' => [
+                    'background' => $base['background'] ?? $row->swatch_color,
+                    'color' => $base['color'] ?? '#ffffff',
+                    'eyebrow' => self::s($props['eyebrow'] ?? '', 60),
+                    'heading' => self::s($props['heading'] ?? '', 80),
+                    'subheading' => self::s($props['subheading'] ?? '', 120),
+                ],
+            ];
+        });
+        return FunctionContext::ok(['templates' => $out->all()]);
     }
 
     /**
