@@ -51,6 +51,7 @@ final class LandingPages
             'set_products' => self::setProducts($b, $isStaff, $reseller),
             'templates_list' => self::templatesList(),
             'create_from_template' => self::createFromTemplate($b, $isStaff, $reseller),
+            'stats' => $isStaff ? self::stats((int) ($b['days'] ?? 30)) : FunctionContext::fail('Not allowed', 403),
             default => FunctionContext::fail('Invalid action'),
         };
     }
@@ -119,6 +120,7 @@ final class LandingPages
             'status' => 'draft',
             'tree' => json_encode($treeCopy),
             'combo_price' => null,
+            'template_id' => $template->id,
         ]);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
@@ -295,6 +297,7 @@ final class LandingPages
         if ($page->owner_type === 'reseller' && ! \App\Functions\ManageSubscriptions::isPremiumActive($page->owner_reseller_id)) {
             return FunctionContext::fail('This page is currently unavailable', 404);
         }
+        self::trackView($page->id);
         $products = DB::table('landing_page_products as lpp')->join('products as p', 'p.id', '=', 'lpp.product_id')
             ->where('lpp.landing_page_id', $page->id)->where('p.is_active', true)->orderBy('lpp.sort_order')
             ->get(['p.id', 'p.name_en', 'p.slug', 'p.price', 'p.compare_price', 'lpp.quantity', 'lpp.display_price']);
@@ -339,5 +342,78 @@ final class LandingPages
         if (! $items) { return FunctionContext::fail('This page has no available products right now'); }
         $sale = $page->combo_price !== null ? (float) $page->combo_price : $sum;
         return \App\Functions\ManageResellers::placeOrder($reseller, $name, $addr, $raw, $zone, $items, $sale, ['notes' => self::s($b['notes'] ?? null, 1000) ?: null, 'landing_page_id' => $page->id]);
+    }
+
+    /**
+     * Lightweight view counter for the Performance page — one lifetime counter on the page row
+     * (cheap, no range query needed for "All time") plus one row per page per day so the 7/30/90-day
+     * ranges on Performance don't need a full event log. Best-effort: never blocks the visitor's
+     * page load if it fails.
+     */
+    private static function trackView(string $pageId): void
+    {
+        try {
+            DB::table('landing_pages')->where('id', $pageId)->increment('views');
+            $day = now('Asia/Dhaka')->toDateString();
+            $n = DB::table('landing_page_views')->where('page_id', $pageId)->where('day', $day)->increment('views');
+            if (! $n) {
+                try {
+                    DB::table('landing_page_views')->insert(['id' => (string) Str::uuid(), 'page_id' => $pageId, 'day' => $day, 'views' => 1, 'created_at' => now(), 'updated_at' => now()]);
+                } catch (\Throwable) {
+                    // lost the race to another concurrent request inserting the same day's row
+                    DB::table('landing_page_views')->where('page_id', $pageId)->where('day', $day)->increment('views');
+                }
+            }
+        } catch (\Throwable) {
+            // best-effort only — a tracking failure must never break the public page.
+        }
+    }
+
+    /**
+     * "Performance": visits, orders and conversion per landing page, plus a per-template rollup.
+     * Orders-per-page use orders.landing_page_id (set at checkout — see ManageResellers::placeOrder)
+     * rather than Zabely's URL-pattern match against orders.landing_slug: Aziz Bazar's checkout
+     * already records the exact page id, so this is a plain, unambiguous join.
+     */
+    private static function stats(int $days): array
+    {
+        $days = max(0, min(365, $days));
+        $since = $days > 0 ? now('Asia/Dhaka')->subDays($days - 1)->startOfDay() : null;
+        $templates = DB::table('landing_page_templates')->pluck('name', 'id');
+
+        $pages = [];
+        $byTemplate = []; // template_id (or 'custom') => ['name' => ..., 'views' => n, 'orders' => n, 'revenue' => f]
+        foreach (DB::table('landing_pages')->orderByDesc('updated_at')->get() as $p) {
+            $views = $days > 0
+                ? (int) DB::table('landing_page_views')->where('page_id', $p->id)->where('day', '>=', $since->toDateString())->sum('views')
+                : (int) $p->views;
+            $q = DB::table('orders')->where('landing_page_id', $p->id);
+            if ($since) { $q->where('created_at', '>=', $since->copy()->utc()->format('Y-m-d H:i:s')); }
+            $all = (clone $q)->whereNotIn('status', ['abandoned'])->count();
+            $cancelled = (clone $q)->where('status', 'cancelled')->count();
+            $delivered = (clone $q)->whereIn('status', ['delivered', 'partial_delivered'])->count();
+            $revenue = (float) (clone $q)->whereNotIn('status', ['abandoned', 'cancelled'])->sum('total');
+            $pages[] = [
+                'id' => $p->id, 'title' => $p->title, 'slug' => $p->slug, 'live' => $p->status === 'published', 'views' => $views,
+                'orders' => $all, 'cancelled' => $cancelled, 'delivered' => $delivered, 'revenue' => round($revenue, 2),
+                'conversion' => $views > 0 ? round($all / $views * 100, 2) : null,
+                'template' => $p->template_id ? ($templates[$p->template_id] ?? null) : null,
+            ];
+            $key = $p->template_id ?: 'custom';
+            if (! isset($byTemplate[$key])) {
+                $byTemplate[$key] = ['template_id' => $p->template_id, 'name' => $p->template_id ? ($templates[$p->template_id] ?? 'Unknown template') : 'Custom / blank', 'pages' => 0, 'views' => 0, 'orders' => 0, 'revenue' => 0.0];
+            }
+            $byTemplate[$key]['pages']++;
+            $byTemplate[$key]['views'] += $views;
+            $byTemplate[$key]['orders'] += $all;
+            $byTemplate[$key]['revenue'] += $revenue;
+        }
+        foreach ($byTemplate as &$t) {
+            $t['revenue'] = round($t['revenue'], 2);
+            $t['conversion'] = $t['views'] > 0 ? round($t['orders'] / $t['views'] * 100, 2) : null;
+        }
+        unset($t);
+
+        return FunctionContext::ok(['days' => $days, 'pages' => $pages, 'by_template' => array_values($byTemplate)]);
     }
 }

@@ -384,4 +384,56 @@ class LandingPagesTest extends TestCase
         $tree = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $create->json('page.id')], $ah)->json('page.tree');
         $this->assertContains('hero', collect($tree)->pluck('type')->all());
     }
+
+    public function test_performance_stats_tracks_views_orders_and_per_template_breakdown(): void
+    {
+        $ah = $this->admin();
+        $p1 = $this->product('Fan', 1200);
+        $templateId = DB::table('landing_page_templates')->where('slug', 'grocery-honey')->value('id');
+
+        $fromTemplate = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId, 'title' => 'Fan Offer'], $ah)->assertOk();
+        $tid = $fromTemplate->json('page.id');
+        $this->assertSame($templateId, $fromTemplate->json('page.template_id'));
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $tid, 'products' => [['product_id' => $p1, 'quantity' => 1]]], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $tid], $ah)->assertOk();
+
+        $blank = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Blank Page'], $ah)->assertOk();
+        $bid = $blank->json('page.id');
+
+        // A reseller (even super_admin-approved) cannot see cross-store performance data.
+        [$rid, $rh] = $this->approvedReseller('lpperf@example.com', '01711110000');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'stats'], $rh)->assertStatus(403);
+
+        $slug = DB::table('landing_pages')->where('id', $tid)->value('slug');
+        // Two visits to the published, template-sourced page.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->assertSame(2, DB::table('landing_pages')->where('id', $tid)->value('views'));
+        $this->assertSame(1, DB::table('landing_page_views')->where('page_id', $tid)->count());
+
+        $checkout = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'checkout', 'slug' => $slug, 'customer_name' => 'Rafi', 'customer_address' => 'Mirpur, Dhaka',
+            'customer_phone' => '01711112222', 'shipping_zone' => 'inside_dhaka',
+        ])->assertOk();
+        $this->assertNotNull($checkout->json('order_number'));
+
+        $stats = $this->postJson('/api/functions/landing-pages', ['action' => 'stats', 'days' => 30], $ah)->assertOk();
+        $pages = collect($stats->json('pages'));
+        $tRow = $pages->firstWhere('id', $tid);
+        $bRow = $pages->firstWhere('id', $bid);
+        $this->assertSame(2, $tRow['views']);
+        $this->assertSame(1, $tRow['orders']);
+        $this->assertEqualsWithDelta(50.0, $tRow['conversion'], 0.01);
+        $this->assertNotNull($tRow['template']); // template name present
+        $this->assertSame(0, $bRow['views']);
+        $this->assertNull($bRow['template']);
+
+        $byTemplate = collect($stats->json('by_template'));
+        $custom = $byTemplate->firstWhere('template_id', null);
+        $this->assertSame(1, $custom['pages']); // the blank page
+        $templateRow = $byTemplate->firstWhere('template_id', $templateId);
+        $this->assertSame(1, $templateRow['pages']);
+        $this->assertSame(2, $templateRow['views']);
+        $this->assertSame(1, $templateRow['orders']);
+    }
 }

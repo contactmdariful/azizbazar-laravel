@@ -90,6 +90,8 @@ const AdminPurchaseNotifications = lazyRetry(() => import("./pages/admin/Purchas
 const AdminPushNotifications = lazyRetry(() => import("./pages/admin/PushNotifications"));
 const AdminLandingPages = lazyRetry(() => import("./pages/admin/LandingPages"));
 const AdminLandingTemplates = lazyRetry(() => import("./pages/admin/LandingTemplates"));
+const AdminLandingPerformance = lazyRetry(() => import("./pages/admin/LandingPerformance"));
+const AdminLandingAiSettings = lazyRetry(() => import("./pages/admin/LandingAiSettings"));
 const AdminCoupons = lazyRetry(() => import("./pages/admin/Coupons"));
 const LandingPagePublic = lazyRetry(() => import("./pages/LandingPagePublic"));
 const AdminCategories = lazyRetry(() => import("./pages/admin/Categories"));
@@ -244,6 +246,8 @@ const App = () => (
                     <Route path="/admin/push-notifications" element={<ProtectedRoute requiredPermission="marketing.manage"><AdminPushNotifications /></ProtectedRoute>} />
                     <Route path="/admin/landing-pages" element={<ProtectedRoute requiredPermission="marketing.manage"><AdminLandingPages /></ProtectedRoute>} />
                     <Route path="/admin/landing-pages/templates" element={<ProtectedRoute requiredPermission="marketing.manage"><AdminLandingTemplates /></ProtectedRoute>} />
+                    <Route path="/admin/landing-pages/performance" element={<ProtectedRoute requiredPermission="marketing.manage"><AdminLandingPerformance /></ProtectedRoute>} />
+                    <Route path="/admin/landing-pages/ai-settings" element={<ProtectedRoute requiredPermission="marketing.manage"><AdminLandingAiSettings /></ProtectedRoute>} />
                     <Route path="/admin/coupons" element={<ProtectedRoute requiredPermission="marketing.manage"><AdminCoupons /></ProtectedRoute>} />
                     <Route
                       path="/admin/banners"

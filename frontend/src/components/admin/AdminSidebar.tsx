@@ -45,6 +45,7 @@ import {
   FileImage,
   Undo2,
   Menu as MenuIcon,
+  Sparkles,
 } from 'lucide-react';
 import {
   Sidebar,
@@ -105,6 +106,8 @@ const landingPagesGroup: NavGroup = {
     { title: 'All Pages', url: '/admin/landing-pages', icon: FileImage },
     { title: 'New Page', url: '/admin/landing-pages?new=1', icon: FileImage },
     { title: 'Templates', url: '/admin/landing-pages/templates', icon: FileImage },
+    { title: 'Performance', url: '/admin/landing-pages/performance', icon: BarChart3 },
+    { title: 'AI Builder Settings', url: '/admin/landing-pages/ai-settings', icon: Sparkles },
   ],
 };
 
@@ -243,7 +246,8 @@ export const isItemActive = (location: ReturnType<typeof useLocation>, url: stri
   if (location.pathname === basePath) { return true; }
   // A sub-route gets its own distinct nav item (e.g. "/admin/landing-pages/templates"), so the
   // parent "All Pages"-style item must not also light up for it via a loose prefix match.
-  if (basePath === '/admin/landing-pages' && location.pathname === '/admin/landing-pages/templates') { return false; }
+  const landingPagesSubRoutes = ['/admin/landing-pages/templates', '/admin/landing-pages/performance', '/admin/landing-pages/ai-settings'];
+  if (basePath === '/admin/landing-pages' && landingPagesSubRoutes.includes(location.pathname)) { return false; }
   return location.pathname.startsWith(basePath + '/');
 };
 

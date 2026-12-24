@@ -970,9 +970,11 @@
    "published_at": "datetime",
    "slug": "text",
    "status": "text",
+   "template_id": "uuid",
    "title": "text",
    "tree": "json",
-   "updated_at": "datetime"
+   "updated_at": "datetime",
+   "views": "int"
   },
   "fks": [
    {
@@ -984,13 +986,24 @@
     "refcols": [
      "id"
     ]
+   },
+   {
+    "cols": [
+     "template_id"
+    ],
+    "onDelete": "set null",
+    "ref": "landing_page_templates",
+    "refcols": [
+     "id"
+    ]
    }
   ],
   "nullable": [
    "owner_reseller_id",
    "tree",
    "combo_price",
-   "published_at"
+   "published_at",
+   "template_id"
   ],
   "pk": [
    "id"
@@ -1000,6 +1013,70 @@
     "slug"
    ]
   ]
+ },
+ "landing_page_views": {
+  "columns": {
+   "created_at": "datetime",
+   "day": "date",
+   "id": "uuid",
+   "page_id": "uuid",
+   "updated_at": "datetime",
+   "views": "int"
+  },
+  "fks": [
+   {
+    "cols": [
+     "page_id"
+    ],
+    "onDelete": "cascade",
+    "ref": "landing_pages",
+    "refcols": [
+     "id"
+    ]
+   }
+  ],
+  "nullable": [],
+  "pk": [
+   "id"
+  ],
+  "unique": [
+   [
+    "page_id",
+    "day"
+   ]
+  ]
+ },
+ "landing_ai_runs": {
+  "columns": {
+   "cost_micro": "int",
+   "created_at": "datetime",
+   "id": "uuid",
+   "kind": "text",
+   "model": "text",
+   "ok": "bool",
+   "tokens_in": "int",
+   "tokens_out": "int",
+   "user_id": "uuid"
+  },
+  "fks": [
+   {
+    "cols": [
+     "user_id"
+    ],
+    "onDelete": "set null",
+    "ref": "users",
+    "refcols": [
+     "id"
+    ]
+   }
+  ],
+  "nullable": [
+   "user_id"
+  ],
+  "pk": [
+   "id"
+  ],
+  "unique": []
  },
  "manual_payment_methods": {
   "columns": {

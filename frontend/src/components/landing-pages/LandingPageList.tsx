@@ -47,7 +47,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
         )}
       </div>
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
-      {creating && <LandingPageTemplatePicker onCreated={onCreated} />}
+      {creating && <LandingPageTemplatePicker onCreated={onCreated} showAiStart={isAdmin} />}
       {isLoading ? (
         <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
       ) : (
