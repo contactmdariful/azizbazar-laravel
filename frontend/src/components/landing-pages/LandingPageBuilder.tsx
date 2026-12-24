@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -7,9 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2, Clipboard, ClipboardPaste, Sparkles } from 'lucide-react';
-import { Block, BlockType, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS } from './types';
+import { Block, BlockType, BlockStyle, StyleBreakpoint, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS } from './types';
 import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
 import { DevicePreviewFrame } from './DevicePreviewFrame';
+import { locateBlock, findBlock, updateBlockById, removeBlockById, duplicateBlockById, moveBlockTo, insertBlockAt as treeInsertBlockAt, type Location } from './blockTree';
 
 // Preview-only device widths. These never affect the stored tree or the public page — they just
 // change which pixel width the in-builder preview iframe renders at, so the existing mobile-base /
@@ -190,49 +191,27 @@ function ContentFields({ block, onChange }: { block: Block; onChange: (props: Re
         while (next.length > n) next.pop();
         onChange({ ...p, count: n, columns: next });
       };
+      // Each column's own blocks are now edited directly on the canvas (see the nested rows under
+      // this block there) -- real drag-and-drop in/out/between columns, and the same Style tab as
+      // any top-level block. This panel only holds the column *count*, which isn't a block itself.
       return <div className="space-y-3">
         <div className="flex gap-1">
           {[2, 3, 4].map((n) => <Button key={n} type="button" size="sm" variant={p.count === n ? 'default' : 'outline'} onClick={() => setCount(n)}>{n} কলাম</Button>)}
         </div>
-        {columns.map((col, ci) => (
-          <div key={ci} className="space-y-1.5 rounded border p-2">
-            <p className="text-xs font-semibold text-muted-foreground">কলাম {ci + 1}</p>
-            {(col.blocks || []).map((nb) => (
-              <div key={nb.id} className="space-y-1 rounded border bg-muted/30 p-1.5">
-                <div className="flex items-center justify-between text-xs font-medium"><span>{BLOCK_LABELS[nb.type]}</span><button onClick={() => { const nc = [...columns]; nc[ci] = { blocks: col.blocks.filter((x) => x.id !== nb.id) }; onChange({ ...p, columns: nc }); }}><Trash2 className="h-3 w-3 text-destructive" /></button></div>
-                <ContentFields block={nb} onChange={(np) => { const nc = [...columns]; nc[ci] = { blocks: col.blocks.map((x) => (x.id === nb.id ? { ...x, props: np } : x)) }; onChange({ ...p, columns: nc }); }} />
-              </div>
-            ))}
-            <select className="w-full rounded-md border px-2 py-1.5 text-xs" onChange={(e) => { const t = e.target.value as BlockType; if (!t) return; const nc = [...columns]; nc[ci] = { blocks: [...col.blocks, defaultBlock(t)] }; onChange({ ...p, columns: nc }); e.target.value = ''; }}>
-              <option value="">+ ব্লক যোগ করুন</option>
-              {NESTABLE_TYPES.map((t) => <option key={t} value={t}>{BLOCK_LABELS[t]}</option>)}
-            </select>
-          </div>
-        ))}
+        <p className="text-xs text-muted-foreground">প্রতিটি কলামের ভেতরের ব্লক ক্যানভাসে, এই ব্লকের ঠিক নিচে এডিট করুন — টেনে এনে সাজানো যাবে।</p>
       </div>;
     }
     case 'tabs': {
       const tabs: Array<{ label: string; blocks: Block[] }> = p.tabs || [];
       return <div className="space-y-3">
         {tabs.map((tab, ti) => (
-          <div key={ti} className="space-y-1.5 rounded border p-2">
-            <div className="flex items-center gap-1">
-              <Input className="h-7 flex-1 text-xs" value={tab.label} onChange={(e) => { const nt = [...tabs]; nt[ti] = { ...nt[ti], label: e.target.value }; onChange({ ...p, tabs: nt }); }} />
-              <button onClick={() => onChange({ ...p, tabs: tabs.filter((_, j) => j !== ti) })}><Trash2 className="h-3 w-3 text-destructive" /></button>
-            </div>
-            {(tab.blocks || []).map((nb) => (
-              <div key={nb.id} className="space-y-1 rounded border bg-muted/30 p-1.5">
-                <div className="flex items-center justify-between text-xs font-medium"><span>{BLOCK_LABELS[nb.type]}</span><button onClick={() => { const nt = [...tabs]; nt[ti] = { ...nt[ti], blocks: tab.blocks.filter((x) => x.id !== nb.id) }; onChange({ ...p, tabs: nt }); }}><Trash2 className="h-3 w-3 text-destructive" /></button></div>
-                <ContentFields block={nb} onChange={(np) => { const nt = [...tabs]; nt[ti] = { ...nt[ti], blocks: tab.blocks.map((x) => (x.id === nb.id ? { ...x, props: np } : x)) }; onChange({ ...p, tabs: nt }); }} />
-              </div>
-            ))}
-            <select className="w-full rounded-md border px-2 py-1.5 text-xs" onChange={(e) => { const t = e.target.value as BlockType; if (!t) return; const nt = [...tabs]; nt[ti] = { ...nt[ti], blocks: [...tab.blocks, defaultBlock(t)] }; onChange({ ...p, tabs: nt }); e.target.value = ''; }}>
-              <option value="">+ ব্লক যোগ করুন</option>
-              {NESTABLE_TYPES.map((t) => <option key={t} value={t}>{BLOCK_LABELS[t]}</option>)}
-            </select>
+          <div key={ti} className="flex items-center gap-1">
+            <Input className="h-7 flex-1 text-xs" value={tab.label} onChange={(e) => { const nt = [...tabs]; nt[ti] = { ...nt[ti], label: e.target.value }; onChange({ ...p, tabs: nt }); }} />
+            <button onClick={() => onChange({ ...p, tabs: tabs.filter((_, j) => j !== ti) })}><Trash2 className="h-3 w-3 text-destructive" /></button>
           </div>
         ))}
         <Button type="button" size="sm" variant="outline" onClick={() => onChange({ ...p, tabs: [...tabs, { label: `ট্যাব ${tabs.length + 1}`, blocks: [] }] })}><Plus className="mr-1 h-3 w-3" />Add tab</Button>
+        <p className="text-xs text-muted-foreground">প্রতিটি ট্যাবের ভেতরের ব্লক ক্যানভাসে, এই ব্লকের ঠিক নিচে এডিট করুন — টেনে এনে সাজানো যাবে।</p>
       </div>;
     }
     case 'productcard':
@@ -321,56 +300,84 @@ const FONT_STACKS: Array<[string, string]> = [
   ["'Courier New',monospace", 'Monospace'],
 ];
 
-// Small swatch row next to a colour field — one click fills that field with a page-level theme
-// token's current value (see LandingPageTheme in types.ts). A quick-apply copy, not a live link:
-// editing the theme later does not retroactively repaint blocks already painted from it.
-function ThemeSwatches({ theme, onPick }: { theme: LandingPageTheme; onPick: (hex: string) => void }) {
-  const entries = (Object.keys(THEME_TOKEN_LABELS) as Array<keyof LandingPageTheme>).filter((k) => theme[k]);
-  if (!entries.length) return null;
+// A colour field that can either hold a literal hex (picked with the native colour input) or be
+// live-bound to one of the page's theme tokens (picked from the dropdown) -- see the BlockStyle
+// doc comment in types.ts. Binding to a token means editing that token later repaints every block
+// bound to it, in both the builder preview and the live page; a literal colour never changes on
+// its own. Only tokens the page has actually set (non-empty) are offered.
+function ColorField({ label, value, theme, onChange }: { label: string; value: string | undefined; theme: LandingPageTheme; onChange: (v: string | undefined) => void }) {
+  const tokenKeys = (Object.keys(THEME_TOKEN_LABELS) as Array<keyof LandingPageTheme>).filter((k) => theme[k]);
+  const isToken = typeof value === 'string' && value.startsWith('token:');
+  const tokenName = isToken ? value!.slice(6) : '';
+  const literal = isToken ? (theme[tokenName as keyof LandingPageTheme] || '#000000') : (value || '#000000');
   return (
-    <div className="col-span-2 -mt-1 flex flex-wrap items-center gap-1">
-      <span className="text-[10px] text-muted-foreground">থিম:</span>
-      {entries.map((k) => (
-        <button key={k} type="button" title={THEME_TOKEN_LABELS[k]} onClick={() => onPick(theme[k] as string)}
-          className="h-5 w-5 rounded-full border shadow-sm" style={{ background: theme[k] }} />
-      ))}
+    <div className="col-span-2 flex items-center gap-1.5">
+      <Input type="color" title={label} className="w-12 shrink-0 p-0.5" value={literal} disabled={isToken} onChange={(e) => onChange(e.target.value)} />
+      <select className="flex-1 rounded-md border px-1.5 py-1.5 text-xs" value={isToken ? tokenName : ''} onChange={(e) => onChange(e.target.value ? `token:${e.target.value}` : literal)}>
+        <option value="">{label} (custom)</option>
+        {tokenKeys.map((k) => <option key={k} value={k}>{label}: {THEME_TOKEN_LABELS[k]} (থিম)</option>)}
+      </select>
     </div>
   );
 }
 
-function StyleFields({ block, breakpoint, theme, onChange }: { block: Block; breakpoint: 'base' | 'desktop'; theme: LandingPageTheme; onChange: (style: Block['style']) => void }) {
-  const cur = breakpoint === 'base' ? block.style.base : (block.style.desktop || {});
+const BREAKPOINT_RANGES: Record<StyleBreakpoint, string> = { base: 'সব স্ক্রিন (মোবাইল-ফার্স্ট)', tablet: '৬৪০-৮৫৯px (ট্যাবলেট)', desktop: '≥৮৬০px (ডেস্কটপ)' };
+
+function StyleFields({ block, breakpoint, theme, onChange }: { block: Block; breakpoint: StyleBreakpoint; theme: LandingPageTheme; onChange: (style: Block['style']) => void }) {
+  const cur: BlockStyle = breakpoint === 'base' ? block.style.base : (block.style[breakpoint] || {});
+  const isOverride = breakpoint !== 'base';
   const set = (k: string, v: any) => {
     const next = { ...cur, [k]: v === '' || v == null ? undefined : v };
-    onChange(breakpoint === 'base' ? { ...block.style, base: next } : { ...block.style, desktop: next });
+    onChange({ ...block.style, [breakpoint]: next });
   };
+  // Visually flags which fields actually have an override set at this breakpoint (vs. falling
+  // back to "base"), with a one-click way to clear a single field's override.
+  const wrap = (k: keyof BlockStyle, node: ReactNode) => {
+    const overridden = isOverride && cur[k] !== undefined;
+    if (!overridden) return node;
+    return (
+      <div className="relative rounded-md ring-2 ring-primary/70">
+        {node}
+        <button type="button" title="এই ব্রেকপয়েন্টের ওভাররাইড মুছুন" onClick={() => set(k as string, undefined)}
+          className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground shadow">×</button>
+      </div>
+    );
+  };
+  const overrideCount = isOverride ? Object.values(cur).filter((v) => v !== undefined).length : 0;
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <Input type="color" title="Text color" value={cur.color || '#000000'} onChange={(e) => set('color', e.target.value)} />
-      <Input type="color" title="Background" value={cur.background || '#ffffff'} onChange={(e) => set('background', e.target.value)} />
-      <ThemeSwatches theme={theme} onPick={(hex) => set('color', hex)} />
-      <Input className="col-span-2" placeholder="Background image URL (optional)" value={cur.backgroundImage || ''} onChange={(e) => set('backgroundImage', e.target.value)} />
-      <Input className="col-span-2" placeholder="Overlay color (e.g. rgba(0,0,0,.4))" value={cur.backgroundOverlay || ''} onChange={(e) => set('backgroundOverlay', e.target.value)} />
-      <Input type="number" placeholder="Font size (px)" value={cur.fontSize ?? ''} onChange={(e) => set('fontSize', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="number" placeholder="Font weight" value={cur.fontWeight ?? ''} onChange={(e) => set('fontWeight', e.target.value ? Number(e.target.value) : undefined)} />
-      <select className="col-span-2 rounded-md border px-2 py-2 text-sm" value={cur.fontFamily || ''} onChange={(e) => set('fontFamily', e.target.value || undefined)}>
-        {FONT_STACKS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-      <select className="rounded-md border px-2 py-2 text-sm" value={cur.textAlign || ''} onChange={(e) => set('textAlign', e.target.value || undefined)}>
-        <option value="">Align (default)</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
-      </select>
-      <Input type="number" placeholder="Max width (px)" value={cur.maxWidth ?? ''} onChange={(e) => set('maxWidth', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="number" placeholder="Padding Y (px)" value={cur.paddingY ?? ''} onChange={(e) => set('paddingY', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="number" placeholder="Padding X (px)" value={cur.paddingX ?? ''} onChange={(e) => set('paddingX', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="number" placeholder="Margin Y (px)" value={cur.marginY ?? ''} onChange={(e) => set('marginY', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="number" placeholder="Margin X (px)" value={cur.marginX ?? ''} onChange={(e) => set('marginX', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="number" placeholder="Border radius (px)" value={cur.borderRadius ?? ''} onChange={(e) => set('borderRadius', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="number" placeholder="Border width (px)" value={cur.borderWidth ?? ''} onChange={(e) => set('borderWidth', e.target.value ? Number(e.target.value) : undefined)} />
-      <Input type="color" title="Border color" value={cur.borderColor || '#e5e7eb'} onChange={(e) => set('borderColor', e.target.value)} />
-      <select className="rounded-md border px-2 py-2 text-sm" value={cur.boxShadow || ''} onChange={(e) => set('boxShadow', (e.target.value || undefined) as any)}>
-        <option value="">Shadow (none)</option><option value="sm">Shadow: small</option><option value="md">Shadow: medium</option><option value="lg">Shadow: large</option>
-      </select>
-      <Input type="number" min={0} max={100} placeholder="Opacity % (0-100)" value={cur.opacity ?? ''} onChange={(e) => set('opacity', e.target.value ? Number(e.target.value) : undefined)} />
+    <div className="space-y-2">
+      {isOverride && (
+        <div className="flex items-center justify-between rounded-md bg-muted/50 px-2 py-1 text-[11px] text-muted-foreground">
+          <span>{overrideCount} টি ফিল্ড ওভাররাইড করা আছে এই ব্রেকপয়েন্টে</span>
+          {overrideCount > 0 && <button type="button" className="font-semibold text-primary" onClick={() => onChange({ ...block.style, [breakpoint]: undefined })}>সব রিসেট</button>}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        {wrap('color', <ColorField label="Text" value={cur.color} theme={theme} onChange={(v) => set('color', v)} />)}
+        {wrap('background', <ColorField label="Background" value={cur.background} theme={theme} onChange={(v) => set('background', v)} />)}
+        {wrap('backgroundImage', <Input className="col-span-2" placeholder="Background image URL (optional)" value={cur.backgroundImage || ''} onChange={(e) => set('backgroundImage', e.target.value)} />)}
+        {wrap('backgroundOverlay', <Input className="col-span-2" placeholder="Overlay color (e.g. rgba(0,0,0,.4))" value={cur.backgroundOverlay || ''} onChange={(e) => set('backgroundOverlay', e.target.value)} />)}
+        {wrap('fontSize', <Input type="number" placeholder="Font size (px)" value={cur.fontSize ?? ''} onChange={(e) => set('fontSize', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('fontWeight', <Input type="number" placeholder="Font weight" value={cur.fontWeight ?? ''} onChange={(e) => set('fontWeight', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('fontFamily', <select className="col-span-2 rounded-md border px-2 py-2 text-sm" value={cur.fontFamily || ''} onChange={(e) => set('fontFamily', e.target.value || undefined)}>
+          {FONT_STACKS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>)}
+        {wrap('textAlign', <select className="rounded-md border px-2 py-2 text-sm" value={cur.textAlign || ''} onChange={(e) => set('textAlign', e.target.value || undefined)}>
+          <option value="">Align (default)</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+        </select>)}
+        {wrap('maxWidth', <Input type="number" placeholder="Max width (px)" value={cur.maxWidth ?? ''} onChange={(e) => set('maxWidth', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('paddingY', <Input type="number" placeholder="Padding Y (px)" value={cur.paddingY ?? ''} onChange={(e) => set('paddingY', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('paddingX', <Input type="number" placeholder="Padding X (px)" value={cur.paddingX ?? ''} onChange={(e) => set('paddingX', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('marginY', <Input type="number" placeholder="Margin Y (px)" value={cur.marginY ?? ''} onChange={(e) => set('marginY', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('marginX', <Input type="number" placeholder="Margin X (px)" value={cur.marginX ?? ''} onChange={(e) => set('marginX', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('borderRadius', <Input type="number" placeholder="Border radius (px)" value={cur.borderRadius ?? ''} onChange={(e) => set('borderRadius', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('borderWidth', <Input type="number" placeholder="Border width (px)" value={cur.borderWidth ?? ''} onChange={(e) => set('borderWidth', e.target.value ? Number(e.target.value) : undefined)} />)}
+        {wrap('borderColor', <ColorField label="Border" value={cur.borderColor} theme={theme} onChange={(v) => set('borderColor', v)} />)}
+        {wrap('boxShadow', <select className="rounded-md border px-2 py-2 text-sm" value={cur.boxShadow || ''} onChange={(e) => set('boxShadow', (e.target.value || undefined) as any)}>
+          <option value="">Shadow (none)</option><option value="sm">Shadow: small</option><option value="md">Shadow: medium</option><option value="lg">Shadow: large</option>
+        </select>)}
+        {wrap('opacity', <Input type="number" min={0} max={100} placeholder="Opacity % (0-100)" value={cur.opacity ?? ''} onChange={(e) => set('opacity', e.target.value ? Number(e.target.value) : undefined)} />)}
+      </div>
     </div>
   );
 }
@@ -378,6 +385,51 @@ function StyleFields({ block, breakpoint, theme, onChange }: { block: Block; bre
 // Flat list derived from BLOCK_GROUPS — used where the palette's category headers don't matter
 // (e.g. drag/drop type validation). The palette itself renders BLOCK_GROUPS directly, below.
 const BLOCK_TYPES: BlockType[] = BLOCK_GROUPS.flatMap((g) => g.types);
+
+// One column (of a 'columns' block) or one tab (of a 'tabs' block)'s own block list, rendered
+// directly on the canvas right under its parent container — real drag-and-drop in, out, and
+// between columns/tabs (via blockTree.moveBlockTo), the same selectable/duplicate/remove rows as
+// top-level blocks, and the same single Content/Style panel once selected (no second-class nested
+// editing UI). `loc` identifies this column/tab for every drag/drop target below.
+function NestedColumn({ label, blocks, loc, selectedId, dragId, dragNewType, onSelect, onDragStartBlock, onDuplicate, onRemove, onDropNew, onDropExisting, onAddType }: {
+  label: string; blocks: Block[]; loc: Location; selectedId: string | null; dragId: string | null; dragNewType: BlockType | null;
+  onSelect: (id: string) => void; onDragStartBlock: (id: string) => void; onDuplicate: (id: string) => void; onRemove: (id: string) => void;
+  onDropNew: (loc: Location, beforeId: string | null) => void; onDropExisting: (loc: Location, beforeId: string | null) => void; onAddType: (type: BlockType, loc: Location) => void;
+}) {
+  const active = dragNewType ? NESTABLE_TYPES.includes(dragNewType) : !!dragId;
+  return (
+    <div className="space-y-1 rounded border border-dashed bg-background/60 p-1.5">
+      <p className="px-0.5 text-[10px] font-semibold text-muted-foreground">{label}</p>
+      {blocks.map((nb) => (
+        <div
+          key={nb.id}
+          draggable
+          onDragStart={(e) => { e.stopPropagation(); onDragStartBlock(nb.id); }}
+          onDragOver={(e) => { if (active) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; } }}
+          onDrop={(e) => { e.stopPropagation(); if (dragNewType) onDropNew(loc, nb.id); else if (dragId) onDropExisting(loc, nb.id); }}
+          onClick={(e) => { e.stopPropagation(); onSelect(nb.id); }}
+          className={`flex cursor-pointer items-center gap-1.5 rounded border bg-card p-1.5 text-xs ${selectedId === nb.id ? 'border-primary ring-1 ring-primary' : ''}`}
+        >
+          <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground" />
+          <span className="flex-1 truncate">{BLOCK_LABELS[nb.type]}</span>
+          <button onClick={(e) => { e.stopPropagation(); onDuplicate(nb.id); }} title="Duplicate"><Copy className="h-3.5 w-3.5 text-muted-foreground" /></button>
+          <button onClick={(e) => { e.stopPropagation(); onRemove(nb.id); }}><Trash2 className="h-3.5 w-3.5 text-destructive" /></button>
+        </div>
+      ))}
+      <div
+        onDragOver={(e) => { if (active) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; } }}
+        onDrop={(e) => { e.stopPropagation(); if (dragNewType) onDropNew(loc, null); else if (dragId) onDropExisting(loc, null); }}
+        className={`rounded border border-dashed px-1.5 py-1 text-center text-[10px] text-muted-foreground ${active ? 'border-primary bg-primary/5' : ''}`}
+      >
+        + টেনে আনুন
+      </div>
+      <select className="w-full rounded border px-1.5 py-1 text-[10px]" value="" onChange={(e) => { const t = e.target.value as BlockType; if (t) onAddType(t, loc); e.target.value = ''; }}>
+        <option value="" disabled>+ ব্লক যোগ করুন</option>
+        {NESTABLE_TYPES.map((t) => <option key={t} value={t}>{BLOCK_LABELS[t]}</option>)}
+      </select>
+    </div>
+  );
+}
 
 export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string; isAdmin: boolean; onBack: () => void }) {
   const { data, isLoading } = useQuery({ queryKey: ['landing-page', pageId], queryFn: () => fn('get', { id: pageId }) });
@@ -388,7 +440,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const [theme, setTheme] = useState<LandingPageTheme>({});
   const [products, setProducts] = useState<SelectedProduct[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [breakpoint, setBreakpoint] = useState<'base' | 'desktop'>('base');
+  const [breakpoint, setBreakpoint] = useState<StyleBreakpoint>('base');
   const [saving, setSaving] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragNewType, setDragNewType] = useState<BlockType | null>(null);
@@ -417,7 +469,11 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   });
 
   const previewProducts: LpProduct[] = useMemo(() => products.map((p) => ({ id: p.product_id, name_en: p.name_en, slug: '', price: p.price, quantity: p.quantity, display_price: p.display_price, effective_price: p.display_price ?? p.price })), [products]);
-  const selected = tree.find((b) => b.id === selectedId) || null;
+  // `selected` resolves wherever the block actually lives -- top-level or nested inside a
+  // columns/tabs container -- so the single Content/Style panel below works identically either
+  // way (see blockTree.ts). `selectedLoc` is used only to show a small "নেস্টেড" location hint.
+  const selected = selectedId ? findBlock(tree, selectedId) : null;
+  const selectedLoc: Location | null = selectedId ? locateBlock(tree, selectedId) : null;
 
   const withHistory = (mutate: (t: Block[]) => Block[]) => {
     setHistory((h) => [...h.slice(-19), tree]);
@@ -437,7 +493,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     return f.slice(0, -1);
   });
 
-  const updateBlock = (id: string, patch: Partial<Block>) => withHistory((t) => t.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const updateBlock = (id: string, patch: Partial<Block>) => withHistory((t) => updateBlockById(t, id, patch));
 
   // Copy/Paste style — a same-type-only clipboard for one block's style, scoped to this browser
   // tab (sessionStorage), never written to the page itself.
@@ -484,32 +540,22 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     } finally { setAiBusy(false); }
   };
   const addBlock = (type: BlockType) => { const b = defaultBlock(type); withHistory((t) => [...t, b]); setSelectedId(b.id); };
-  // Insert a newly-dragged block type at a specific position in the canvas list, rather than
-  // always appending at the end — matches dragging a widget onto the canvas from the palette.
-  const insertBlockAt = (type: BlockType, beforeId: string | null) => {
+  // Insert a newly-dragged block type at a specific position -- top-level, or inside a specific
+  // column/tab (`loc`) -- rather than always appending to the top of the tree. Matches dragging a
+  // widget from the palette onto the canvas, at any nesting level. A container type (columns/tabs)
+  // dropped onto a nested location is silently rejected (see blockTree.insertBlockAt) since
+  // containers cannot nest inside containers.
+  const insertBlockAt = (type: BlockType, loc: Location, beforeId: string | null) => {
     const b = defaultBlock(type);
-    withHistory((t) => {
-      if (!beforeId) return [...t, b];
-      const i = t.findIndex((x) => x.id === beforeId);
-      if (i < 0) return [...t, b];
-      const n = [...t]; n.splice(i, 0, b); return n;
-    });
+    withHistory((t) => treeInsertBlockAt(t, loc, b, beforeId));
     setSelectedId(b.id);
   };
-  const duplicateBlock = (id: string) => withHistory((t) => {
-    const i = t.findIndex((b) => b.id === id); if (i < 0) return t;
-    const copy: Block = { ...t[i], id: `b${Date.now()}${Math.random().toString(36).slice(2, 7)}`, props: JSON.parse(JSON.stringify(t[i].props)), style: JSON.parse(JSON.stringify(t[i].style)) };
-    const n = [...t]; n.splice(i + 1, 0, copy); return n;
-  });
-  const removeBlock = (id: string) => { withHistory((t) => t.filter((b) => b.id !== id)); if (selectedId === id) setSelectedId(null); };
-  const moveBlock = (from: string, to: string) => {
-    if (from === to) return;
-    withHistory((t) => {
-      const arr = [...t]; const fi = arr.findIndex((b) => b.id === from); const ti = arr.findIndex((b) => b.id === to);
-      if (fi < 0 || ti < 0) return t;
-      const [item] = arr.splice(fi, 1); arr.splice(ti, 0, item); return arr;
-    });
-  };
+  const duplicateBlock = (id: string) => withHistory((t) => duplicateBlockById(t, id));
+  const removeBlock = (id: string) => { withHistory((t) => removeBlockById(t, id)[0]); if (selectedId === id) setSelectedId(null); };
+  // Move an existing block (wherever it currently lives) to just before `beforeId` at `toLoc` --
+  // covers a same-level reorder, promoting a nested block back to the top, demoting a top-level
+  // block into a column/tab, and moving directly between two different columns/tabs.
+  const moveBlock = (id: string, toLoc: Location, beforeId: string | null) => withHistory((t) => moveBlockTo(t, id, toLoc, beforeId));
 
   const save = async (publish?: 'publish' | 'unpublish') => {
     setSaving(true);
@@ -615,32 +661,62 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         </div>
 
         {/* Canvas */}
-        <div className="min-w-0 space-y-2 overflow-auto rounded-lg border bg-muted/20 p-2">
+        <div className="min-w-0 space-y-1 overflow-auto rounded-lg border bg-muted/20 p-2">
           {tree.map((b) => (
-            <div
-              key={b.id}
-              draggable
-              onDragStart={() => setDragId(b.id)}
-              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; }}
-              onDrop={() => {
-                if (dragNewType) { insertBlockAt(dragNewType, b.id); setDragNewType(null); }
-                else if (dragId) { moveBlock(dragId, b.id); }
-                setDragId(null);
-              }}
-              onClick={() => setSelectedId(b.id)}
-              className={`flex cursor-pointer items-center gap-2 rounded-md border bg-card p-2 text-sm ${selectedId === b.id ? 'border-primary ring-1 ring-primary' : ''}`}
-            >
-              <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
-              <span className="flex-1 truncate">{BLOCK_LABELS[b.type]}{CONTAINER_TYPES.includes(b.type) ? ' 🧩' : ''}</span>
-              <button onClick={(e) => { e.stopPropagation(); duplicateBlock(b.id); }} title="Duplicate"><Copy className="h-4 w-4 text-muted-foreground" /></button>
-              <button onClick={(e) => { e.stopPropagation(); removeBlock(b.id); }}><Trash2 className="h-4 w-4 text-destructive" /></button>
+            <div key={b.id}>
+              <div
+                draggable
+                onDragStart={() => setDragId(b.id)}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; }}
+                onDrop={() => {
+                  if (dragNewType) { insertBlockAt(dragNewType, { level: 'top' }, b.id); setDragNewType(null); }
+                  else if (dragId) { moveBlock(dragId, { level: 'top' }, b.id); }
+                  setDragId(null);
+                }}
+                onClick={() => setSelectedId(b.id)}
+                className={`flex cursor-pointer items-center gap-2 rounded-md border bg-card p-2 text-sm ${selectedId === b.id ? 'border-primary ring-1 ring-primary' : ''}`}
+              >
+                <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
+                <span className="flex-1 truncate">{BLOCK_LABELS[b.type]}{CONTAINER_TYPES.includes(b.type) ? ' 🧩' : ''}</span>
+                <button onClick={(e) => { e.stopPropagation(); duplicateBlock(b.id); }} title="Duplicate"><Copy className="h-4 w-4 text-muted-foreground" /></button>
+                <button onClick={(e) => { e.stopPropagation(); removeBlock(b.id); }}><Trash2 className="h-4 w-4 text-destructive" /></button>
+              </div>
+              {b.type === 'columns' && (
+                <div className="ml-4 mt-1 grid gap-2 border-l-2 pl-2" style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, (b.props.columns || []).length))},1fr)` }}>
+                  {(b.props.columns || []).map((col: { blocks: Block[] }, ci: number) => (
+                    <NestedColumn key={ci} label={`কলাম ${ci + 1}`} blocks={col.blocks || []} loc={{ level: 'nested', containerId: b.id, key: 'columns', index: ci }}
+                      selectedId={selectedId} dragId={dragId} dragNewType={dragNewType}
+                      onSelect={setSelectedId} onDragStartBlock={setDragId} onDuplicate={duplicateBlock} onRemove={removeBlock}
+                      onDropNew={(loc, beforeId) => { if (dragNewType) { insertBlockAt(dragNewType, loc, beforeId); setDragNewType(null); } }}
+                      onDropExisting={(loc, beforeId) => { if (dragId) { moveBlock(dragId, loc, beforeId); setDragId(null); } }}
+                      onAddType={(type, loc) => insertBlockAt(type, loc, null)} />
+                  ))}
+                </div>
+              )}
+              {b.type === 'tabs' && (
+                <div className="ml-4 mt-1 space-y-2 border-l-2 pl-2">
+                  {(b.props.tabs || []).map((tab: { label: string; blocks: Block[] }, ti: number) => (
+                    <NestedColumn key={ti} label={`ট্যাব: ${tab.label}`} blocks={tab.blocks || []} loc={{ level: 'nested', containerId: b.id, key: 'tabs', index: ti }}
+                      selectedId={selectedId} dragId={dragId} dragNewType={dragNewType}
+                      onSelect={setSelectedId} onDragStartBlock={setDragId} onDuplicate={duplicateBlock} onRemove={removeBlock}
+                      onDropNew={(loc, beforeId) => { if (dragNewType) { insertBlockAt(dragNewType, loc, beforeId); setDragNewType(null); } }}
+                      onDropExisting={(loc, beforeId) => { if (dragId) { moveBlock(dragId, loc, beforeId); setDragId(null); } }}
+                      onAddType={(type, loc) => insertBlockAt(type, loc, null)} />
+                  ))}
+                </div>
+              )}
             </div>
           ))}
-          {/* Drop zone for appending a new block at the very end of the page via drag. */}
+          {/* Drop zone for appending a new block (or promoting a nested one back out) at the very
+              end of the top-level page via drag. */}
           <div
-            onDragOver={(e) => { if (dragNewType) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
-            onDrop={() => { if (dragNewType) { insertBlockAt(dragNewType, null); setDragNewType(null); } }}
-            className={`rounded-md border border-dashed p-2 text-center text-xs text-muted-foreground ${dragNewType ? 'border-primary bg-primary/5' : ''}`}
+            onDragOver={(e) => { if (dragNewType || dragId) { e.preventDefault(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; } }}
+            onDrop={() => {
+              if (dragNewType) { insertBlockAt(dragNewType, { level: 'top' }, null); setDragNewType(null); }
+              else if (dragId) { moveBlock(dragId, { level: 'top' }, null); }
+              setDragId(null);
+            }}
+            className={`rounded-md border border-dashed p-2 text-center text-xs text-muted-foreground ${dragNewType || dragId ? 'border-primary bg-primary/5' : ''}`}
           >
             + এখানে টেনে এনে শেষে যোগ করুন
           </div>
@@ -659,7 +735,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
               </div>
             </div>
             <DevicePreviewFrame width={PREVIEW_DEVICES[previewDevice].width} height={PREVIEW_DEVICES[previewDevice].height}>
-              <LandingPageRenderer tree={tree} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} slug={data.page.slug} />
+              <LandingPageRenderer tree={tree} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} slug={data.page.slug} theme={theme} />
             </DevicePreviewFrame>
           </div>
         </div>
@@ -668,7 +744,10 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         <div className="space-y-3 overflow-auto rounded-lg border p-3">
           {selected ? (
             <>
-              <p className="text-sm font-semibold">{BLOCK_LABELS[selected.type]}</p>
+              <p className="text-sm font-semibold">
+                {BLOCK_LABELS[selected.type]}
+                {selectedLoc?.level === 'nested' && <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">নেস্টেড</span>}
+              </p>
 
               {!!(AI_REWRITABLE_FIELDS[selected.type] || []).length && (
                 <div className="space-y-1.5 rounded-lg border bg-primary/5 p-2">
@@ -690,10 +769,12 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
               <ContentFields block={selected} onChange={(props) => updateBlock(selected.id, { props })} />
               <Tabs value={breakpoint} onValueChange={(v) => setBreakpoint(v as any)}>
                 <TabsList className="w-full">
-                  <TabsTrigger value="base" className="flex-1"><Smartphone className="mr-1 h-3 w-3" />Mobile (base)</TabsTrigger>
-                  <TabsTrigger value="desktop" className="flex-1"><Monitor className="mr-1 h-3 w-3" />Desktop override</TabsTrigger>
+                  <TabsTrigger value="base" className="flex-1 text-xs"><Smartphone className="mr-1 h-3 w-3" />Mobile</TabsTrigger>
+                  <TabsTrigger value="tablet" className="flex-1 text-xs"><Tablet className="mr-1 h-3 w-3" />Tablet</TabsTrigger>
+                  <TabsTrigger value="desktop" className="flex-1 text-xs"><Monitor className="mr-1 h-3 w-3" />Desktop</TabsTrigger>
                 </TabsList>
               </Tabs>
+              <p className="-mt-1.5 px-0.5 text-[10px] text-muted-foreground">{BREAKPOINT_RANGES[breakpoint]}</p>
               <div className="flex gap-1">
                 <Button type="button" size="sm" variant="outline" className="h-7 flex-1 text-xs" onClick={copyStyle}><Clipboard className="mr-1 h-3 w-3" />Copy style</Button>
                 <Button type="button" size="sm" variant="outline" className="h-7 flex-1 text-xs" disabled={!copiedStyleMatches()} onClick={pasteStyle} title={copiedStyleMatches() ? '' : 'একই ধরনের ব্লক থেকে স্টাইল কপি করলে এখানে পেস্ট করা যাবে'}>
