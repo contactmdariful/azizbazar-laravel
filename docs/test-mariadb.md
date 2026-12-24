@@ -1,6 +1,6 @@
 # Backend tests on MariaDB 11.4
 
-Run: 2026-12-24T13:03:20Z commit c5103c0
+Run: 2026-12-24T14:12:13Z commit af01bd5
 RESULT=failed
 
 ```
@@ -151,7 +151,7 @@ RESULT=failed
   [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
 
 
-  [90mTests:[39m    [31;1m156 failed[39;22m[90m,[39m[39m [39m[32;1m8 passed[39;22m[90m (38 assertions)[39m
-  [90mDuration:[39m [39m194.62s[39m
+  [90mTests:[39m    [31;1m158 failed[39;22m[90m,[39m[39m [39m[32;1m8 passed[39;22m[90m (38 assertions)[39m
+  [90mDuration:[39m [39m172.01s[39m
 
 ```
