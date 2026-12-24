@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import type { Block, BlockStyle } from './types';
+import type { Block, BlockStyle, LandingPageTheme } from './types';
 
 export interface LpProduct {
   id: string;
@@ -14,13 +14,25 @@ export interface LpProduct {
   image_url?: string | null;
 }
 
-export function styleToCss(s: BlockStyle = {}): string {
+// Resolves a colour field that may hold a literal value or a `token:<key>` theme reference (see
+// the BlockStyle doc comment in types.ts). No theme, or an unset/blank token value, resolves to
+// undefined (nothing is emitted) rather than crashing or printing the literal string "token:...".
+function resolveColor(v: string | undefined, theme?: LandingPageTheme): string | undefined {
+  if (!v) return undefined;
+  if (v.startsWith('token:')) return theme?.[v.slice(6) as keyof LandingPageTheme] || undefined;
+  return v;
+}
+
+export function styleToCss(s: BlockStyle = {}, theme?: LandingPageTheme): string {
   const out: string[] = [];
-  if (s.color) out.push(`color:${s.color}`);
+  const color = resolveColor(s.color, theme);
+  const background = resolveColor(s.background, theme);
+  const borderColor = resolveColor(s.borderColor, theme);
+  if (color) out.push(`color:${color}`);
   if (s.backgroundImage) {
     out.push(`background-image:${s.backgroundOverlay ? `linear-gradient(${s.backgroundOverlay},${s.backgroundOverlay}),` : ''}url('${s.backgroundImage}')`);
     out.push('background-size:cover', 'background-position:center');
-  } else if (s.background) out.push(`background:${s.background}`);
+  } else if (background) out.push(`background:${background}`);
   if (s.fontSize) out.push(`font-size:clamp(${Math.max(12, s.fontSize - 6)}px,${(s.fontSize / 16).toFixed(2)}vw,${s.fontSize}px)`);
   if (s.fontWeight) out.push(`font-weight:${s.fontWeight}`);
   if (s.fontFamily) out.push(`font-family:${s.fontFamily}`);
@@ -31,7 +43,7 @@ export function styleToCss(s: BlockStyle = {}): string {
   if (s.marginX != null) out.push(`margin-left:${s.marginX}px;margin-right:${s.marginX}px`);
   if (s.maxWidth) out.push(`max-width:${s.maxWidth}px`, s.marginX == null ? 'margin-left:auto;margin-right:auto' : '');
   if (s.borderRadius != null) out.push(`border-radius:${s.borderRadius}px`);
-  if (s.borderWidth != null) out.push(`border-width:${s.borderWidth}px`, `border-style:solid`, `border-color:${s.borderColor || '#e5e7eb'}`);
+  if (s.borderWidth != null) out.push(`border-width:${s.borderWidth}px`, `border-style:solid`, `border-color:${borderColor || '#e5e7eb'}`);
   if (s.boxShadow && s.boxShadow !== 'none') {
     const shadows: Record<string, string> = {
       sm: '0 1px 2px rgba(0,0,0,.06)',
@@ -44,13 +56,17 @@ export function styleToCss(s: BlockStyle = {}): string {
   return out.join(';');
 }
 
-/** One <style> block per landing-page block: mobile-first base, desktop override at >=860px — the
- *  breakpoint pattern established in the approved archetype mockups. Also accepts extra raw CSS
- *  (base/desktop) for blocks that need something styleToCss doesn't cover, e.g. grid-template-columns. */
-function BlockStyleTag({ id, style, extraBase, extraDesktop }: { id: string; style: Block['style']; extraBase?: string; extraDesktop?: string }) {
-  const css = `#lpblk-${id}{${styleToCss(style.base)}${extraBase ? ';' + extraBase : ''}} ${
-    style.desktop || extraDesktop ? `@media(min-width:860px){#lpblk-${id}{${styleToCss(style.desktop)}${extraDesktop ? ';' + extraDesktop : ''}}}` : ''
-  }`;
+/** One <style> block per landing-page block: mobile-first base, an optional tablet-only override
+ *  (640-859px), and desktop override at >=860px — the original two-level pattern (base/desktop)
+ *  is unchanged so pages saved before "tablet" existed keep rendering identically; tablet is a
+ *  purely additive third level. Also accepts extra raw CSS (base/desktop) for blocks that need
+ *  something styleToCss doesn't cover, e.g. grid-template-columns. */
+function BlockStyleTag({ id, style, theme, extraBase, extraDesktop }: { id: string; style: Block['style']; theme?: LandingPageTheme; extraBase?: string; extraDesktop?: string }) {
+  const css = [
+    `#lpblk-${id}{${styleToCss(style.base, theme)}${extraBase ? ';' + extraBase : ''}}`,
+    style.tablet ? `@media(min-width:640px) and (max-width:859px){#lpblk-${id}{${styleToCss(style.tablet, theme)}}}` : '',
+    (style.desktop || extraDesktop) ? `@media(min-width:860px){#lpblk-${id}{${styleToCss(style.desktop, theme)}${extraDesktop ? ';' + extraDesktop : ''}}}` : '',
+  ].join(' ');
   return <style>{css}</style>;
 }
 
@@ -537,7 +553,7 @@ function FloatingContactButtons({ g }: { g: LpGlobalSettings }) {
 
 // ---- Tree rendering (recursive — columns/tabs nest child blocks) ---------
 
-interface RenderCtx { products: LpProduct[]; comboPrice?: number | null; slug: string }
+interface RenderCtx { products: LpProduct[]; comboPrice?: number | null; slug: string; theme?: LandingPageTheme }
 
 function ColumnsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
   const cols: Array<{ blocks: Block[] }> = Array.isArray(props.columns) ? props.columns : [];
@@ -576,7 +592,7 @@ function TabsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
 function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
   return (
     <div id={`lpblk-${b.id}`}>
-      <BlockStyleTag id={b.id} style={b.style} />
+      <BlockStyleTag id={b.id} style={b.style} theme={ctx.theme} />
       {b.type === 'hero' && <HeroBlock props={b.props} />}
       {b.type === 'text' && <TextBlock props={b.props} />}
       {b.type === 'image' && <ImageBlock props={b.props} />}
@@ -611,9 +627,9 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
   );
 }
 
-export function LandingPageRenderer({ tree, products, comboPrice, slug, global }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string; global?: LpGlobalSettings }) {
+export function LandingPageRenderer({ tree, products, comboPrice, slug, global, theme }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string; global?: LpGlobalSettings; theme?: LandingPageTheme }) {
   const blocks = useMemo(() => tree || [], [tree]);
-  const ctx: RenderCtx = { products, comboPrice, slug };
+  const ctx: RenderCtx = { products, comboPrice, slug, theme };
   const sum = products.reduce((a, p) => a + (p.effective_price ?? p.price) * p.quantity, 0);
   const price = comboPrice ?? (products.length ? sum : null);
   return (

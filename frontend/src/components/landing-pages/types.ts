@@ -11,6 +11,13 @@ export type BlockType =
   | 'badge' | 'beforeafter' | 'statgauge' | 'problemsolution' | 'numberedfeatures' | 'comparisontable';
 
 export interface BlockStyle {
+  // color/background/borderColor hold either a literal hex/rgba string, or the reference
+  // `token:<key>` (key is a LandingPageTheme property, e.g. "token:primary"). A token reference
+  // is resolved against the page's theme at render time (see styleToCss in LandingPageRenderer),
+  // both in the builder preview and on the published page, so changing a theme colour later
+  // repaints every block bound to it. Literal values are untouched by theme edits — token
+  // binding is an opt-in per field, picked from the Style tab's colour dropdown, never a forced
+  // migration of blocks that already store a literal colour.
   color?: string;
   background?: string;
   backgroundImage?: string; // url()
@@ -53,9 +60,15 @@ export interface Block {
   id: string;
   type: BlockType;
   props: Record<string, any>;
-  // "base" applies everywhere (mobile-first); "desktop" overrides it at >=860px.
-  style: { base: BlockStyle; desktop?: BlockStyle };
+  // "base" applies everywhere (mobile-first, <640px and as the fallback for every wider screen);
+  // "tablet" overrides it only in the 640-859px range; "desktop" overrides base at >=860px (the
+  // original two-level breakpoint — unchanged so pages saved before "tablet" existed keep
+  // rendering identically). Each is independently optional: a block can have a tablet-only
+  // override with no desktop override, or vice versa.
+  style: { base: BlockStyle; tablet?: BlockStyle; desktop?: BlockStyle };
 }
+
+export type StyleBreakpoint = 'base' | 'tablet' | 'desktop';
 
 export const BLOCK_LABELS: Record<BlockType, string> = {
   hero: 'Hero banner',

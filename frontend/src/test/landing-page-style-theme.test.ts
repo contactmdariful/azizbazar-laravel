@@ -67,3 +67,26 @@ describe('landing page theme colour tokens', () => {
     expect(theme.background).toBeUndefined();
   });
 });
+
+// Advanced-builder pass (ধাপ ২২): a block's colour field can now be a live-bound theme-token
+// reference ("token:primary") instead of a literal hex. styleToCss resolves it against the page's
+// theme at render time, both here and on the public page, so editing the theme repaints every
+// block bound to it without touching the block itself.
+describe('landing page block style -> CSS (live-bound theme tokens)', () => {
+  const theme: LandingPageTheme = { primary: '#16a34a', background: '#ffffff', text: '#111827', muted: '#6b7280' };
+
+  it('resolves a token reference against the given theme', () => {
+    expect(styleToCss({ color: 'token:primary' }, theme)).toBe('color:#16a34a');
+    expect(styleToCss({ background: 'token:muted' }, theme)).toBe('background:#6b7280');
+    expect(styleToCss({ borderWidth: 1, borderColor: 'token:text' }, theme)).toBe('border-width:1px;border-style:solid;border-color:#111827');
+  });
+
+  it('emits nothing for a token reference when no theme (or an unset token) is given, rather than the literal string', () => {
+    expect(styleToCss({ color: 'token:primary' })).toBe('');
+    expect(styleToCss({ color: 'token:primary' }, {})).toBe('');
+  });
+
+  it('leaves a literal hex/rgba value untouched regardless of the theme', () => {
+    expect(styleToCss({ color: '#ff0000' }, theme)).toBe('color:#ff0000');
+  });
+});
