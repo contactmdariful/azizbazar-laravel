@@ -1,13 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, ExternalLink } from 'lucide-react';
+import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2 } from 'lucide-react';
 import { Block, BlockType, BLOCK_LABELS, CONTAINER_TYPES, defaultBlock, defaultTree } from './types';
 import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
+import { DevicePreviewFrame } from './DevicePreviewFrame';
+
+// Preview-only device widths. These never affect the stored tree or the public page — they just
+// change which pixel width the in-builder preview iframe renders at, so the existing mobile-base /
+// desktop-override (@media min-width:860px) block styles can actually be previewed either way
+// without leaving the editor.
+const PREVIEW_DEVICES = {
+  mobile: { width: 375, height: 640, icon: Smartphone, label: 'Mobile' },
+  tablet: { width: 768, height: 640, icon: Tablet, label: 'Tablet' },
+  desktop: { width: 1180, height: 720, icon: Monitor, label: 'Desktop' },
+} as const;
+type PreviewDevice = keyof typeof PREVIEW_DEVICES;
 
 interface SelectedProduct { product_id: string; name_en: string; price: number; quantity: number; display_price: number | null }
 
@@ -244,8 +256,11 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const [breakpoint, setBreakpoint] = useState<'base' | 'desktop'>('base');
   const [saving, setSaving] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
-  // Simple linear undo stack of prior tree snapshots (bounded, in-memory only — resets on reload).
+  const [dragNewType, setDragNewType] = useState<BlockType | null>(null);
+  const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('mobile');
+  // Simple linear undo/redo stack of prior tree snapshots (bounded, in-memory only — resets on reload).
   const [history, setHistory] = useState<Block[][]>([]);
+  const [future, setFuture] = useState<Block[][]>([]);
 
   useEffect(() => {
     if (!data) return;
@@ -270,12 +285,36 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
 
   const withHistory = (mutate: (t: Block[]) => Block[]) => {
     setHistory((h) => [...h.slice(-19), tree]);
+    setFuture([]);
     setTree(mutate);
   };
-  const undo = () => setHistory((h) => { if (!h.length) return h; setTree(h[h.length - 1]); return h.slice(0, -1); });
+  const undo = () => setHistory((h) => {
+    if (!h.length) return h;
+    setFuture((f) => [...f.slice(-19), tree]);
+    setTree(h[h.length - 1]);
+    return h.slice(0, -1);
+  });
+  const redo = () => setFuture((f) => {
+    if (!f.length) return f;
+    setHistory((h) => [...h.slice(-19), tree]);
+    setTree(f[f.length - 1]);
+    return f.slice(0, -1);
+  });
 
   const updateBlock = (id: string, patch: Partial<Block>) => withHistory((t) => t.map((b) => (b.id === id ? { ...b, ...patch } : b)));
   const addBlock = (type: BlockType) => { const b = defaultBlock(type); withHistory((t) => [...t, b]); setSelectedId(b.id); };
+  // Insert a newly-dragged block type at a specific position in the canvas list, rather than
+  // always appending at the end — matches dragging a widget onto the canvas from the palette.
+  const insertBlockAt = (type: BlockType, beforeId: string | null) => {
+    const b = defaultBlock(type);
+    withHistory((t) => {
+      if (!beforeId) return [...t, b];
+      const i = t.findIndex((x) => x.id === beforeId);
+      if (i < 0) return [...t, b];
+      const n = [...t]; n.splice(i, 0, b); return n;
+    });
+    setSelectedId(b.id);
+  };
   const duplicateBlock = (id: string) => withHistory((t) => {
     const i = t.findIndex((b) => b.id === id); if (i < 0) return t;
     const copy: Block = { ...t[i], id: `b${Date.now()}${Math.random().toString(36).slice(2, 7)}`, props: JSON.parse(JSON.stringify(t[i].props)), style: JSON.parse(JSON.stringify(t[i].style)) };
@@ -302,6 +341,25 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     } finally { setSaving(false); }
   };
 
+  // Keyboard shortcuts (Ctrl/Cmd+S save, Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo, Delete
+  // removes the selected block) — kept via refs so the single listener never needs re-binding on
+  // every render while still always calling the latest save/undo/redo/removeBlock closures.
+  const liveRef = useRef({ save, undo, redo, selectedId: null as string | null, removeBlock: (_id: string) => {} });
+  liveRef.current.save = save; liveRef.current.undo = undo; liveRef.current.redo = redo; liveRef.current.selectedId = selectedId; liveRef.current.removeBlock = removeBlock;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable="true"]');
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); liveRef.current.save(); return; }
+      if (typing) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? liveRef.current.redo() : liveRef.current.undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); liveRef.current.redo(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && liveRef.current.selectedId) { e.preventDefault(); liveRef.current.removeBlock(liveRef.current.selectedId); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (isLoading || !data) return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
 
   return (
@@ -311,7 +369,8 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         <Input className="max-w-xs" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Page title" />
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{status === 'published' ? 'Published' : 'Draft'}</span>
         <a href={`/lp/${data.page.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary"><ExternalLink className="h-3 w-3" />/lp/{data.page.slug}</a>
-        <Button size="sm" variant="ghost" disabled={!history.length} onClick={undo}>Undo</Button>
+        <Button size="sm" variant="ghost" disabled={!history.length} onClick={undo} title="Ctrl+Z"><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
+        <Button size="sm" variant="ghost" disabled={!future.length} onClick={redo} title="Ctrl+Shift+Z"><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="outline" disabled={saving} onClick={() => save()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save draft'}</Button>
           {status === 'published'
@@ -325,8 +384,18 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         <div className="space-y-1 rounded-lg border p-2">
           <p className="mb-1 px-1 text-xs font-semibold uppercase text-muted-foreground">Add block</p>
           {BLOCK_TYPES.map((t) => (
-            <Button key={t} variant="outline" size="sm" className="w-full justify-start" onClick={() => addBlock(t)}><Plus className="mr-1 h-3 w-3" />{BLOCK_LABELS[t]}</Button>
+            <Button
+              key={t}
+              variant="outline"
+              size="sm"
+              draggable
+              onDragStart={(e) => { setDragNewType(t); e.dataTransfer.effectAllowed = 'copy'; }}
+              onDragEnd={() => setDragNewType(null)}
+              className="w-full cursor-grab justify-start active:cursor-grabbing"
+              onClick={() => addBlock(t)}
+            ><Plus className="mr-1 h-3 w-3" />{BLOCK_LABELS[t]}</Button>
           ))}
+          <p className="px-1 text-[11px] text-muted-foreground">ক্লিক করলে শেষে যোগ হবে, অথবা টেনে এনে পেজের নির্দিষ্ট জায়গায় ছেড়ে দিন।</p>
           <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Products / Combo</p>
           <select className="w-full rounded-md border px-2 py-2 text-sm" onChange={(e) => {
             const id = e.target.value; if (!id) return; const prod = (catalog || []).find((c) => c.id === id);
@@ -355,8 +424,12 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
               key={b.id}
               draggable
               onDragStart={() => setDragId(b.id)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => { if (dragId) moveBlock(dragId, b.id); setDragId(null); }}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; }}
+              onDrop={() => {
+                if (dragNewType) { insertBlockAt(dragNewType, b.id); setDragNewType(null); }
+                else if (dragId) { moveBlock(dragId, b.id); }
+                setDragId(null);
+              }}
               onClick={() => setSelectedId(b.id)}
               className={`flex cursor-pointer items-center gap-2 rounded-md border bg-card p-2 text-sm ${selectedId === b.id ? 'border-primary ring-1 ring-primary' : ''}`}
             >
@@ -366,11 +439,31 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
               <button onClick={(e) => { e.stopPropagation(); removeBlock(b.id); }}><Trash2 className="h-4 w-4 text-destructive" /></button>
             </div>
           ))}
+          {/* Drop zone for appending a new block at the very end of the page via drag. */}
+          <div
+            onDragOver={(e) => { if (dragNewType) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+            onDrop={() => { if (dragNewType) { insertBlockAt(dragNewType, null); setDragNewType(null); } }}
+            className={`rounded-md border border-dashed p-2 text-center text-xs text-muted-foreground ${dragNewType ? 'border-primary bg-primary/5' : ''}`}
+          >
+            + এখানে টেনে এনে শেষে যোগ করুন
+          </div>
           <div className="mt-4 rounded-lg border-2 border-dashed p-2">
-            <p className="mb-2 px-1 text-xs font-semibold text-muted-foreground">Live preview</p>
-            <div className="mx-auto max-w-sm overflow-hidden rounded-lg border bg-background">
-              <LandingPageRenderer tree={tree} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} slug={data.page.slug} />
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+              <p className="text-xs font-semibold text-muted-foreground">Live preview</p>
+              <div className="flex gap-1">
+                {(Object.keys(PREVIEW_DEVICES) as PreviewDevice[]).map((d) => {
+                  const Icon = PREVIEW_DEVICES[d].icon;
+                  return (
+                    <Button key={d} type="button" size="sm" variant={previewDevice === d ? 'default' : 'outline'} className="h-7 px-2" title={PREVIEW_DEVICES[d].label} onClick={() => setPreviewDevice(d)}>
+                      <Icon className="h-3.5 w-3.5" />
+                    </Button>
+                  );
+                })}
+              </div>
             </div>
+            <DevicePreviewFrame width={PREVIEW_DEVICES[previewDevice].width} height={PREVIEW_DEVICES[previewDevice].height}>
+              <LandingPageRenderer tree={tree} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} slug={data.page.slug} />
+            </DevicePreviewFrame>
           </div>
         </div>
 

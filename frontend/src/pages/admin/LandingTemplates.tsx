@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { Button } from '@/components/ui/button';
-import { Loader2, LayoutTemplate } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type { LpTemplate } from '@/components/landing-pages/LandingPageTemplatePicker';
 
 async function fn(action: string, body: Record<string, any> = {}) {
@@ -59,8 +59,17 @@ export default function AdminLandingTemplates() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
           {data.templates.map((t) => (
             <div key={t.id} className="overflow-hidden rounded-xl border bg-card">
-              <div className="flex h-28 w-full items-center justify-center" style={{ background: t.swatch_color }}>
-                <LayoutTemplate className="h-8 w-8 text-white/80" />
+              <div
+                className="flex h-28 w-full flex-col items-start justify-center gap-0.5 overflow-hidden px-3 py-2"
+                style={{ background: t.preview?.background || t.swatch_color, color: t.preview?.color || '#fff' }}
+              >
+                {t.preview?.eyebrow && (
+                  <span className="text-[9px] font-semibold uppercase tracking-wide opacity-80">{t.preview.eyebrow}</span>
+                )}
+                <span className="line-clamp-2 text-xs font-bold leading-tight">{t.preview?.heading || t.name}</span>
+                {t.preview?.subheading && (
+                  <span className="line-clamp-1 text-[10px] opacity-85">{t.preview.subheading}</span>
+                )}
               </div>
               <div className="space-y-2 p-3">
                 <div>
