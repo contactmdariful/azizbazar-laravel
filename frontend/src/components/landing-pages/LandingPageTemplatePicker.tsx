@@ -127,14 +127,6 @@ export function LandingPageTemplatePicker({ onCreated, showAiStart }: { onCreate
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const createFromBlank = async () => {
-    setBusy(true);
-    try {
-      const r = await fn('create', { title: 'নতুন ল্যান্ডিং পেজ' });
-      onCreated(r.page.id);
-    } catch (e: any) { alert(e?.message || 'Could not create'); } finally { setBusy(false); }
-  };
-
   const createFromTemplate = async () => {
     if (!picking) return;
     setBusy(true);
@@ -160,11 +152,8 @@ export function LandingPageTemplatePicker({ onCreated, showAiStart }: { onCreate
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">একটি টেমপ্লেট বেছে নিন, অথবা খালি পেজ থেকে শুরু করুন</p>
-        <div className="flex items-center gap-2">
-          {showAiStart && <AiStart onCreated={onCreated} />}
-          <Button size="sm" variant="outline" disabled={busy} onClick={createFromBlank}>খালি পেজ</Button>
-        </div>
+        <p className="text-sm font-medium">একটি টেমপ্লেট বেছে নিন (একদম খালি পেজ থেকে শুরু করতে চাইলে নিচে "Blank" বেছে নিন) — সবকিছু পরে বিল্ডারে এডিট করা যাবে</p>
+        {showAiStart && <AiStart onCreated={onCreated} />}
       </div>
       {isLoading ? (
         <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>

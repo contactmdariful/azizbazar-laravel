@@ -294,15 +294,16 @@ class LandingPagesTest extends TestCase
         }
     }
 
-    public function test_batch_two_templates_bring_the_library_to_all_twenty_five_and_are_editable(): void
+    public function test_batch_two_templates_bring_the_library_to_all_twenty_five_plus_blank_and_are_editable(): void
     {
         // Phase 7.3b: the remaining 15 mockups were converted in a second migration. Sample-verify
         // a structurally distinct subset: a size/variant-style page (nida-khimar), two dark-theme
         // pages (cordless-trimmer, amoled-smartwatch), a multi-item bundle (family-bulk-pack), and
-        // a spec/stats-style page (wifi-security-camera) -- plus confirm the full count is now 25.
+        // a spec/stats-style page (wifi-security-camera) -- plus confirm the full count is now 26
+        // (the 25 named archetypes plus the seeded 'blank' template, 2026_12_24_000007).
         $ah = $this->admin();
         $list = $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'], $ah)->assertOk();
-        $this->assertCount(25, $list->json('templates'));
+        $this->assertCount(26, $list->json('templates'));
 
         $phoneSuffix = 500;
         foreach (['nida-khimar', 'cordless-trimmer', 'amoled-smartwatch', 'family-bulk-pack', 'wifi-security-camera'] as $slug) {
@@ -349,13 +350,15 @@ class LandingPagesTest extends TestCase
         // caused that on the live database, this migration is meant to make the end state
         // unconditional. Simulate both the "nothing missing" case (must be a safe no-op) and the
         // "some rows are missing" case (must refill exactly the gap, by slug, with no duplicates).
-        $this->assertCount(25, DB::table('landing_page_templates')->get());
+        // 26 = the 25 named archetypes + the seeded 'blank' template (2026_12_24_000007); this
+        // migration only ever touches the 25 named ones, so 'blank' rides along unaffected throughout.
+        $this->assertCount(26, DB::table('landing_page_templates')->get());
 
         $migration = require base_path('database/migrations/2026_12_24_000003_reseed_landing_page_templates_idempotent.php');
 
         // Case 1: table already complete -- running it again must change nothing.
         $migration->up();
-        $this->assertCount(25, DB::table('landing_page_templates')->get());
+        $this->assertCount(26, DB::table('landing_page_templates')->get());
         $this->assertSame(1, DB::table('landing_page_templates')->where('slug', 'grocery-honey')->count());
 
         // Case 2: simulate the live symptom -- delete a few rows (as if they'd never made it in),
@@ -363,11 +366,11 @@ class LandingPagesTest extends TestCase
         // and touches nothing else.
         $untouchedTree = DB::table('landing_page_templates')->where('slug', 'ethnic-saree')->value('tree');
         DB::table('landing_page_templates')->whereIn('slug', ['grocery-honey', 'casual-footwear'])->delete();
-        $this->assertCount(23, DB::table('landing_page_templates')->get());
+        $this->assertCount(24, DB::table('landing_page_templates')->get());
 
         $migration->up();
 
-        $this->assertCount(25, DB::table('landing_page_templates')->get());
+        $this->assertCount(26, DB::table('landing_page_templates')->get());
         $this->assertSame(1, DB::table('landing_page_templates')->where('slug', 'grocery-honey')->count());
         $this->assertSame(1, DB::table('landing_page_templates')->where('slug', 'casual-footwear')->count());
         // A slug that was never missing must be completely untouched by the refill.
@@ -378,7 +381,7 @@ class LandingPagesTest extends TestCase
         // Refilled rows must be genuinely usable, not placeholder/empty trees.
         $ah = $this->admin();
         $list = $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'], $ah)->assertOk();
-        $this->assertCount(25, $list->json('templates'));
+        $this->assertCount(26, $list->json('templates'));
         $templateId = DB::table('landing_page_templates')->where('slug', 'grocery-honey')->value('id');
         $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $templateId], $ah)->assertOk();
         $tree = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $create->json('page.id')], $ah)->json('page.tree');
@@ -435,6 +438,68 @@ class LandingPagesTest extends TestCase
         $this->assertSame(1, $templateRow['pages']);
         $this->assertSame(2, $templateRow['views']);
         $this->assertSame(1, $templateRow['orders']);
+    }
+
+    /**
+     * Zabely parity (2026_12_24_000007): a genuinely blank starting point -- "Start from an empty
+     * page with just the order form" -- must exist as a real, last-sorted template card in the
+     * same grid as every other template, go through the identical create_from_template deep-copy
+     * path (no special-casing), and its tree must contain nothing but a single orderform block.
+     */
+    public function test_blank_template_is_a_real_last_sorted_template_seeding_just_an_orderform_block(): void
+    {
+        $ah = $this->admin();
+        $list = $this->postJson('/api/functions/landing-pages', ['action' => 'templates_list'], $ah)->assertOk();
+        $templates = $list->json('templates');
+        $this->assertSame('blank', end($templates)['slug'], 'Blank must sort last, matching Zabely\'s grid');
+
+        $blank = collect($templates)->firstWhere('slug', 'blank');
+        $this->assertSame('Blank', $blank['name']);
+
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create_from_template', 'template_id' => $blank['id'], 'title' => 'My Blank Page'], $ah)->assertOk();
+        $pageId = $create->json('page.id');
+
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $pageId], $ah)->assertOk();
+        $tree = $get->json('page.tree');
+        $this->assertCount(1, $tree, 'blank-sourced page must contain nothing but the order form');
+        $this->assertSame('orderform', $tree[0]['type']);
+
+        // Fully usable end-to-end, same as any template-sourced page: attach a product, publish,
+        // and complete a real checkout against it.
+        $p1 = $this->product('Prod for blank', 500);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $pageId, 'products' => [['product_id' => $p1, 'quantity' => 1]]], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $pageId], $ah)->assertOk();
+        $publicSlug = DB::table('landing_pages')->where('id', $pageId)->value('slug');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $publicSlug])->assertOk();
+        $checkout = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'checkout', 'slug' => $publicSlug, 'customer_name' => 'C', 'customer_phone' => '01911100777',
+            'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+        ])->assertOk();
+        $this->assertNotNull($checkout->json('order_number'));
+
+        // A page can still freely add every other block type on top of the blank start -- the
+        // palette must not restrict what's reachable just because the page started empty.
+        $allBlockTypes = ['hero', 'text', 'image', 'button', 'countdown', 'price', 'testimonial', 'faq', 'trustbadges', 'productcard', 'orderform', 'spacer', 'columns', 'divider', 'gallery', 'video', 'iconbox', 'stats', 'tabs', 'testimonialcarousel', 'socialproofbar', 'sharebar', 'pricingtable', 'stickycta', 'badge', 'beforeafter', 'statgauge', 'problemsolution', 'numberedfeatures', 'comparisontable'];
+        $extended = array_merge($tree, array_map(fn ($t) => ['id' => "x-{$t}", 'type' => $t, 'props' => [], 'style' => ['base' => []]], $allBlockTypes));
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $pageId, 'tree' => $extended], $ah)->assertOk();
+        $reGet = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $pageId], $ah)->assertOk();
+        $this->assertCount(1 + count($allBlockTypes), $reGet->json('page.tree'));
+    }
+
+    /**
+     * A legacy page whose saved tree is an empty array (e.g. created before 2026_12_24_000007, or
+     * via the raw `create` action with no tree/template at all) must open to just the order form in
+     * the builder -- never the old 6-block starter kit. This is a frontend-only concern
+     * (LandingPageBuilder's `tree.length ? tree : defaultTree()` fallback in types.ts), verified
+     * here at the API boundary: a bare `create` call still persists a truly empty tree server-side,
+     * exactly as before -- the "never actually blank" bug was in the frontend fallback, not here.
+     */
+    public function test_bare_create_with_no_tree_persists_a_genuinely_empty_tree(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Bare Page'], $ah)->assertOk();
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $create->json('page.id')], $ah)->assertOk();
+        $this->assertSame([], $get->json('page.tree'));
     }
 
     private function staff(string $role = 'support'): array

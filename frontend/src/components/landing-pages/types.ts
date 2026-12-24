@@ -135,13 +135,12 @@ export function defaultBlock(type: BlockType): Block {
   return { id: `b${Date.now()}${Math.random().toString(36).slice(2, 7)}`, type, props: defaultPropsFor(type), style: { base: { textAlign: 'center' } } };
 }
 
+// Zabely's own "Blank" template is genuinely minimal ("Start from an empty page with just the
+// order form" -- frontend/src/lib/lp/presets.ts in the reference clone: `build: () =>
+// [orderSection(), footer()]`). This used to be a 6-block starter kit (hero/productcard/price/
+// countdown/trustbadges/orderform), which was never actually blank -- fixed to match: a page with
+// a genuinely empty saved tree now falls back to just the order form, same as the seeded 'blank'
+// landing_page_templates row (2026_12_24_000007) that `create_from_template` copies from.
 export function defaultTree(): Block[] {
-  return [
-    defaultBlock('hero'),
-    { ...defaultBlock('productcard') },
-    { ...defaultBlock('price') },
-    { ...defaultBlock('countdown') },
-    { ...defaultBlock('trustbadges') },
-    { ...defaultBlock('orderform') },
-  ];
+  return [{ ...defaultBlock('orderform') }];
 }
