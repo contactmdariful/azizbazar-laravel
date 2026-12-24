@@ -372,6 +372,120 @@ function StickyCtaBlock({ props }: { props: any }) {
   );
 }
 
+function BadgeBlock({ props }: { props: any }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-sm font-bold text-primary">
+      {props.icon && <span>{props.icon}</span>}
+      {props.text || 'ব্যাজ'}
+    </span>
+  );
+}
+
+function BeforeAfterBlock({ props }: { props: any }) {
+  const [pos, setPos] = useState(50);
+  if (!props.beforeUrl && !props.afterUrl) return null;
+  return (
+    <div className="mx-auto w-full max-w-md">
+      <div className="relative aspect-square select-none overflow-hidden rounded-xl border bg-muted">
+        {props.beforeUrl && <img src={props.beforeUrl} alt={props.beforeLabel || 'আগে'} className="absolute inset-0 h-full w-full object-cover" draggable={false} />}
+        {props.afterUrl && (
+          <div className="absolute inset-0 overflow-hidden" style={{ width: `${pos}%` }}>
+            <img src={props.afterUrl} alt={props.afterLabel || 'পরে'} className="h-full object-cover" style={{ width: `${100 / (pos / 100 || 1)}%`, maxWidth: 'none' }} draggable={false} />
+          </div>
+        )}
+        <div className="absolute inset-y-0 w-0.5 bg-white shadow" style={{ left: `${pos}%` }}>
+          <div className="absolute top-1/2 left-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-xs shadow">↔</div>
+        </div>
+        <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">{props.beforeLabel || 'আগে'}</span>
+        <span className="absolute bottom-2 right-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">{props.afterLabel || 'পরে'}</span>
+      </div>
+      <input type="range" min={0} max={100} value={pos} onChange={(e) => setPos(Number(e.target.value))} className="mt-3 w-full" aria-label="before/after slider" />
+    </div>
+  );
+}
+
+function StatGaugeBlock({ props }: { props: any }) {
+  const target = Math.max(0, Math.min(100, Number(props.value) || 0));
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const steps = 30; let i = 0;
+    const t = setInterval(() => { i += 1; setShown(Math.round((target * i) / steps)); if (i >= steps) clearInterval(t); }, 25);
+    return () => clearInterval(t);
+  }, [target]);
+  const deg = Math.round((shown / 100) * 360);
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <div className="relative flex h-32 w-32 items-center justify-center rounded-full" style={{ background: `conic-gradient(hsl(var(--primary)) ${deg}deg, hsl(var(--muted)) ${deg}deg)` }}>
+        <div className="flex h-24 w-24 items-center justify-center rounded-full bg-background">
+          <span className="text-2xl font-extrabold tabular-nums">{shown}{props.suffix ?? '%'}</span>
+        </div>
+      </div>
+      {props.label && <p className="text-sm font-medium text-muted-foreground">{props.label}</p>}
+    </div>
+  );
+}
+
+function ProblemSolutionBlock({ props }: { props: any }) {
+  return (
+    <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center">
+        <span className="text-3xl">{props.problemIcon || '😩'}</span>
+        <p className="mt-2 font-bold text-destructive">{props.problemHeading || 'সমস্যা'}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{props.problemText}</p>
+      </div>
+      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-center">
+        <span className="text-3xl">{props.solutionIcon || '✅'}</span>
+        <p className="mt-2 font-bold text-primary">{props.solutionHeading || 'সমাধান'}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{props.solutionText}</p>
+      </div>
+    </div>
+  );
+}
+
+function NumberedFeaturesBlock({ props }: { props: any }) {
+  const items: Array<{ number: string; category?: string; heading: string; text?: string }> = Array.isArray(props.items) ? props.items : [];
+  return (
+    <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {items.map((it, i) => (
+        <div key={i} className="rounded-lg border p-4">
+          <p className="text-3xl font-extrabold text-primary/30">{it.number}</p>
+          {it.category && <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{it.category}</p>}
+          <p className="mt-1 font-bold">{it.heading}</p>
+          {it.text && <p className="mt-1 text-sm text-muted-foreground">{it.text}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ComparisonTableBlock({ props }: { props: any }) {
+  const columns: string[] = Array.isArray(props.columns) ? props.columns : [];
+  const rows: Array<{ label: string; values: boolean[] }> = Array.isArray(props.rows) ? props.rows : [];
+  if (!columns.length || !rows.length) return null;
+  return (
+    <div className="w-full overflow-x-auto">
+      <table className="w-full min-w-[320px] text-sm">
+        <thead>
+          <tr className="border-b">
+            <th className="p-2 text-left" />
+            {columns.map((c, i) => <th key={i} className={`p-2 text-center font-bold ${i === 0 ? 'text-primary' : 'text-muted-foreground'}`}>{c}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-b last:border-0">
+              <td className="p-2 text-left font-medium">{r.label}</td>
+              {(r.values || []).map((v, j) => (
+                <td key={j} className="p-2 text-center">{v ? <span className="text-primary">✓</span> : <span className="text-muted-foreground/50">✕</span>}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export interface LpGlobalSettings {
   sticky_bar_enabled: boolean; sticky_bar_text: string;
   whatsapp_number: string; whatsapp_message: string; call_number: string;
@@ -474,6 +588,12 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
       {b.type === 'stickycta' && <StickyCtaBlock props={b.props} />}
       {b.type === 'columns' && <ColumnsBlock props={b.props} ctx={ctx} />}
       {b.type === 'tabs' && <TabsBlock props={b.props} ctx={ctx} />}
+      {b.type === 'badge' && <BadgeBlock props={b.props} />}
+      {b.type === 'beforeafter' && <BeforeAfterBlock props={b.props} />}
+      {b.type === 'statgauge' && <StatGaugeBlock props={b.props} />}
+      {b.type === 'problemsolution' && <ProblemSolutionBlock props={b.props} />}
+      {b.type === 'numberedfeatures' && <NumberedFeaturesBlock props={b.props} />}
+      {b.type === 'comparisontable' && <ComparisonTableBlock props={b.props} />}
     </div>
   );
 }

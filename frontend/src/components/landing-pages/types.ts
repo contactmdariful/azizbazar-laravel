@@ -6,7 +6,9 @@ export type BlockType =
   | 'testimonial' | 'faq' | 'trustbadges' | 'productcard' | 'orderform' | 'spacer'
   // Sub-phase 2 additions — layout primitives, media, content, social proof, commerce-adjacent:
   | 'columns' | 'divider' | 'gallery' | 'video' | 'iconbox' | 'stats' | 'tabs'
-  | 'testimonialcarousel' | 'socialproofbar' | 'sharebar' | 'pricingtable' | 'stickycta';
+  | 'testimonialcarousel' | 'socialproofbar' | 'sharebar' | 'pricingtable' | 'stickycta'
+  // Sub-phase 3 additions — Zabely parity (Performance, Templates and builder-palette audit):
+  | 'badge' | 'beforeafter' | 'statgauge' | 'problemsolution' | 'numberedfeatures' | 'comparisontable';
 
 export interface BlockStyle {
   color?: string;
@@ -55,7 +57,24 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   sharebar: 'Share / follow icons',
   pricingtable: 'Pricing table',
   stickycta: 'Sticky CTA bar',
+  badge: 'Badge',
+  beforeafter: 'Before / After slider',
+  statgauge: 'Stat gauge',
+  problemsolution: 'Problem → Solution',
+  numberedfeatures: 'Numbered feature list',
+  comparisontable: 'Comparison table',
 };
+
+// Grouped palette (matches Zabely's BASIC/PRODUCT/CONTENT grouping) — purely a display grouping for
+// the builder's "Add block" panel; the tree itself stays a flat, ungrouped array of block types.
+export const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
+  { label: 'BASIC', types: ['hero', 'text', 'image', 'button', 'spacer', 'divider', 'columns', 'tabs', 'video', 'gallery'] },
+  { label: 'PRODUCT', types: ['productcard', 'orderform', 'price', 'pricingtable', 'countdown', 'stickycta'] },
+  { label: 'CONTENT', types: [
+    'testimonial', 'testimonialcarousel', 'faq', 'trustbadges', 'iconbox', 'stats', 'socialproofbar', 'sharebar',
+    'badge', 'beforeafter', 'statgauge', 'problemsolution', 'numberedfeatures', 'comparisontable',
+  ] },
+];
 
 // Block types that hold nested child blocks inside their own props (a lightweight
 // "container" system — the top-level tree stays a flat array, nesting is per-column
@@ -88,6 +107,26 @@ export function defaultPropsFor(type: BlockType): Record<string, any> {
     case 'sharebar': return { label: 'শেয়ার করুন', platforms: ['facebook', 'whatsapp', 'messenger'] };
     case 'pricingtable': return { tiers: [{ name: 'একটি প্যাকেট', price: 590, features: ['১টি প্রোডাক্ট', 'স্ট্যান্ডার্ড ডেলিভারি'], highlighted: false }, { name: 'কম্বো অফার', price: 990, features: ['২টি প্রোডাক্ট', 'ফ্রি ডেলিভারি', 'উপহার বক্স'], highlighted: true }] };
     case 'stickycta': return { text: 'এখনই অর্ডার করুন', href: '#order' };
+    case 'badge': return { text: 'বেস্ট সেলার', icon: '🏆' };
+    case 'beforeafter': return { beforeUrl: '', afterUrl: '', beforeLabel: 'আগে', afterLabel: 'পরে' };
+    case 'statgauge': return { value: 88, suffix: '%', label: 'গ্রাহক সন্তুষ্টি' };
+    case 'problemsolution': return {
+      problemIcon: '😩', problemHeading: 'সমস্যা', problemText: 'যে সমস্যার কারণে গ্রাহকরা কষ্ট পাচ্ছেন তা এখানে লিখুন।',
+      solutionIcon: '✅', solutionHeading: 'সমাধান', solutionText: 'আপনার প্রোডাক্ট কীভাবে এই সমস্যার সমাধান করে তা এখানে লিখুন।',
+    };
+    case 'numberedfeatures': return { items: [
+      { number: '০১', category: 'উপাদান', heading: 'প্রথম ফিচার', text: 'সংক্ষিপ্ত বিবরণ এখানে লিখুন।' },
+      { number: '০২', category: 'গুণগত মান', heading: 'দ্বিতীয় ফিচার', text: 'সংক্ষিপ্ত বিবরণ এখানে লিখুন।' },
+      { number: '০৩', category: 'নিশ্চয়তা', heading: 'তৃতীয় ফিচার', text: 'সংক্ষিপ্ত বিবরণ এখানে লিখুন।' },
+    ] };
+    case 'comparisontable': return {
+      columns: ['আমাদের প্রোডাক্ট', 'অন্যান্য'],
+      rows: [
+        { label: 'অরিজিনাল উপাদান', values: [true, false] },
+        { label: '৭ দিনের রিটার্ন পলিসি', values: [true, false] },
+        { label: 'ক্যাশ অন ডেলিভারি', values: [true, true] },
+      ],
+    };
     default: return {};
   }
 }

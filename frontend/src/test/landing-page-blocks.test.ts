@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { defaultBlock, defaultPropsFor, CONTAINER_TYPES, BLOCK_LABELS, BlockType } from '@/components/landing-pages/types';
+import { defaultBlock, defaultPropsFor, CONTAINER_TYPES, BLOCK_LABELS, BLOCK_GROUPS, BlockType } from '@/components/landing-pages/types';
 
 const ALL_TYPES: BlockType[] = [
   'hero', 'text', 'image', 'button', 'countdown', 'price',
   'testimonial', 'faq', 'trustbadges', 'productcard', 'orderform', 'spacer',
   'columns', 'divider', 'gallery', 'video', 'iconbox', 'stats', 'tabs',
   'testimonialcarousel', 'socialproofbar', 'sharebar', 'pricingtable', 'stickycta',
+  'badge', 'beforeafter', 'statgauge', 'problemsolution', 'numberedfeatures', 'comparisontable',
 ];
 
 describe('landing page block defaults', () => {
@@ -51,5 +52,52 @@ describe('landing page block defaults', () => {
   it('pricingtable block seeds a highlighted combo tier', () => {
     const props = defaultPropsFor('pricingtable');
     expect(props.tiers.some((t: any) => t.highlighted)).toBe(true);
+  });
+
+  // Sub-phase 3 (Zabely parity) block types.
+  it('statgauge block clamps to a 0-100 percentage shape', () => {
+    const props = defaultPropsFor('statgauge');
+    expect(props.value).toBeGreaterThanOrEqual(0);
+    expect(props.value).toBeLessThanOrEqual(100);
+    expect(typeof props.label).toBe('string');
+  });
+
+  it('beforeafter block seeds both image slots and labels', () => {
+    const props = defaultPropsFor('beforeafter');
+    expect(props).toHaveProperty('beforeUrl');
+    expect(props).toHaveProperty('afterUrl');
+    expect(props.beforeLabel).toBeTruthy();
+    expect(props.afterLabel).toBeTruthy();
+  });
+
+  it('problemsolution block seeds both sides with heading and text', () => {
+    const props = defaultPropsFor('problemsolution');
+    expect(props.problemHeading).toBeTruthy();
+    expect(props.problemText).toBeTruthy();
+    expect(props.solutionHeading).toBeTruthy();
+    expect(props.solutionText).toBeTruthy();
+  });
+
+  it('numberedfeatures block seeds at least two numbered items', () => {
+    const props = defaultPropsFor('numberedfeatures');
+    expect(props.items.length).toBeGreaterThanOrEqual(2);
+    for (const it of props.items) { expect(it.number).toBeTruthy(); expect(it.heading).toBeTruthy(); }
+  });
+
+  it('comparisontable block seeds matching column and row-value lengths', () => {
+    const props = defaultPropsFor('comparisontable');
+    expect(props.columns.length).toBeGreaterThanOrEqual(2);
+    for (const row of props.rows) expect(row.values).toHaveLength(props.columns.length);
+  });
+
+  it('badge block seeds non-empty default text', () => {
+    expect(defaultPropsFor('badge').text).toBeTruthy();
+  });
+
+  it('BLOCK_GROUPS covers every block type exactly once, matching the BASIC/PRODUCT/CONTENT palette grouping Zabely uses', () => {
+    const grouped = BLOCK_GROUPS.flatMap((g) => g.types);
+    expect(new Set(grouped)).toEqual(new Set(ALL_TYPES));
+    expect(grouped).toHaveLength(ALL_TYPES.length); // no duplicates across groups
+    expect(BLOCK_GROUPS.map((g) => g.label)).toEqual(['BASIC', 'PRODUCT', 'CONTENT']);
   });
 });

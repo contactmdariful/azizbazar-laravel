@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2 } from 'lucide-react';
-import { Block, BlockType, BLOCK_LABELS, CONTAINER_TYPES, defaultBlock, defaultTree } from './types';
+import { Block, BlockType, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree } from './types';
 import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
 import { DevicePreviewFrame } from './DevicePreviewFrame';
 
@@ -208,6 +208,76 @@ function ContentFields({ block, onChange }: { block: Block; onChange: (props: Re
     case 'productcard':
     case 'orderform':
       return <p className="text-sm text-muted-foreground">এই ব্লকটি স্বয়ংক্রিয়ভাবে পেজের সাথে যুক্ত প্রোডাক্ট থেকে তৈরি হয় — এখানে এডিট করার কিছু নেই, শুধু স্টাইল পরিবর্তন করা যাবে।</p>;
+    case 'badge':
+      return <div className="space-y-2"><Input placeholder="Icon (emoji, optional)" value={p.icon || ''} onChange={(e) => set('icon', e.target.value)} /><Input placeholder="Badge text" value={p.text || ''} onChange={(e) => set('text', e.target.value)} /></div>;
+    case 'beforeafter':
+      return <div className="space-y-2">
+        <Input placeholder="Before image URL" value={p.beforeUrl || ''} onChange={(e) => set('beforeUrl', e.target.value)} />
+        <Input placeholder="After image URL" value={p.afterUrl || ''} onChange={(e) => set('afterUrl', e.target.value)} />
+        <div className="grid grid-cols-2 gap-2">
+          <Input placeholder="Before label" value={p.beforeLabel || ''} onChange={(e) => set('beforeLabel', e.target.value)} />
+          <Input placeholder="After label" value={p.afterLabel || ''} onChange={(e) => set('afterLabel', e.target.value)} />
+        </div>
+      </div>;
+    case 'statgauge':
+      return <div className="space-y-2">
+        <Input type="number" min={0} max={100} placeholder="Value (0-100)" value={p.value ?? 88} onChange={(e) => set('value', Number(e.target.value))} />
+        <Input placeholder="Suffix (default %)" value={p.suffix ?? ''} onChange={(e) => set('suffix', e.target.value)} />
+        <Input placeholder="Label" value={p.label || ''} onChange={(e) => set('label', e.target.value)} />
+      </div>;
+    case 'problemsolution':
+      return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5 rounded border p-2">
+          <p className="text-xs font-semibold text-muted-foreground">সমস্যা</p>
+          <Input placeholder="Icon (emoji)" value={p.problemIcon || ''} onChange={(e) => set('problemIcon', e.target.value)} />
+          <Input placeholder="Heading" value={p.problemHeading || ''} onChange={(e) => set('problemHeading', e.target.value)} />
+          <Textarea placeholder="Text" value={p.problemText || ''} onChange={(e) => set('problemText', e.target.value)} rows={2} />
+        </div>
+        <div className="space-y-1.5 rounded border p-2">
+          <p className="text-xs font-semibold text-muted-foreground">সমাধান</p>
+          <Input placeholder="Icon (emoji)" value={p.solutionIcon || ''} onChange={(e) => set('solutionIcon', e.target.value)} />
+          <Input placeholder="Heading" value={p.solutionHeading || ''} onChange={(e) => set('solutionHeading', e.target.value)} />
+          <Textarea placeholder="Text" value={p.solutionText || ''} onChange={(e) => set('solutionText', e.target.value)} rows={2} />
+        </div>
+      </div>;
+    case 'numberedfeatures': {
+      const items: Array<{ number: string; category?: string; heading: string; text?: string }> = p.items || [];
+      return <div className="space-y-2">
+        {items.map((it, i) => (
+          <div key={i} className="space-y-1 rounded border p-2">
+            <div className="grid grid-cols-2 gap-1">
+              <Input placeholder="Number (e.g. ০১)" value={it.number} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], number: e.target.value }; set('items', n); }} />
+              <Input placeholder="Category" value={it.category || ''} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], category: e.target.value }; set('items', n); }} />
+            </div>
+            <Input placeholder="Heading" value={it.heading} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], heading: e.target.value }; set('items', n); }} />
+            <Textarea placeholder="Text" value={it.text || ''} onChange={(e) => { const n = [...items]; n[i] = { ...n[i], text: e.target.value }; set('items', n); }} rows={2} />
+            <Button type="button" size="sm" variant="ghost" onClick={() => set('items', items.filter((_, j) => j !== i))}>Remove</Button>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => set('items', [...items, { number: String(items.length + 1).padStart(2, '0'), category: '', heading: '', text: '' }])}><Plus className="mr-1 h-3 w-3" />Add feature</Button>
+      </div>;
+    }
+    case 'comparisontable': {
+      const columns: string[] = p.columns || [];
+      const rows: Array<{ label: string; values: boolean[] }> = p.rows || [];
+      return <div className="space-y-2">
+        <Textarea placeholder="Column headers, one per line (first = your product)" value={columns.join('\n')} onChange={(e) => set('columns', e.target.value.split('\n'))} rows={2} />
+        {rows.map((r, i) => (
+          <div key={i} className="space-y-1 rounded border p-2">
+            <Input placeholder="Row label" value={r.label} onChange={(e) => { const n = [...rows]; n[i] = { ...n[i], label: e.target.value }; set('rows', n); }} />
+            <div className="flex flex-wrap gap-2">
+              {columns.map((c, ci) => (
+                <label key={ci} className="flex items-center gap-1 text-xs">
+                  <input type="checkbox" checked={!!r.values?.[ci]} onChange={(e) => { const n = [...rows]; const vals = [...(r.values || [])]; vals[ci] = e.target.checked; n[i] = { ...n[i], values: vals }; set('rows', n); }} />{c || `Col ${ci + 1}`}
+                </label>
+              ))}
+            </div>
+            <Button type="button" size="sm" variant="ghost" onClick={() => set('rows', rows.filter((_, j) => j !== i))}>Remove row</Button>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => set('rows', [...rows, { label: '', values: columns.map(() => false) }])}><Plus className="mr-1 h-3 w-3" />Add row</Button>
+      </div>;
+    }
     default:
       return null;
   }
@@ -238,12 +308,9 @@ function StyleFields({ block, breakpoint, onChange }: { block: Block; breakpoint
   );
 }
 
-const BLOCK_TYPES: BlockType[] = [
-  'hero', 'text', 'image', 'button', 'countdown', 'price',
-  'testimonial', 'faq', 'trustbadges', 'productcard', 'orderform', 'spacer',
-  'columns', 'divider', 'gallery', 'video', 'iconbox', 'stats', 'tabs',
-  'testimonialcarousel', 'socialproofbar', 'sharebar', 'pricingtable', 'stickycta',
-];
+// Flat list derived from BLOCK_GROUPS — used where the palette's category headers don't matter
+// (e.g. drag/drop type validation). The palette itself renders BLOCK_GROUPS directly, below.
+const BLOCK_TYPES: BlockType[] = BLOCK_GROUPS.flatMap((g) => g.types);
 
 export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string; isAdmin: boolean; onBack: () => void }) {
   const { data, isLoading } = useQuery({ queryKey: ['landing-page', pageId], queryFn: () => fn('get', { id: pageId }) });
@@ -383,17 +450,22 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         {/* Add block sidebar */}
         <div className="space-y-1 rounded-lg border p-2">
           <p className="mb-1 px-1 text-xs font-semibold uppercase text-muted-foreground">Add block</p>
-          {BLOCK_TYPES.map((t) => (
-            <Button
-              key={t}
-              variant="outline"
-              size="sm"
-              draggable
-              onDragStart={(e) => { setDragNewType(t); e.dataTransfer.effectAllowed = 'copy'; }}
-              onDragEnd={() => setDragNewType(null)}
-              className="w-full cursor-grab justify-start active:cursor-grabbing"
-              onClick={() => addBlock(t)}
-            ><Plus className="mr-1 h-3 w-3" />{BLOCK_LABELS[t]}</Button>
+          {BLOCK_GROUPS.map((group) => (
+            <div key={group.label} className="mb-2">
+              <p className="mb-1 mt-2 px-1 text-[10px] font-bold tracking-wider text-muted-foreground/70">{group.label}</p>
+              {group.types.map((t) => (
+                <Button
+                  key={t}
+                  variant="outline"
+                  size="sm"
+                  draggable
+                  onDragStart={(e) => { setDragNewType(t); e.dataTransfer.effectAllowed = 'copy'; }}
+                  onDragEnd={() => setDragNewType(null)}
+                  className="w-full cursor-grab justify-start active:cursor-grabbing"
+                  onClick={() => addBlock(t)}
+                ><Plus className="mr-1 h-3 w-3" />{BLOCK_LABELS[t]}</Button>
+              ))}
+            </div>
           ))}
           <p className="px-1 text-[11px] text-muted-foreground">ক্লিক করলে শেষে যোগ হবে, অথবা টেনে এনে পেজের নির্দিষ্ট জায়গায় ছেড়ে দিন।</p>
           <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Products / Combo</p>
