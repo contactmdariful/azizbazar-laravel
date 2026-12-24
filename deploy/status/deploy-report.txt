@@ -1,4 +1,4 @@
-# Deploy report 2026-12-24T08:29:35Z commit 31787eb
+# Deploy report 2026-12-24T09:08:29Z commit a728753
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -7,21 +7,24 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Running migrations.  
 
-  2026_12_24_000006_landing_pages_global_settings_and_trash ..... 18.41ms DONE
+  2026_12_24_000007_landing_page_ab_tests ....................... 19.47ms FAIL
 
+In Connection.php line 856:
+                                                                               
+  SQLSTATE[HY000]: General error: 1553 Cannot drop index 'landing_page_views_  
+  page_id_day_unique': needed in a foreign key constraint (Connection: mariad  
+  b, Host: localhost, Port: 3306, Database: zabelyco_azizbazar, SQL: alter ta  
+  ble `landing_page_views` drop index `landing_page_views_page_id_day_unique`  
+  )                                                                            
+                                                                               
 
-   INFO  Configuration cached successfully.  
+In Connection.php line 603:
+                                                                               
+  SQLSTATE[HY000]: General error: 1553 Cannot drop index 'landing_page_views_  
+  page_id_day_unique': needed in a foreign key constraint                      
+                                                                               
 
-
-   INFO  Routes cached successfully.  
-
-
-   INFO  Events cached successfully.  
-
-MIGRATIONS: 99 ran
-CRON=not installed (staging: old system still owns courier sync and SMS)
-INSTALL_OK
-exit=0
+exit=1
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
 /api/health -> 200 application/json
 / -> 200 text/html
