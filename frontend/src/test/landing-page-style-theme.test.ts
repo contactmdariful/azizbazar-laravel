@@ -1,0 +1,69 @@
+import { describe, it, expect } from 'vitest';
+import { styleToCss } from '@/components/landing-pages/LandingPageRenderer';
+import { THEME_TOKEN_LABELS, LandingPageTheme } from '@/components/landing-pages/types';
+
+// Elementor-style customization audit (see claude/reseller-pos-subscription-landingpage-plan.md,
+// ধাপ ২১): the builder's per-block style was missing margin, font-family, border colour/width,
+// box-shadow and opacity -- these were added additively to BlockStyle/styleToCss so every existing
+// saved page (which only ever set the older fields) keeps rendering identically.
+
+describe('landing page block style -> CSS (extended Elementor-style controls)', () => {
+  it('emits nothing for an empty style (unchanged behaviour)', () => {
+    expect(styleToCss({})).toBe('');
+  });
+
+  it('still emits the original fields exactly as before', () => {
+    const css = styleToCss({ color: '#111', background: '#fff', fontSize: 20, fontWeight: 700, textAlign: 'center', paddingY: 8, paddingX: 12, maxWidth: 640, borderRadius: 6 });
+    expect(css).toContain('color:#111');
+    expect(css).toContain('background:#fff');
+    expect(css).toContain('font-size:clamp(14px,1.25vw,20px)');
+    expect(css).toContain('font-weight:700');
+    expect(css).toContain('text-align:center');
+    expect(css).toContain('padding-top:8px;padding-bottom:8px');
+    expect(css).toContain('padding-left:12px;padding-right:12px');
+    expect(css).toContain('max-width:640px');
+    expect(css).toContain('margin-left:auto;margin-right:auto'); // auto-centering still applies when marginX is unset
+    expect(css).toContain('border-radius:6px');
+  });
+
+  it('emits margin when set, and skips auto-centering when an explicit marginX is given', () => {
+    const css = styleToCss({ maxWidth: 500, marginY: 10, marginX: 0 });
+    expect(css).toContain('margin-top:10px;margin-bottom:10px');
+    expect(css).toContain('margin-left:0px;margin-right:0px');
+    expect(css).not.toContain('margin-left:auto');
+  });
+
+  it('emits font-family verbatim', () => {
+    expect(styleToCss({ fontFamily: "'Hind Siliguri',sans-serif" })).toBe("font-family:'Hind Siliguri',sans-serif");
+  });
+
+  it('emits a solid border using borderWidth/borderColor, with a sensible default colour', () => {
+    expect(styleToCss({ borderWidth: 2 })).toBe('border-width:2px;border-style:solid;border-color:#e5e7eb');
+    expect(styleToCss({ borderWidth: 2, borderColor: '#f00' })).toBe('border-width:2px;border-style:solid;border-color:#f00');
+  });
+
+  it('maps each boxShadow preset to a concrete shadow, and "none" to nothing', () => {
+    expect(styleToCss({ boxShadow: 'none' })).toBe('');
+    expect(styleToCss({ boxShadow: 'sm' })).toContain('box-shadow:0 1px 2px');
+    expect(styleToCss({ boxShadow: 'md' })).toContain('box-shadow:0 4px 10px');
+    expect(styleToCss({ boxShadow: 'lg' })).toContain('box-shadow:0 12px 28px');
+  });
+
+  it('converts opacity 0-100 into a CSS 0-1 value, clamped', () => {
+    expect(styleToCss({ opacity: 50 })).toBe('opacity:0.5');
+    expect(styleToCss({ opacity: 150 })).toBe('opacity:1');
+    expect(styleToCss({ opacity: -10 })).toBe('opacity:0');
+  });
+});
+
+describe('landing page theme colour tokens', () => {
+  it('defines exactly the four tokens: primary, background, text, muted', () => {
+    expect(Object.keys(THEME_TOKEN_LABELS).sort()).toEqual(['background', 'muted', 'primary', 'text']);
+  });
+
+  it('a theme is just a plain optional hex map (page-level, not a block property)', () => {
+    const theme: LandingPageTheme = { primary: '#16a34a' };
+    expect(theme.primary).toBe('#16a34a');
+    expect(theme.background).toBeUndefined();
+  });
+});

@@ -799,4 +799,38 @@ class LandingPagesTest extends TestCase
         $row = collect($stats->json('pages'))->firstWhere('id', $idA);
         $this->assertNull($row['ab_test']);
     }
+
+    // Elementor-style customization audit (ধাপ ২১): page-level reusable "theme colours" tokens —
+    // stored on landing_pages.theme (2026_12_24_000008 migration), decoded back to an object (not a
+    // JSON string) by `get`, round-tripped by `update`, and clearable by sending theme: null.
+    public function test_theme_colours_round_trip_through_create_get_and_update(): void
+    {
+        $ah = $this->admin();
+
+        $create = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'create', 'title' => 'Themed Page', 'theme' => ['primary' => '#16a34a', 'background' => '#ffffff'],
+        ], $ah)->assertOk();
+        $id = $create->json('page.id');
+
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame(['primary' => '#16a34a', 'background' => '#ffffff'], $get->json('page.theme'));
+
+        $this->postJson('/api/functions/landing-pages', [
+            'action' => 'update', 'id' => $id, 'theme' => ['primary' => '#111827', 'text' => '#111827', 'muted' => '#6b7280'],
+        ], $ah)->assertOk();
+        $get2 = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame(['primary' => '#111827', 'text' => '#111827', 'muted' => '#6b7280'], $get2->json('page.theme'));
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'theme' => null], $ah)->assertOk();
+        $get3 = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertNull($get3->json('page.theme'));
+    }
+
+    public function test_a_page_created_without_a_theme_has_a_null_theme(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'No Theme Page'], $ah)->assertOk();
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $create->json('page.id')], $ah)->assertOk();
+        $this->assertNull($get->json('page.theme'));
+    }
 }

@@ -14,7 +14,7 @@ export interface LpProduct {
   image_url?: string | null;
 }
 
-function styleToCss(s: BlockStyle = {}): string {
+export function styleToCss(s: BlockStyle = {}): string {
   const out: string[] = [];
   if (s.color) out.push(`color:${s.color}`);
   if (s.backgroundImage) {
@@ -23,11 +23,24 @@ function styleToCss(s: BlockStyle = {}): string {
   } else if (s.background) out.push(`background:${s.background}`);
   if (s.fontSize) out.push(`font-size:clamp(${Math.max(12, s.fontSize - 6)}px,${(s.fontSize / 16).toFixed(2)}vw,${s.fontSize}px)`);
   if (s.fontWeight) out.push(`font-weight:${s.fontWeight}`);
+  if (s.fontFamily) out.push(`font-family:${s.fontFamily}`);
   if (s.textAlign) out.push(`text-align:${s.textAlign}`);
   if (s.paddingY != null) out.push(`padding-top:${s.paddingY}px;padding-bottom:${s.paddingY}px`);
   if (s.paddingX != null) out.push(`padding-left:${s.paddingX}px;padding-right:${s.paddingX}px`);
-  if (s.maxWidth) out.push(`max-width:${s.maxWidth}px;margin-left:auto;margin-right:auto`);
+  if (s.marginY != null) out.push(`margin-top:${s.marginY}px;margin-bottom:${s.marginY}px`);
+  if (s.marginX != null) out.push(`margin-left:${s.marginX}px;margin-right:${s.marginX}px`);
+  if (s.maxWidth) out.push(`max-width:${s.maxWidth}px`, s.marginX == null ? 'margin-left:auto;margin-right:auto' : '');
   if (s.borderRadius != null) out.push(`border-radius:${s.borderRadius}px`);
+  if (s.borderWidth != null) out.push(`border-width:${s.borderWidth}px`, `border-style:solid`, `border-color:${s.borderColor || '#e5e7eb'}`);
+  if (s.boxShadow && s.boxShadow !== 'none') {
+    const shadows: Record<string, string> = {
+      sm: '0 1px 2px rgba(0,0,0,.06)',
+      md: '0 4px 10px rgba(0,0,0,.10)',
+      lg: '0 12px 28px rgba(0,0,0,.16)',
+    };
+    out.push(`box-shadow:${shadows[s.boxShadow]}`);
+  }
+  if (s.opacity != null) out.push(`opacity:${Math.max(0, Math.min(100, s.opacity)) / 100}`);
   return out.join(';');
 }
 

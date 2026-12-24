@@ -17,12 +17,37 @@ export interface BlockStyle {
   backgroundOverlay?: string; // rgba overlay drawn over backgroundImage
   fontSize?: number; // px
   fontWeight?: number;
+  fontFamily?: string; // CSS font stack, e.g. "'Hind Siliguri', sans-serif"
   textAlign?: 'left' | 'center' | 'right';
   paddingY?: number; // px
   paddingX?: number; // px
+  marginY?: number; // px
+  marginX?: number; // px
   maxWidth?: number; // px
   borderRadius?: number; // px
+  borderWidth?: number; // px
+  borderColor?: string;
+  boxShadow?: 'none' | 'sm' | 'md' | 'lg';
+  opacity?: number; // 0-100
 }
+
+// Page-level reusable colour tokens ("Theme colours") — set once per page, then quick-applied
+// into any block's color/background field from the builder's Style tab. A one-click fill, not a
+// live binding: changing a token here does not retroactively repaint blocks that already used it
+// (see the 2026_12_24_000008 migration note for why a true live-bound token system is deferred).
+export interface LandingPageTheme {
+  primary?: string;
+  background?: string;
+  text?: string;
+  muted?: string;
+}
+
+export const THEME_TOKEN_LABELS: Record<keyof LandingPageTheme, string> = {
+  primary: 'Primary',
+  background: 'Background',
+  text: 'Text',
+  muted: 'Muted',
+};
 
 export interface Block {
   id: string;

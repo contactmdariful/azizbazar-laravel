@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2, Clipboard, ClipboardPaste, Sparkles } from 'lucide-react';
-import { Block, BlockType, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree } from './types';
+import { Block, BlockType, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS } from './types';
 import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
 import { DevicePreviewFrame } from './DevicePreviewFrame';
 
@@ -313,7 +313,32 @@ function ContentFields({ block, onChange }: { block: Block; onChange: (props: Re
   }
 }
 
-function StyleFields({ block, breakpoint, onChange }: { block: Block; breakpoint: 'base' | 'desktop'; onChange: (style: Block['style']) => void }) {
+const FONT_STACKS: Array<[string, string]> = [
+  ["", 'Default'],
+  ["'Hind Siliguri',sans-serif", 'Hind Siliguri'],
+  ["'Noto Sans Bengali',sans-serif", 'Noto Sans Bengali'],
+  ['Georgia,serif', 'Serif'],
+  ["'Courier New',monospace", 'Monospace'],
+];
+
+// Small swatch row next to a colour field — one click fills that field with a page-level theme
+// token's current value (see LandingPageTheme in types.ts). A quick-apply copy, not a live link:
+// editing the theme later does not retroactively repaint blocks already painted from it.
+function ThemeSwatches({ theme, onPick }: { theme: LandingPageTheme; onPick: (hex: string) => void }) {
+  const entries = (Object.keys(THEME_TOKEN_LABELS) as Array<keyof LandingPageTheme>).filter((k) => theme[k]);
+  if (!entries.length) return null;
+  return (
+    <div className="col-span-2 -mt-1 flex flex-wrap items-center gap-1">
+      <span className="text-[10px] text-muted-foreground">থিম:</span>
+      {entries.map((k) => (
+        <button key={k} type="button" title={THEME_TOKEN_LABELS[k]} onClick={() => onPick(theme[k] as string)}
+          className="h-5 w-5 rounded-full border shadow-sm" style={{ background: theme[k] }} />
+      ))}
+    </div>
+  );
+}
+
+function StyleFields({ block, breakpoint, theme, onChange }: { block: Block; breakpoint: 'base' | 'desktop'; theme: LandingPageTheme; onChange: (style: Block['style']) => void }) {
   const cur = breakpoint === 'base' ? block.style.base : (block.style.desktop || {});
   const set = (k: string, v: any) => {
     const next = { ...cur, [k]: v === '' || v == null ? undefined : v };
@@ -323,17 +348,29 @@ function StyleFields({ block, breakpoint, onChange }: { block: Block; breakpoint
     <div className="grid grid-cols-2 gap-2">
       <Input type="color" title="Text color" value={cur.color || '#000000'} onChange={(e) => set('color', e.target.value)} />
       <Input type="color" title="Background" value={cur.background || '#ffffff'} onChange={(e) => set('background', e.target.value)} />
+      <ThemeSwatches theme={theme} onPick={(hex) => set('color', hex)} />
       <Input className="col-span-2" placeholder="Background image URL (optional)" value={cur.backgroundImage || ''} onChange={(e) => set('backgroundImage', e.target.value)} />
       <Input className="col-span-2" placeholder="Overlay color (e.g. rgba(0,0,0,.4))" value={cur.backgroundOverlay || ''} onChange={(e) => set('backgroundOverlay', e.target.value)} />
       <Input type="number" placeholder="Font size (px)" value={cur.fontSize ?? ''} onChange={(e) => set('fontSize', e.target.value ? Number(e.target.value) : undefined)} />
       <Input type="number" placeholder="Font weight" value={cur.fontWeight ?? ''} onChange={(e) => set('fontWeight', e.target.value ? Number(e.target.value) : undefined)} />
+      <select className="col-span-2 rounded-md border px-2 py-2 text-sm" value={cur.fontFamily || ''} onChange={(e) => set('fontFamily', e.target.value || undefined)}>
+        {FONT_STACKS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
       <select className="rounded-md border px-2 py-2 text-sm" value={cur.textAlign || ''} onChange={(e) => set('textAlign', e.target.value || undefined)}>
         <option value="">Align (default)</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
       </select>
       <Input type="number" placeholder="Max width (px)" value={cur.maxWidth ?? ''} onChange={(e) => set('maxWidth', e.target.value ? Number(e.target.value) : undefined)} />
       <Input type="number" placeholder="Padding Y (px)" value={cur.paddingY ?? ''} onChange={(e) => set('paddingY', e.target.value ? Number(e.target.value) : undefined)} />
       <Input type="number" placeholder="Padding X (px)" value={cur.paddingX ?? ''} onChange={(e) => set('paddingX', e.target.value ? Number(e.target.value) : undefined)} />
+      <Input type="number" placeholder="Margin Y (px)" value={cur.marginY ?? ''} onChange={(e) => set('marginY', e.target.value ? Number(e.target.value) : undefined)} />
+      <Input type="number" placeholder="Margin X (px)" value={cur.marginX ?? ''} onChange={(e) => set('marginX', e.target.value ? Number(e.target.value) : undefined)} />
       <Input type="number" placeholder="Border radius (px)" value={cur.borderRadius ?? ''} onChange={(e) => set('borderRadius', e.target.value ? Number(e.target.value) : undefined)} />
+      <Input type="number" placeholder="Border width (px)" value={cur.borderWidth ?? ''} onChange={(e) => set('borderWidth', e.target.value ? Number(e.target.value) : undefined)} />
+      <Input type="color" title="Border color" value={cur.borderColor || '#e5e7eb'} onChange={(e) => set('borderColor', e.target.value)} />
+      <select className="rounded-md border px-2 py-2 text-sm" value={cur.boxShadow || ''} onChange={(e) => set('boxShadow', (e.target.value || undefined) as any)}>
+        <option value="">Shadow (none)</option><option value="sm">Shadow: small</option><option value="md">Shadow: medium</option><option value="lg">Shadow: large</option>
+      </select>
+      <Input type="number" min={0} max={100} placeholder="Opacity % (0-100)" value={cur.opacity ?? ''} onChange={(e) => set('opacity', e.target.value ? Number(e.target.value) : undefined)} />
     </div>
   );
 }
@@ -348,6 +385,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const [status, setStatus] = useState<'draft' | 'published'>('draft');
   const [tree, setTree] = useState<Block[]>([]);
   const [comboPrice, setComboPrice] = useState<string>('');
+  const [theme, setTheme] = useState<LandingPageTheme>({});
   const [products, setProducts] = useState<SelectedProduct[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [breakpoint, setBreakpoint] = useState<'base' | 'desktop'>('base');
@@ -365,6 +403,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     setStatus(data.page.status);
     setTree(data.page.tree && data.page.tree.length ? data.page.tree : defaultTree());
     setComboPrice(data.page.combo_price != null ? String(data.page.combo_price) : '');
+    setTheme(data.page.theme || {});
     setProducts((data.products || []).map((p: any) => ({ product_id: p.id, name_en: p.name_en, price: Number(p.price), quantity: p.quantity, display_price: p.display_price != null ? Number(p.display_price) : null })));
   }, [data]);
 
@@ -475,7 +514,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const save = async (publish?: 'publish' | 'unpublish') => {
     setSaving(true);
     try {
-      await fn('update', { id: pageId, title, tree, combo_price: comboPrice === '' ? null : Number(comboPrice) });
+      await fn('update', { id: pageId, title, tree, theme, combo_price: comboPrice === '' ? null : Number(comboPrice) });
       await fn('set_products', { id: pageId, products: products.map((p, i) => ({ product_id: p.product_id, quantity: p.quantity, display_price: p.display_price, sort_order: i })) });
       if (publish) { const r = await fn(publish); setStatus(r.page.status); }
     } catch (e: any) {
@@ -562,6 +601,17 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
             </div>
           ))}
           {products.length > 1 && <Input className="mt-2" type="number" placeholder="Combo price (optional)" value={comboPrice} onChange={(e) => setComboPrice(e.target.value)} />}
+
+          <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Theme colours</p>
+          <p className="px-1 text-[11px] text-muted-foreground">একবার সেট করুন, যেকোনো ব্লকের স্টাইলে এখান থেকে এক ক্লিকে প্রয়োগ করুন।</p>
+          <div className="grid grid-cols-2 gap-1.5 px-1">
+            {(Object.keys(THEME_TOKEN_LABELS) as Array<keyof LandingPageTheme>).map((k) => (
+              <label key={k} className="flex items-center gap-1 text-[11px]">
+                <Input type="color" className="h-7 w-9 p-0.5" value={theme[k] || '#000000'} onChange={(e) => setTheme((t) => ({ ...t, [k]: e.target.value }))} />
+                {THEME_TOKEN_LABELS[k]}
+              </label>
+            ))}
+          </div>
         </div>
 
         {/* Canvas */}
@@ -650,7 +700,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
                   <ClipboardPaste className="mr-1 h-3 w-3" />Paste
                 </Button>
               </div>
-              <StyleFields block={selected} breakpoint={breakpoint} onChange={(style) => updateBlock(selected.id, { style })} />
+              <StyleFields block={selected} breakpoint={breakpoint} theme={theme} onChange={(style) => updateBlock(selected.id, { style })} />
             </>
           ) : <p className="text-sm text-muted-foreground">একটি ব্লক সিলেক্ট করুন এডিট করতে।</p>}
         </div>

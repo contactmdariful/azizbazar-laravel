@@ -276,6 +276,7 @@ final class LandingPages
         // the editor's tree state to a string instead of Block[], corrupting every "edit existing page"
         // load. publicGet() already decoded correctly; get() did not. Fixed to match.
         $page->tree = json_decode($page->tree ?? '[]', true) ?: [];
+        $page->theme = json_decode($page->theme ?? 'null', true);
         return FunctionContext::ok(['page' => $page, 'products' => $products->all()]);
     }
 
@@ -294,6 +295,7 @@ final class LandingPages
             'title' => $title,
             'status' => 'draft',
             'tree' => json_encode($b['tree'] ?? []),
+            'theme' => isset($b['theme']) ? json_encode($b['theme']) : null,
             'combo_price' => isset($b['combo_price']) && is_numeric($b['combo_price']) ? (float) $b['combo_price'] : null,
         ]);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
@@ -328,6 +330,7 @@ final class LandingPages
             $changes['title'] = $t;
         }
         if (array_key_exists('tree', $b)) { $changes['tree'] = json_encode($b['tree']); }
+        if (array_key_exists('theme', $b)) { $changes['theme'] = $b['theme'] === null ? null : json_encode($b['theme']); }
         if (array_key_exists('combo_price', $b)) {
             $changes['combo_price'] = is_numeric($b['combo_price']) ? (float) $b['combo_price'] : null;
         }
