@@ -14,7 +14,7 @@ const LandingPagePublic = () => {
       const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action: 'public_get', slug } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-      return data as { page: { id: string; title: string; slug: string; tree: any[]; combo_price: number | null }; products: any[] };
+      return data as { page: { id: string; title: string; slug: string; tree: any[]; combo_price: number | null }; products: any[]; global?: any };
     },
   });
 
@@ -23,7 +23,7 @@ const LandingPagePublic = () => {
   if (isLoading) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   if (error || !data) return <div className="flex min-h-screen items-center justify-center text-center p-6"><p className="text-muted-foreground">এই পেজটি খুঁজে পাওয়া যায়নি।</p></div>;
 
-  return <LandingPageRenderer tree={data.page.tree || []} products={data.products} comboPrice={data.page.combo_price} slug={data.page.slug} />;
+  return <LandingPageRenderer tree={data.page.tree || []} products={data.products} comboPrice={data.page.combo_price} slug={data.page.slug} global={data.global} />;
 };
 
 export default LandingPagePublic;

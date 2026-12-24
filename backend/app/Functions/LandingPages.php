@@ -41,7 +41,7 @@ final class LandingPages
         }
 
         return match ($action) {
-            'list' => self::list($isStaff, $reseller),
+            'list' => self::list($isStaff, $reseller, ! empty($b['trash'])),
             'get' => self::get($b, $isStaff, $reseller),
             'create' => self::create($b, $isStaff, $reseller),
             'update' => self::update($b, $isStaff, $reseller),
@@ -50,10 +50,56 @@ final class LandingPages
             'unpublish' => self::setStatus($b, $isStaff, $reseller, 'draft'),
             'set_products' => self::setProducts($b, $isStaff, $reseller),
             'templates_list' => self::templatesList(),
+            'template_get' => self::templateGet($b),
             'create_from_template' => self::createFromTemplate($b, $isStaff, $reseller),
+            'duplicate' => self::duplicate($b, $isStaff, $reseller),
+            'trash' => self::trash($b, $isStaff, $reseller),
+            'restore' => self::restore($b, $isStaff, $reseller),
             'stats' => $isStaff ? self::stats((int) ($b['days'] ?? 30)) : FunctionContext::fail('Not allowed', 403),
+            'global_settings_get' => $isStaff ? self::globalSettingsOut() : FunctionContext::fail('Not allowed', 403),
+            'global_settings_save' => ($isStaff && $c->access()->isTeamAdmin()) ? self::globalSettingsSave($b) : FunctionContext::fail('Only an admin can change this', 403),
             default => FunctionContext::fail('Invalid action'),
         };
+    }
+
+    // ---------------------------------------------------------------- global settings
+
+    private const GLOBAL_DEFAULTS = [
+        'sticky_bar_enabled' => false, 'sticky_bar_text' => 'এখনই অর্ডার করুন',
+        'auto_pixel_events' => true,
+        'whatsapp_number' => '', 'whatsapp_message' => '', 'call_number' => '',
+        'show_contact_phone' => true, 'show_contact_desktop' => false,
+        'default_share_image' => '', 'default_button_text' => 'এখনই অর্ডার করুন',
+    ];
+
+    public static function globalSettings(): array
+    {
+        $row = DB::table('site_settings')->where('key', 'landing_global')->value('value');
+        $saved = is_string($row) ? (json_decode($row, true) ?: []) : (is_array($row) ? $row : []);
+        return array_replace(self::GLOBAL_DEFAULTS, $saved);
+    }
+
+    private static function globalSettingsOut(): array
+    {
+        return FunctionContext::ok(['settings' => self::globalSettings()]);
+    }
+
+    private static function globalSettingsSave(array $b): array
+    {
+        $in = is_array($b['settings'] ?? null) ? $b['settings'] : [];
+        $s = self::globalSettings();
+        $s['sticky_bar_enabled'] = ! empty($in['sticky_bar_enabled']);
+        $s['sticky_bar_text'] = self::s($in['sticky_bar_text'] ?? $s['sticky_bar_text'], 40) ?: self::GLOBAL_DEFAULTS['sticky_bar_text'];
+        $s['auto_pixel_events'] = array_key_exists('auto_pixel_events', $in) ? (bool) $in['auto_pixel_events'] : $s['auto_pixel_events'];
+        $s['whatsapp_number'] = preg_replace('/[^0-9]/', '', self::s($in['whatsapp_number'] ?? $s['whatsapp_number'], 20));
+        $s['whatsapp_message'] = self::s($in['whatsapp_message'] ?? $s['whatsapp_message'], 300);
+        $s['call_number'] = preg_replace('/[^0-9+]/', '', self::s($in['call_number'] ?? $s['call_number'], 20));
+        $s['show_contact_phone'] = array_key_exists('show_contact_phone', $in) ? (bool) $in['show_contact_phone'] : $s['show_contact_phone'];
+        $s['show_contact_desktop'] = array_key_exists('show_contact_desktop', $in) ? (bool) $in['show_contact_desktop'] : $s['show_contact_desktop'];
+        $s['default_share_image'] = self::s($in['default_share_image'] ?? $s['default_share_image'], 500);
+        $s['default_button_text'] = self::s($in['default_button_text'] ?? $s['default_button_text'], 40) ?: self::GLOBAL_DEFAULTS['default_button_text'];
+        DB::table('site_settings')->updateOrInsert(['key' => 'landing_global'], ['id' => (string) Str::uuid(), 'key' => 'landing_global', 'value' => json_encode($s), 'updated_at' => now('UTC')->format('Y-m-d H:i:s')]);
+        return FunctionContext::ok(['settings' => $s]);
     }
 
     /**
@@ -90,6 +136,58 @@ final class LandingPages
             ];
         });
         return FunctionContext::ok(['templates' => $out->all()]);
+    }
+
+    /** Full tree for one template, for the Templates full-screen preview modal (the catalog row only carries a lightweight summary). */
+    private static function templateGet(array $b): array
+    {
+        $id = self::s($b['id'] ?? null, 40);
+        $row = $id !== '' ? DB::table('landing_page_templates')->where('id', $id)->where('is_active', true)->first() : null;
+        if (! $row) { return FunctionContext::fail('Template not found', 404); }
+        return FunctionContext::ok(['template' => ['id' => $row->id, 'name' => $row->name, 'tree' => json_decode($row->tree ?? '[]', true) ?: []]]);
+    }
+
+    /** Clone a page (tree + attached products), same limit/ownership checks as creating a new one. */
+    private static function duplicate(array $b, bool $isStaff, ?object $reseller): array
+    {
+        $page = self::find(self::s($b['id'] ?? null, 40));
+        if (! $page || ! self::ownsPage($page, $isStaff, $reseller) || $page->deleted_at) { return FunctionContext::fail('Not found', 404); }
+        if (! $isStaff) {
+            $limitCheck = self::enforceLimit($reseller);
+            if ($limitCheck) { return $limitCheck; }
+        }
+        $title = self::s($b['title'] ?? null, 200) ?: ($page->title.' (copy)');
+        $row = Writer::insert('landing_pages', [
+            'owner_type' => $page->owner_type, 'owner_reseller_id' => $page->owner_reseller_id,
+            'slug' => self::slugify($title), 'title' => $title, 'status' => 'draft',
+            'tree' => $page->tree, 'combo_price' => $page->combo_price, 'template_id' => $page->template_id,
+        ]);
+        $links = DB::table('landing_page_products')->where('landing_page_id', $page->id)->orderBy('sort_order')->get();
+        foreach ($links as $l) {
+            DB::table('landing_page_products')->insert([
+                'id' => (string) Str::uuid(), 'landing_page_id' => $row['id'], 'product_id' => $l->product_id,
+                'quantity' => $l->quantity, 'sort_order' => $l->sort_order, 'display_price' => $l->display_price,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        return FunctionContext::ok(['success' => true, 'page' => $row]);
+    }
+
+    /** Soft-delete: a trashed page is unpublished (stops serving publicly, same as setStatus('draft') would) and hidden from the default list, but recoverable — see `restore`. */
+    private static function trash(array $b, bool $isStaff, ?object $reseller): array
+    {
+        $page = self::find(self::s($b['id'] ?? null, 40));
+        if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
+        $row = Writer::update('landing_pages', ['id' => $page->id], ['deleted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'status' => 'draft']);
+        return FunctionContext::ok(['success' => true, 'page' => $row]);
+    }
+
+    private static function restore(array $b, bool $isStaff, ?object $reseller): array
+    {
+        $page = self::find(self::s($b['id'] ?? null, 40));
+        if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
+        $row = Writer::update('landing_pages', ['id' => $page->id], ['deleted_at' => null]);
+        return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
 
     /**
@@ -145,11 +243,12 @@ final class LandingPages
         return DB::table('landing_pages')->where('id', $id)->first();
     }
 
-    private static function list(bool $isStaff, ?object $reseller): array
+    private static function list(bool $isStaff, ?object $reseller, bool $trash = false): array
     {
         $q = DB::table('landing_pages')->orderByDesc('created_at');
+        if ($trash) { $q->whereNotNull('deleted_at'); } else { $q->whereNull('deleted_at'); }
         if (! $isStaff) { $q->where('owner_type', 'reseller')->where('owner_reseller_id', $reseller->id); }
-        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'combo_price', 'published_at', 'created_at', 'updated_at']);
+        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at']);
         $limit = null;
         if (! $isStaff) {
             $sub = \App\Functions\ManageSubscriptions::current($reseller->id);
@@ -206,7 +305,7 @@ final class LandingPages
         $plan = DB::table('reseller_subscription_plans')->where('id', $sub->plan_id)->first();
         $limit = $plan->landing_page_limit ?? null;
         if ($limit !== null) {
-            $existing = DB::table('landing_pages')->where('owner_reseller_id', $reseller->id)->count();
+            $existing = DB::table('landing_pages')->where('owner_reseller_id', $reseller->id)->whereNull('deleted_at')->count();
             if ($existing >= $limit) {
                 return FunctionContext::fail("Your plan allows up to {$limit} landing pages. Please upgrade or remove an existing page.", 403);
             }
@@ -288,7 +387,7 @@ final class LandingPages
     {
         $slug = self::s($b['slug'] ?? null, 150);
         if ($slug === '') { return FunctionContext::fail('Not found', 404); }
-        $page = DB::table('landing_pages')->where('slug', $slug)->where('status', 'published')->first();
+        $page = DB::table('landing_pages')->where('slug', $slug)->where('status', 'published')->whereNull('deleted_at')->first();
         if (! $page) { return FunctionContext::fail('Not found', 404); }
         // A premium reseller's page is paused (treated as not-found publicly) the moment their
         // subscription lapses — the conservative choice: existing orders/links stop working rather
@@ -307,8 +406,16 @@ final class LandingPages
             $p->effective_price = $p->display_price ?? $p->price;
             return $p;
         });
+        $g = self::globalSettings();
         return FunctionContext::ok(['page' => ['id' => $page->id, 'title' => $page->title, 'slug' => $page->slug, 'tree' => json_decode($page->tree ?? '[]', true), 'combo_price' => $page->combo_price],
-            'products' => $products->values()->all()]);
+            'products' => $products->values()->all(),
+            // Site-wide defaults (sticky order bar, floating WhatsApp/Call buttons) applied to every
+            // public page — set once in Landing Pages -> Settings & AI rather than per page.
+            'global' => [
+                'sticky_bar_enabled' => (bool) $g['sticky_bar_enabled'], 'sticky_bar_text' => $g['sticky_bar_text'],
+                'whatsapp_number' => $g['whatsapp_number'], 'whatsapp_message' => $g['whatsapp_message'], 'call_number' => $g['call_number'],
+                'show_contact_phone' => (bool) $g['show_contact_phone'], 'show_contact_desktop' => (bool) $g['show_contact_desktop'],
+            ]]);
     }
 
     /** Public: checkout from a published page. Resolves owner (admin => no reseller attribution; reseller => full Phase 4/8 prepaid-balance logic) and reuses ManageResellers::placeOrder. */

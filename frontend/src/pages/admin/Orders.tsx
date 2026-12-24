@@ -76,6 +76,7 @@ import { useOrdersRealtime } from '@/hooks/useOrdersRealtime';
 import { useOrderLocks } from '@/hooks/useOrderLock';
 import OrderLockBadge from '@/components/admin/orders/OrderLockBadge';
 import OrderCardView from '@/components/admin/orders/OrderCardView';
+import { OrderMoneyBreakdown, type OrderMoney } from '@/components/admin/orders/OrderMoneyBreakdown';
 import { useIsMobile } from '@/hooks/use-mobile';
 import SyncAllCouriersButton from '@/components/admin/lifecycle/SyncAllCouriersButton';
 import PickupBatches from '@/pages/admin/PickupBatches';
@@ -83,9 +84,9 @@ import Returns from '@/pages/admin/Returns';
 import LogisticsReport from '@/pages/admin/LogisticsReport';
 
 const PAGE_SIZE = 50;
-const OPTIONAL_COLUMNS = { products: 'Products', zone: 'Zone', advance: 'Advance', lastUpdate: 'Last update', date: 'Date' } as const;
+const OPTIONAL_COLUMNS = { products: 'Products', zone: 'Zone', advance: 'Advance', money: 'Money & profit', lastUpdate: 'Last update', date: 'Date' } as const;
 type OptionalColumn = keyof typeof OPTIONAL_COLUMNS;
-type PagedOrder = Order & Record<string, any> & { item_summary?: string | null; item_quantity?: number };
+type PagedOrder = Order & Record<string, any> & { item_summary?: string | null; item_quantity?: number; money?: OrderMoney };
 const loadHiddenColumns = (): OptionalColumn[] => { try { return JSON.parse(localStorage.getItem('admin-orders-hidden-columns') || '[]'); } catch { return []; } };
 
 export const ORDER_STATUSES: OrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned', 'abandoned'];
@@ -1150,6 +1151,7 @@ const Orders = () => {
                 {showCol('zone') && <TableHead>Zone</TableHead>}
                 <TableHead>Total</TableHead>
                 {showCol('advance') && <TableHead>Advance</TableHead>}
+                {showCol('money') && <TableHead>Money &amp; profit</TableHead>}
                 <TableHead>Status</TableHead>
                 {showCol('lastUpdate') && <TableHead>Last update</TableHead>}
                 {showCol('date') && <TableHead>Date</TableHead>}
@@ -1316,6 +1318,11 @@ const Orders = () => {
                       >
                         {advancePaymentStatusLabels[order.advance_payment_status]}
                       </Badge>
+                    </TableCell>
+                    )}
+                    {showCol('money') && (
+                    <TableCell>
+                      <OrderMoneyBreakdown money={order.money} />
                     </TableCell>
                     )}
                     <TableCell>

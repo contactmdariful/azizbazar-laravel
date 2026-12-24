@@ -6,7 +6,7 @@ import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
-import type { LpTemplate } from '@/components/landing-pages/LandingPageTemplatePicker';
+import { TemplatePreviewModal, type LpTemplate } from '@/components/landing-pages/LandingPageTemplatePicker';
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -25,6 +25,7 @@ async function fn(action: string, body: Record<string, any> = {}) {
 export default function AdminLandingTemplates() {
   const nav = useNavigate();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<LpTemplate | null>(null);
   const { data, isLoading, error } = useQuery<{ templates: LpTemplate[] }>({
     queryKey: ['landing-page-templates'],
     queryFn: () => fn('templates_list'),
@@ -76,18 +77,38 @@ export default function AdminLandingTemplates() {
                   <p className="text-sm font-semibold leading-tight">{t.name}</p>
                   <p className="text-xs text-muted-foreground">{t.category}</p>
                 </div>
-                <Button
-                  size="sm"
-                  className="h-8 w-full"
-                  disabled={busyId === t.id}
-                  onClick={() => use(t)}
-                >
-                  {busyId === t.id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'ব্যবহার করুন'}
-                </Button>
+                <div className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 flex-1"
+                    onClick={() => setPreviewing(t)}
+                  >
+                    Preview
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 flex-1"
+                    disabled={busyId === t.id}
+                    onClick={() => use(t)}
+                  >
+                    {busyId === t.id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'ব্যবহার করুন'}
+                  </Button>
+                </div>
               </div>
             </div>
           ))}
         </div>
+      )}
+      {previewing && (
+        <TemplatePreviewModal
+          template={previewing}
+          onClose={() => setPreviewing(null)}
+          onUse={(t) => {
+            setPreviewing(null);
+            use(t);
+          }}
+        />
       )}
     </AdminLayout>
   );

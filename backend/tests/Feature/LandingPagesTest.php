@@ -436,4 +436,126 @@ class LandingPagesTest extends TestCase
         $this->assertSame(2, $templateRow['views']);
         $this->assertSame(1, $templateRow['orders']);
     }
+
+    private function staff(string $role = 'support'): array
+    {
+        $email = 'lpstaff-' . Str::random(8) . '@example.com';
+        $u = User::create(['email' => $email, 'password' => 'staffpass']);
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $u->id, 'role' => $role]);
+        return ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'staffpass'])->json('data.session.access_token')];
+    }
+
+    public function test_global_settings_can_be_read_by_any_staff_but_saved_only_by_an_admin(): void
+    {
+        $ah = $this->admin();
+        $support = $this->staff('support');
+
+        // Defaults before any save.
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'global_settings_get'], $support)->assertOk();
+        $this->assertFalse($get->json('settings.sticky_bar_enabled'));
+
+        // A non-admin staff member (support) cannot change the shared settings.
+        $this->postJson('/api/functions/landing-pages', [
+            'action' => 'global_settings_save', 'settings' => ['sticky_bar_enabled' => true, 'sticky_bar_text' => 'Order now'],
+        ], $support)->assertStatus(403);
+
+        // An admin can.
+        $save = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'global_settings_save',
+            'settings' => [
+                'sticky_bar_enabled' => true,
+                'sticky_bar_text' => 'Order now',
+                'auto_pixel_events' => true,
+                'whatsapp_number' => '8801712345678',
+                'whatsapp_message' => 'Hi, I am interested',
+                'call_number' => '+8801712345678',
+                'show_contact_phone' => true,
+                'show_contact_desktop' => false,
+                'default_button_text' => 'অর্ডার করুন',
+            ],
+        ], $ah)->assertOk();
+        $this->assertTrue($save->json('settings.sticky_bar_enabled'));
+        $this->assertSame('Order now', $save->json('settings.sticky_bar_text'));
+        $this->assertSame('8801712345678', $save->json('settings.whatsapp_number'));
+
+        // Every staff member (and the public renderer) now sees the saved values.
+        $get2 = $this->postJson('/api/functions/landing-pages', ['action' => 'global_settings_get'], $support)->assertOk();
+        $this->assertTrue($get2->json('settings.sticky_bar_enabled'));
+        $this->assertSame('Order now', $get2->json('settings.sticky_bar_text'));
+    }
+
+    public function test_duplicate_trash_restore_flow_for_a_reseller_page_and_its_effect_on_the_plan_limit(): void
+    {
+        [$rid, $rh] = $this->approvedReseller('lptrash@example.com', '01711113001');
+        $this->makePremium($rid);
+        $p1 = $this->product('Lamp', 300);
+
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Lamp Offer'], $rh)->assertOk();
+        $id = $create->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $id, 'products' => [['product_id' => $p1, 'quantity' => 1]]], $rh)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $id], $rh)->assertOk();
+
+        // Duplicate makes a draft copy carrying the same products, owned by the same reseller.
+        $dup = $this->postJson('/api/functions/landing-pages', ['action' => 'duplicate', 'id' => $id], $rh)->assertOk();
+        $dupId = $dup->json('page.id');
+        $this->assertNotSame($id, $dupId);
+        $this->assertSame('draft', $dup->json('page.status'));
+        $this->assertStringContainsString('Lamp Offer', $dup->json('page.title'));
+        $dupProducts = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $dupId], $rh)->assertOk()->json('products');
+        $this->assertCount(1, $dupProducts);
+
+        $listBefore = $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $rh)->assertOk();
+        $this->assertSame(2, $listBefore->json('count'));
+
+        // Trash the original: it disappears from the normal list, is unpublished, and no longer serves publicly.
+        $slug = DB::table('landing_pages')->where('id', $id)->value('slug');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'trash', 'id' => $id], $rh)->assertOk();
+        $this->assertSame('draft', DB::table('landing_pages')->where('id', $id)->value('status'));
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertStatus(404);
+
+        $listAfter = $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $rh)->assertOk();
+        $this->assertSame(1, $listAfter->json('count'));
+        $this->assertFalse(collect($listAfter->json('pages'))->contains('id', $id));
+
+        // A trashed page does not count against the reseller's plan limit: 2 pages were ever
+        // created (the original, now trashed, and its duplicate) but only 1 is active, so a cap
+        // of 2 still allows one more to be created.
+        $plan = DB::table('reseller_subscription_plans')->where('slug', 'premium_monthly')->first();
+        DB::table('reseller_subscription_plans')->where('id', $plan->id)->update(['landing_page_limit' => 2]);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Another Page'], $rh)->assertOk();
+
+        // The Trash view surfaces only the trashed page.
+        $trashView = $this->postJson('/api/functions/landing-pages', ['action' => 'list', 'trash' => true], $rh)->assertOk();
+        $this->assertCount(1, $trashView->json('pages'));
+        $this->assertSame($id, $trashView->json('pages.0.id'));
+
+        // Restore brings it back into the normal list (still a draft; publishing is a separate step).
+        $this->postJson('/api/functions/landing-pages', ['action' => 'restore', 'id' => $id], $rh)->assertOk();
+        $this->assertNull(DB::table('landing_pages')->where('id', $id)->value('deleted_at'));
+        $listRestored = $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $rh)->assertOk();
+        $this->assertTrue(collect($listRestored->json('pages'))->contains('id', $id));
+    }
+
+    public function test_duplicate_and_trash_are_ownership_scoped(): void
+    {
+        [$ridA, $rhA] = $this->approvedReseller('lpownera@example.com', '01711113002');
+        [, $rhB] = $this->approvedReseller('lpownerb@example.com', '01711113003');
+        $this->makePremium($ridA);
+
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'A Page'], $rhA)->assertOk();
+        $id = $create->json('page.id');
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'duplicate', 'id' => $id], $rhB)->assertStatus(404);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'trash', 'id' => $id], $rhB)->assertStatus(404);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'restore', 'id' => $id], $rhB)->assertStatus(404);
+    }
+
+    public function test_template_get_returns_the_full_tree_for_the_preview_modal(): void
+    {
+        $ah = $this->admin();
+        $templateId = DB::table('landing_page_templates')->where('slug', 'grocery-honey')->value('id');
+        $resp = $this->postJson('/api/functions/landing-pages', ['action' => 'template_get', 'id' => $templateId], $ah)->assertOk();
+        $this->assertIsArray($resp->json('template.tree'));
+        $this->assertNotEmpty($resp->json('template.tree'));
+    }
 }

@@ -4,8 +4,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2, Sparkles, Smartphone, Monitor, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { DevicePreviewFrame } from './DevicePreviewFrame';
+import { LandingPageRenderer } from './LandingPageRenderer';
 
 export interface LpTemplatePreview { background: string; color: string; eyebrow: string; heading: string; subheading: string }
 export interface LpTemplate { id: string; slug: string; name: string; category: string; swatch_color: string; preview?: LpTemplatePreview }
@@ -77,6 +79,42 @@ function AiStart({ onCreated }: { onCreated: (pageId: string) => void }) {
 }
 
 /**
+ * Full-screen "Preview" modal for a template — matches Zabely's Templates experience: a
+ * Desktop/Mobile toggle at the top and the entire real rendered template scrollable below, with a
+ * "Use this template" button right in the modal (so deciding and starting don't need two screens).
+ */
+export function TemplatePreviewModal({ template, onClose, onUse }: { template: LpTemplate; onClose: () => void; onUse: (t: LpTemplate) => void }) {
+  const { data, isLoading } = useQuery({ queryKey: ['landing-page-template-tree', template.id], queryFn: () => fn('template_get', { id: template.id }).then((r) => r.template.tree) });
+  const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-6" onClick={onClose}>
+      <div className="flex max-h-full w-full max-w-3xl flex-col rounded-lg bg-background shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-2 border-b p-3">
+          <p className="text-sm font-semibold">Preview</p>
+          <div className="flex gap-1 rounded-md border p-0.5">
+            <Button size="sm" variant={device === 'desktop' ? 'default' : 'ghost'} className="h-7 px-2" onClick={() => setDevice('desktop')}><Monitor className="mr-1 h-3.5 w-3.5" />Desktop</Button>
+            <Button size="sm" variant={device === 'mobile' ? 'default' : 'ghost'} className="h-7 px-2" onClick={() => setDevice('mobile')}><Smartphone className="mr-1 h-3.5 w-3.5" />Mobile</Button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => onUse(template)}>Use this template</Button>
+            <button type="button" onClick={onClose} aria-label="Close"><X className="h-5 w-5 text-muted-foreground" /></button>
+          </div>
+        </div>
+        <div className="overflow-auto p-4">
+          {isLoading ? (
+            <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
+          ) : (
+            <DevicePreviewFrame width={device === 'mobile' ? 390 : 860} height={device === 'mobile' ? 700 : 560}>
+              <LandingPageRenderer tree={data || []} products={[]} comboPrice={null} slug="preview" />
+            </DevicePreviewFrame>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Template grid shown when starting a new landing page. Picking a template calls
  * `create_from_template`, which deep-copies the template's block tree onto a brand-new page row
  * (never a reference to the template) — the result opens directly in the real builder, fully
@@ -85,6 +123,7 @@ function AiStart({ onCreated }: { onCreated: (pageId: string) => void }) {
 export function LandingPageTemplatePicker({ onCreated, showAiStart }: { onCreated: (pageId: string) => void; showAiStart?: boolean }) {
   const { data, isLoading } = useQuery({ queryKey: ['landing-page-templates'], queryFn: () => fn('templates_list') });
   const [picking, setPicking] = useState<LpTemplate | null>(null);
+  const [previewing, setPreviewing] = useState<LpTemplate | null>(null);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -132,34 +171,39 @@ export function LandingPageTemplatePicker({ onCreated, showAiStart }: { onCreate
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {(data?.templates || []).map((t: LpTemplate) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => { setPicking(t); setTitle(t.name); }}
-              className="flex flex-col items-start gap-2 rounded-lg border p-3 text-left transition hover:border-primary hover:shadow-sm"
-            >
-              <div
-                className="flex h-28 w-full flex-col items-start justify-center gap-0.5 overflow-hidden rounded px-3 py-2"
-                style={{ background: t.preview?.background || t.swatch_color, color: t.preview?.color || '#fff' }}
-              >
-                {t.preview?.eyebrow && (
-                  <span className="text-[9px] font-semibold uppercase tracking-wide opacity-80">{t.preview.eyebrow}</span>
-                )}
-                <span className="line-clamp-2 text-xs font-bold leading-tight">{t.preview?.heading || t.name}</span>
-                {t.preview?.subheading && (
-                  <span className="line-clamp-1 text-[10px] opacity-85">{t.preview.subheading}</span>
-                )}
-              </div>
-              <div>
-                <p className="text-sm font-medium leading-tight">{t.name}</p>
-                <p className="text-xs text-muted-foreground">{t.category}</p>
-              </div>
-            </button>
+            <div key={t.id} className="flex flex-col items-start gap-2 rounded-lg border p-3 text-left transition hover:border-primary hover:shadow-sm">
+              <button type="button" onClick={() => { setPicking(t); setTitle(t.name); }} className="w-full text-left">
+                <div
+                  className="flex h-28 w-full flex-col items-start justify-center gap-0.5 overflow-hidden rounded px-3 py-2"
+                  style={{ background: t.preview?.background || t.swatch_color, color: t.preview?.color || '#fff' }}
+                >
+                  {t.preview?.eyebrow && (
+                    <span className="text-[9px] font-semibold uppercase tracking-wide opacity-80">{t.preview.eyebrow}</span>
+                  )}
+                  <span className="line-clamp-2 text-xs font-bold leading-tight">{t.preview?.heading || t.name}</span>
+                  {t.preview?.subheading && (
+                    <span className="line-clamp-1 text-[10px] opacity-85">{t.preview.subheading}</span>
+                  )}
+                </div>
+                <div className="mt-2">
+                  <p className="text-sm font-medium leading-tight">{t.name}</p>
+                  <p className="text-xs text-muted-foreground">{t.category}</p>
+                </div>
+              </button>
+              <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => setPreviewing(t)}>Preview</Button>
+            </div>
           ))}
           {!isLoading && !data?.templates?.length && (
             <p className="col-span-full p-4 text-center text-sm text-muted-foreground">এখনো কোনো টেমপ্লেট নেই।</p>
           )}
         </div>
+      )}
+      {previewing && (
+        <TemplatePreviewModal
+          template={previewing}
+          onClose={() => setPreviewing(null)}
+          onUse={(t) => { setPreviewing(null); setPicking(t); setTitle(t.name); }}
+        />
       )}
     </div>
   );

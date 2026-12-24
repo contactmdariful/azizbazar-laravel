@@ -23,8 +23,9 @@ import {
   advancePaymentStatusColors,
   advancePaymentStatusLabels,
 } from '@/pages/admin/Orders';
+import { OrderMoneyBreakdown, type OrderMoney } from '@/components/admin/orders/OrderMoneyBreakdown';
 
-type PagedOrder = Order & Record<string, any> & { item_summary?: string | null; item_quantity?: number };
+type PagedOrder = Order & Record<string, any> & { item_summary?: string | null; item_quantity?: number; money?: OrderMoney };
 
 interface CourierRatingRow {
   total_deliveries: number;
@@ -188,6 +189,12 @@ export default function OrderCardView({
                 <Badge variant="outline" className={cn('text-xs', advancePaymentStatusColors[order.advance_payment_status as keyof typeof advancePaymentStatusColors])}>
                   Advance: {advancePaymentStatusLabels[order.advance_payment_status as keyof typeof advancePaymentStatusLabels]}
                 </Badge>
+              )}
+
+              {order.money && (
+                <div className="rounded-md bg-muted/40 px-2.5 py-2">
+                  <OrderMoneyBreakdown money={order.money} />
+                </div>
               )}
 
               {/* Status + actions row */}

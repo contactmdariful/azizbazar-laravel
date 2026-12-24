@@ -8,6 +8,7 @@ use App\Domain\DomainException;
 use App\Domain\OrderService;
 use App\Domain\Writer;
 use App\Gateway\Gateway;
+use App\Services\OrderFinance;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -308,6 +309,7 @@ final class OrderRpc
             $out['item_quantity'] = (int) $its->sum('quantity');
             $rows[] = $out;
         }
+        $rows = OrderFinance::attach($rows);
         return ['total' => count($all), 'rows' => $rows];
     }
 

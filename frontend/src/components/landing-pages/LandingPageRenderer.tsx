@@ -371,6 +371,42 @@ function StickyCtaBlock({ props }: { props: any }) {
   );
 }
 
+export interface LpGlobalSettings {
+  sticky_bar_enabled: boolean; sticky_bar_text: string;
+  whatsapp_number: string; whatsapp_message: string; call_number: string;
+  show_contact_phone: boolean; show_contact_desktop: boolean;
+}
+
+/** Site-wide sticky order bar (every page, phones only) — set once in Settings & AI rather than
+ *  added block-by-block; the existing `stickycta` block type above stays available for anyone who
+ *  wants a custom one on a specific page instead. */
+function GlobalStickyBar({ text, price }: { text: string; price: number | null }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t bg-background/95 p-3 shadow-[0_-2px_10px_rgba(0,0,0,0.08)] backdrop-blur sm:hidden">
+      {price != null && <span className="shrink-0 text-lg font-extrabold text-primary">{money(price)}</span>}
+      <a href="#order" className="flex-1 rounded-md bg-primary py-2.5 text-center font-bold text-primary-foreground">{text}</a>
+    </div>
+  );
+}
+
+/** Floating WhatsApp/Call buttons — site-wide, configured once in Settings & AI. */
+function FloatingContactButtons({ g }: { g: LpGlobalSettings }) {
+  const wa = g.whatsapp_number ? `https://wa.me/${g.whatsapp_number}${g.whatsapp_message ? `?text=${encodeURIComponent(g.whatsapp_message)}` : ''}` : null;
+  const call = g.call_number ? `tel:${g.call_number}` : null;
+  if (!wa && !call) return null;
+  const vis = `${g.show_contact_phone ? 'flex' : 'hidden'} ${g.show_contact_desktop ? 'sm:flex' : 'sm:hidden'}`;
+  return (
+    <div className={`fixed bottom-20 right-4 z-40 ${vis} flex-col gap-2 sm:bottom-6`}>
+      {wa && (
+        <a href={wa} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-xl text-white shadow-lg">💬</a>
+      )}
+      {call && (
+        <a href={call} aria-label="Call" className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-xl text-primary-foreground shadow-lg">📞</a>
+      )}
+    </div>
+  );
+}
+
 // ---- Tree rendering (recursive — columns/tabs nest child blocks) ---------
 
 interface RenderCtx { products: LpProduct[]; comboPrice?: number | null; slug: string }
@@ -441,12 +477,16 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
   );
 }
 
-export function LandingPageRenderer({ tree, products, comboPrice, slug }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string }) {
+export function LandingPageRenderer({ tree, products, comboPrice, slug, global }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string; global?: LpGlobalSettings }) {
   const blocks = useMemo(() => tree || [], [tree]);
   const ctx: RenderCtx = { products, comboPrice, slug };
+  const sum = products.reduce((a, p) => a + (p.effective_price ?? p.price) * p.quantity, 0);
+  const price = comboPrice ?? (products.length ? sum : null);
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
       {blocks.map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}
+      {global?.sticky_bar_enabled && <GlobalStickyBar text={global.sticky_bar_text} price={price} />}
+      {global && <FloatingContactButtons g={global} />}
     </div>
   );
 }

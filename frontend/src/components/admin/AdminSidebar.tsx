@@ -107,7 +107,7 @@ const landingPagesGroup: NavGroup = {
     { title: 'New Page', url: '/admin/landing-pages?new=1', icon: FileImage },
     { title: 'Templates', url: '/admin/landing-pages/templates', icon: FileImage },
     { title: 'Performance', url: '/admin/landing-pages/performance', icon: BarChart3 },
-    { title: 'AI Builder Settings', url: '/admin/landing-pages/ai-settings', icon: Sparkles },
+    { title: 'Settings & AI', url: '/admin/landing-pages/ai-settings', icon: Sparkles },
   ],
 };
 
@@ -151,6 +151,7 @@ const financeGroup: NavGroup = {
     { title: 'Overview', url: '/admin/accounting', icon: Calculator },
     { title: 'Income', url: '/admin/income', icon: Wallet },
     { title: 'Expenses', url: '/admin/expenses', icon: Receipt },
+    { title: 'Order Profit Estimate', url: '/admin/settings?tab=order-finance', icon: Wallet },
   ],
 };
 
