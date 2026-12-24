@@ -833,4 +833,23 @@ class LandingPagesTest extends TestCase
         $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $create->json('page.id')], $ah)->assertOk();
         $this->assertNull($get->json('page.theme'));
     }
+
+    // Advanced-builder pass: a block's colour can store a `token:<name>` reference instead of a
+    // literal hex (see frontend ColorField/styleToCss) so the public renderer must receive the
+    // page's theme alongside its tree in order to resolve those references at render time.
+    public function test_public_get_includes_the_page_theme_so_token_bound_colours_resolve(): void
+    {
+        $ah = $this->admin();
+        $p1 = $this->product('Token Theme Product', 500);
+        $create = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'create', 'title' => 'Token Themed Page', 'theme' => ['primary' => '#16a34a', 'background' => '#ffffff', 'text' => '#111827', 'muted' => '#6b7280'],
+        ], $ah)->assertOk();
+        $id = $create->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $id, 'products' => [['product_id' => $p1, 'quantity' => 1]]], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $id], $ah)->assertOk();
+
+        $slug = DB::table('landing_pages')->where('id', $id)->value('slug');
+        $public = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->assertSame(['primary' => '#16a34a', 'background' => '#ffffff', 'text' => '#111827', 'muted' => '#6b7280'], $public->json('page.theme'));
+    }
 }

@@ -418,7 +418,7 @@ final class LandingPages
         $g = self::globalSettings();
         // Page identity (id/slug) always stays page A's own — the visited URL never changes — but
         // the rendered content (title/tree/combo_price) comes from whichever variant was assigned.
-        $result = FunctionContext::ok(['page' => ['id' => $page->id, 'title' => $render->title, 'slug' => $page->slug, 'tree' => json_decode($render->tree ?? '[]', true), 'combo_price' => $render->combo_price],
+        $result = FunctionContext::ok(['page' => ['id' => $page->id, 'title' => $render->title, 'slug' => $page->slug, 'tree' => json_decode($render->tree ?? '[]', true), 'combo_price' => $render->combo_price, 'theme' => json_decode($render->theme ?? 'null', true)],
             'products' => $products->values()->all(),
             // Site-wide defaults (sticky order bar, floating WhatsApp/Call buttons) applied to every
             // public page — set once in Landing Pages -> Settings & AI rather than per page.
