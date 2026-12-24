@@ -38,8 +38,6 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
     queryFn: () => fn('list', isTrash ? { trash: true } : {}),
   });
 
-  if (editing) return <LandingPageBuilder pageId={editing} isAdmin={isAdmin} onBack={() => { setEditing(null); refetch(); qc.invalidateQueries({ queryKey: ['landing-pages'] }); }} />;
-
   const notPremium = !isAdmin && !data?.is_premium;
   const atLimit = !isAdmin && data?.landing_page_limit != null && data?.count >= data?.landing_page_limit;
 
@@ -127,6 +125,14 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
     { key: 'draft', label: 'Draft' },
     { key: 'trash', label: 'Trash' },
   ];
+
+  // Placed after every hook above (useState/useQuery/useMemo) on purpose: `editing` flips from
+  // null to a page id from inside an event handler (onCreated, the Edit button) while this
+  // component stays mounted, so an early return any earlier than this would make React see fewer
+  // hooks on that re-render than on the one before it -- "Rendered fewer hooks than expected",
+  // which crashed the whole admin app (caught by the top-level AppCrashGuard) every time a page
+  // was created or edited. Hooks must run unconditionally on every render; only the JSX may branch.
+  if (editing) return <LandingPageBuilder pageId={editing} isAdmin={isAdmin} onBack={() => { setEditing(null); refetch(); qc.invalidateQueries({ queryKey: ['landing-pages'] }); }} />;
 
   return (
     <div className="space-y-4">
