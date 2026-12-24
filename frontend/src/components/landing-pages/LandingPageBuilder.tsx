@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2 } from 'lucide-react';
+import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2, Clipboard, ClipboardPaste, Sparkles } from 'lucide-react';
 import { Block, BlockType, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree } from './types';
 import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
 import { DevicePreviewFrame } from './DevicePreviewFrame';
@@ -33,6 +34,35 @@ async function fn(action: string, body: Record<string, any> = {}) {
 // Simplified block types allowed INSIDE a column/tab — kept small on purpose so the nested
 // editor stays usable; order-form/product-card/columns/tabs cannot nest inside themselves.
 const NESTABLE_TYPES: BlockType[] = ['text', 'image', 'button', 'iconbox', 'price', 'testimonial'];
+
+async function aiFn(action: string, body: Record<string, any> = {}) {
+  const { data, error } = await (supabase as any).functions.invoke('landing-ai', { body: { action, ...body } });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+// Which top-level, plain-text props of each block type the "Rewrite with AI" quick-action bar
+// may touch — deliberately scoped to simple scalar fields (not array items like FAQ/testimonial
+// lists) so one click always rewrites the whole visible text of the block, nothing partial.
+export const AI_REWRITABLE_FIELDS: Partial<Record<BlockType, string[]>> = {
+  hero: ['eyebrow', 'heading', 'subheading', 'ctaText'],
+  text: ['text'],
+  button: ['text'],
+  testimonial: ['quote'],
+  iconbox: ['heading', 'text'],
+  price: ['savingsLabel'],
+  countdown: ['label'],
+  stickycta: ['text'],
+  badge: ['text'],
+  statgauge: ['label'],
+  problemsolution: ['problemHeading', 'problemText', 'solutionHeading', 'solutionText'],
+  socialproofbar: ['label'],
+  sharebar: ['label'],
+};
+
+const AI_PRESETS = ['আরও আকর্ষণীয় করো', 'আরও সংক্ষিপ্ত করো', 'আরও বিশ্বাসযোগ্য করো'];
+const COPIED_STYLE_KEY = 'lp_copied_style'; // sessionStorage — a clipboard for this tab/session only, never saved to the page itself.
 
 function ContentFields({ block, onChange }: { block: Block; onChange: (props: Record<string, any>) => void }) {
   const p = block.props;
@@ -369,6 +399,51 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   });
 
   const updateBlock = (id: string, patch: Partial<Block>) => withHistory((t) => t.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+
+  // Copy/Paste style — a same-type-only clipboard for one block's style, scoped to this browser
+  // tab (sessionStorage), never written to the page itself.
+  const copyStyle = () => {
+    if (!selected) return;
+    try { sessionStorage.setItem(COPIED_STYLE_KEY, JSON.stringify({ type: selected.type, style: selected.style })); toast.success('স্টাইল কপি হয়েছে'); } catch { /* storage may be blocked */ }
+  };
+  const copiedStyleMatches = (): boolean => {
+    if (!selected) return false;
+    try {
+      const raw = sessionStorage.getItem(COPIED_STYLE_KEY); if (!raw) return false;
+      return (JSON.parse(raw) as { type: BlockType })?.type === selected.type;
+    } catch { return false; }
+  };
+  const pasteStyle = () => {
+    if (!selected) return;
+    try {
+      const raw = sessionStorage.getItem(COPIED_STYLE_KEY); if (!raw) return;
+      const parsed = JSON.parse(raw) as { type: BlockType; style: Block['style'] };
+      if (parsed.type !== selected.type) return;
+      updateBlock(selected.id, { style: JSON.parse(JSON.stringify(parsed.style)) });
+      toast.success('স্টাইল পেস্ট হয়েছে');
+    } catch { /* malformed clipboard — ignore */ }
+  };
+
+  // Per-block "Rewrite with AI" — reuses the existing AI Builder's budget/daily-limit gating and
+  // usage logging (via LandingAi::rewrite, same gate as the full-page generator) to touch only the
+  // named text fields of the selected block.
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const runAiRewrite = async (instruction: string) => {
+    if (!selected) return;
+    const keys = AI_REWRITABLE_FIELDS[selected.type] || [];
+    const fields: Record<string, string> = {};
+    for (const k of keys) { const v = (selected.props as any)[k]; if (typeof v === 'string' && v.trim()) fields[k] = v; }
+    if (!Object.keys(fields).length) { toast.error('এই ব্লকে পুনর্লিখনের মতো কোনো লেখা নেই'); return; }
+    setAiBusy(true);
+    try {
+      const r = await aiFn('rewrite', { fields, instruction });
+      updateBlock(selected.id, { props: { ...selected.props, ...r.fields } });
+      toast.success('লেখা আপডেট হয়েছে — প্রয়োজনে Undo করুন');
+    } catch (e: any) {
+      toast.error(e?.message || 'রিরাইট করা যায়নি');
+    } finally { setAiBusy(false); }
+  };
   const addBlock = (type: BlockType) => { const b = defaultBlock(type); withHistory((t) => [...t, b]); setSelectedId(b.id); };
   // Insert a newly-dragged block type at a specific position in the canvas list, rather than
   // always appending at the end — matches dragging a widget onto the canvas from the palette.
@@ -544,6 +619,24 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
           {selected ? (
             <>
               <p className="text-sm font-semibold">{BLOCK_LABELS[selected.type]}</p>
+
+              {!!(AI_REWRITABLE_FIELDS[selected.type] || []).length && (
+                <div className="space-y-1.5 rounded-lg border bg-primary/5 p-2">
+                  <p className="flex items-center gap-1 text-xs font-semibold text-primary"><Sparkles className="h-3.5 w-3.5" />Rewrite with AI</p>
+                  <div className="flex flex-wrap gap-1">
+                    {AI_PRESETS.map((p) => (
+                      <Button key={p} type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={aiBusy} onClick={() => runAiRewrite(p)}>{p}</Button>
+                    ))}
+                  </div>
+                  <div className="flex gap-1">
+                    <Input className="h-7 text-xs" placeholder="নিজের মতো নির্দেশনা লিখুন…" value={aiInstruction} onChange={(e) => setAiInstruction(e.target.value)} />
+                    <Button type="button" size="sm" className="h-7 px-2" disabled={aiBusy || !aiInstruction.trim()} onClick={() => runAiRewrite(aiInstruction)}>
+                      {aiBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Go'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               <ContentFields block={selected} onChange={(props) => updateBlock(selected.id, { props })} />
               <Tabs value={breakpoint} onValueChange={(v) => setBreakpoint(v as any)}>
                 <TabsList className="w-full">
@@ -551,6 +644,12 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
                   <TabsTrigger value="desktop" className="flex-1"><Monitor className="mr-1 h-3 w-3" />Desktop override</TabsTrigger>
                 </TabsList>
               </Tabs>
+              <div className="flex gap-1">
+                <Button type="button" size="sm" variant="outline" className="h-7 flex-1 text-xs" onClick={copyStyle}><Clipboard className="mr-1 h-3 w-3" />Copy style</Button>
+                <Button type="button" size="sm" variant="outline" className="h-7 flex-1 text-xs" disabled={!copiedStyleMatches()} onClick={pasteStyle} title={copiedStyleMatches() ? '' : 'একই ধরনের ব্লক থেকে স্টাইল কপি করলে এখানে পেস্ট করা যাবে'}>
+                  <ClipboardPaste className="mr-1 h-3 w-3" />Paste
+                </Button>
+              </div>
               <StyleFields block={selected} breakpoint={breakpoint} onChange={(style) => updateBlock(selected.id, { style })} />
             </>
           ) : <p className="text-sm text-muted-foreground">একটি ব্লক সিলেক্ট করুন এডিট করতে।</p>}

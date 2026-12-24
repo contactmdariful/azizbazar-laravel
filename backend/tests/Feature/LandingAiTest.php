@@ -124,4 +124,86 @@ class LandingAiTest extends TestCase
         $this->postJson('/api/functions/landing-ai', ['action' => 'generate', 'brief' => 'brief one'], $ah)->assertOk();
         $this->postJson('/api/functions/landing-ai', ['action' => 'generate', 'brief' => 'brief two'], $ah)->assertStatus(429);
     }
+
+    // ---------------------------------------------------------------- rewrite (per-block AI quick-action)
+
+    private function configureAi(array $ah, string $key): void
+    {
+        $this->postJson('/api/functions/landing-ai', ['action' => 'settings_save', 'settings' => ['api_key' => 'sk-ant-'.str_repeat($key, 40), 'enabled' => true]], $ah)->assertOk();
+    }
+
+    public function test_rewrite_is_blocked_until_configured(): void
+    {
+        $ah = $this->admin();
+        $this->postJson('/api/functions/landing-ai', ['action' => 'rewrite', 'fields' => ['heading' => 'পুরনো লেখা']], $ah)->assertStatus(429);
+    }
+
+    public function test_rewrite_touches_only_the_given_fields_and_logs_usage(): void
+    {
+        $ah = $this->admin();
+        $this->configureAi($ah, 'd');
+
+        Http::fake(['api.anthropic.com/*' => Http::response([
+            'content' => [['type' => 'text', 'text' => json_encode(['heading' => 'নতুন আকর্ষণীয় হেডলাইন', 'subheading' => 'নতুন সাবহেডলাইন'], JSON_UNESCAPED_UNICODE)]],
+            'usage' => ['input_tokens' => 50, 'output_tokens' => 30],
+        ])]);
+
+        $r = $this->postJson('/api/functions/landing-ai', [
+            'action' => 'rewrite', 'instruction' => 'আরও আকর্ষণীয় করো',
+            'fields' => ['heading' => 'পুরনো হেডলাইন', 'subheading' => 'পুরনো সাবহেডলাইন'],
+        ], $ah)->assertOk();
+
+        $this->assertSame('নতুন আকর্ষণীয় হেডলাইন', $r->json('fields.heading'));
+        $this->assertSame('নতুন সাবহেডলাইন', $r->json('fields.subheading'));
+        $this->assertSame(['heading', 'subheading'], array_keys($r->json('fields'))); // no extra/invented keys
+
+        Http::assertSent(fn ($req) => str_contains($req->url(), 'api.anthropic.com') && str_contains($req['system'] ?? '', 'simple, natural, everyday spoken Bangla'));
+        $this->assertSame(1, DB::table('landing_ai_runs')->where('kind', 'rewrite')->count());
+    }
+
+    public function test_rewrite_falls_back_to_the_original_text_when_the_model_skips_a_field(): void
+    {
+        $ah = $this->admin();
+        $this->configureAi($ah, 'e');
+
+        // Model only returns one of the two requested fields.
+        Http::fake(['api.anthropic.com/*' => Http::response([
+            'content' => [['type' => 'text', 'text' => json_encode(['heading' => 'নতুন হেডলাইন'], JSON_UNESCAPED_UNICODE)]],
+            'usage' => ['input_tokens' => 20, 'output_tokens' => 10],
+        ])]);
+
+        $r = $this->postJson('/api/functions/landing-ai', [
+            'action' => 'rewrite', 'fields' => ['heading' => 'পুরনো হেডলাইন', 'subheading' => 'অপরিবর্তিত সাবহেডলাইন'],
+        ], $ah)->assertOk();
+
+        $this->assertSame('নতুন হেডলাইন', $r->json('fields.heading'));
+        $this->assertSame('অপরিবর্তিত সাবহেডলাইন', $r->json('fields.subheading')); // kept as-is, not blanked
+    }
+
+    public function test_rewrite_rejects_empty_fields(): void
+    {
+        $ah = $this->admin();
+        $this->configureAi($ah, 'f');
+        $this->postJson('/api/functions/landing-ai', ['action' => 'rewrite', 'fields' => []], $ah)->assertStatus(400);
+        $this->postJson('/api/functions/landing-ai', ['action' => 'rewrite', 'fields' => ['heading' => '   ']], $ah)->assertStatus(400);
+    }
+
+    public function test_rewrite_respects_the_daily_limit_like_generate(): void
+    {
+        $ah = $this->admin();
+        $this->postJson('/api/functions/landing-ai', ['action' => 'settings_save', 'settings' => ['api_key' => 'sk-ant-'.str_repeat('g', 40), 'enabled' => true, 'daily_limit' => 1]], $ah)->assertOk();
+
+        Http::fake(['api.anthropic.com/*' => Http::response([
+            'content' => [['type' => 'text', 'text' => json_encode(['heading' => 'X'])]],
+            'usage' => ['input_tokens' => 5, 'output_tokens' => 5],
+        ])]);
+
+        $this->postJson('/api/functions/landing-ai', ['action' => 'rewrite', 'fields' => ['heading' => 'one']], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-ai', ['action' => 'rewrite', 'fields' => ['heading' => 'two']], $ah)->assertStatus(429);
+    }
+
+    public function test_only_staff_can_call_rewrite(): void
+    {
+        $this->postJson('/api/functions/landing-ai', ['action' => 'rewrite', 'fields' => ['heading' => 'x']])->assertStatus(403);
+    }
 }

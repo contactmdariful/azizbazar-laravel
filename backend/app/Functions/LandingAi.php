@@ -63,6 +63,13 @@ final class LandingAi
 
             return self::generate($b, $uid);
         }
+        if ($action === 'rewrite') {
+            if ($block = self::blockedReason()) {
+                return FunctionContext::fail($block, 429);
+            }
+
+            return self::rewrite($b, $uid);
+        }
 
         return FunctionContext::fail('Invalid action');
     }
@@ -330,6 +337,55 @@ TXT;
         $tree = self::buildTree($raw, ($b['product_id'] ?? null) ?: null);
 
         return FunctionContext::ok(['tree' => $tree, 'title' => self::clean($raw['headline'] ?? '', 80) ?: 'নতুন ল্যান্ডিং পেজ']);
+    }
+
+    // ---------------------------------------------------------------- rewrite (per-block AI quick-action)
+
+    /**
+     * Rewrites only the named text fields of one block — the builder's "Rewrite with AI" bar.
+     * Reuses the exact same model call, budget/daily-limit gate (via blockedReason() in handle())
+     * and usage-logging path as generate(); the only difference is the model is asked to touch a
+     * handful of named fields instead of producing a whole page. The server — not the model —
+     * decides which field keys exist on the block; a field the model didn't return, or returned
+     * empty, falls back to its original text rather than being blanked out.
+     */
+    private static function rewrite(array $b, string $uid): array
+    {
+        $fields = is_array($b['fields'] ?? null) ? $b['fields'] : [];
+        $fields = array_filter($fields, fn ($v) => is_scalar($v) && trim((string) $v) !== '');
+        if (! $fields) {
+            return FunctionContext::fail('Nothing to rewrite');
+        }
+        // A handful of short fields per call — this is a quick per-block action, not a whole page.
+        $fields = array_slice($fields, 0, 6, true);
+        $clamped = [];
+        foreach ($fields as $k => $v) {
+            $clamped[self::clean($k, 40)] = self::clean($v, 600);
+        }
+        $instruction = self::clean($b['instruction'] ?? '', 200) ?: 'আরও আকর্ষণীয় করে লিখে দাও, একই অর্থ ও ভাষা রেখে।';
+
+        $lines = [];
+        foreach ($clamped as $k => $v) {
+            $lines[] = $k.': "'.$v.'"';
+        }
+        $ask = "Rewrite ONLY the fields below, keeping each one's meaning and roughly its own length — do not add new facts, numbers, or claims not already present.\n\n"
+            .implode("\n", $lines)
+            ."\n\nInstruction: {$instruction}\n\nReturn a JSON object with exactly these same field names as keys, each mapped to its rewritten text, and nothing else.";
+
+        try {
+            [$text] = self::claude(self::RULES, $ask, 1200, 'rewrite', $uid);
+            $raw = self::parseJson($text);
+        } catch (\RuntimeException $e) {
+            return FunctionContext::fail($e->getMessage(), 502);
+        }
+
+        $out = [];
+        foreach (array_keys($clamped) as $k) {
+            $rewritten = self::clean($raw[$k] ?? '', 600);
+            $out[$k] = $rewritten !== '' ? $rewritten : $clamped[$k]; // keep the original if the model skipped/emptied a field
+        }
+
+        return FunctionContext::ok(['fields' => $out]);
     }
 
     /** Maps the model's clamped JSON fields onto real blocks from the existing 24-type schema. */
