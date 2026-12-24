@@ -1,4 +1,4 @@
-# Deploy report 2026-12-24T09:16:39Z commit 87c18e8
+# Deploy report 2026-12-24T09:53:27Z commit a462963
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -7,7 +7,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Running migrations.  
 
-  2026_12_24_000007_landing_page_ab_tests ........................ 4.29ms FAIL
+  2026_12_24_000007_landing_page_ab_tests ........................ 4.26ms FAIL
 
 In Connection.php line 856:
                                                                                
