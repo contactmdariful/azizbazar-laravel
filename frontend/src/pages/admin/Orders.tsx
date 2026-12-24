@@ -75,6 +75,8 @@ import OrdersWorkspaceNav, { WorkspaceView } from '@/components/admin/lifecycle/
 import { useOrdersRealtime } from '@/hooks/useOrdersRealtime';
 import { useOrderLocks } from '@/hooks/useOrderLock';
 import OrderLockBadge from '@/components/admin/orders/OrderLockBadge';
+import OrderCardView from '@/components/admin/orders/OrderCardView';
+import { useIsMobile } from '@/hooks/use-mobile';
 import SyncAllCouriersButton from '@/components/admin/lifecycle/SyncAllCouriersButton';
 import PickupBatches from '@/pages/admin/PickupBatches';
 import Returns from '@/pages/admin/Returns';
@@ -86,10 +88,10 @@ type OptionalColumn = keyof typeof OPTIONAL_COLUMNS;
 type PagedOrder = Order & Record<string, any> & { item_summary?: string | null; item_quantity?: number };
 const loadHiddenColumns = (): OptionalColumn[] => { try { return JSON.parse(localStorage.getItem('admin-orders-hidden-columns') || '[]'); } catch { return []; } };
 
-const ORDER_STATUSES: OrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned', 'abandoned'];
+export const ORDER_STATUSES: OrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned', 'abandoned'];
 const ADVANCE_PAYMENT_STATUSES: AdvancePaymentStatus[] = ['not_required', 'pending', 'paid', 'failed'];
 
-const STATUS_LABELS: Record<OrderStatus, string> = {
+export const STATUS_LABELS: Record<OrderStatus, string> = {
   pending: 'Pending',
   confirmed: 'Confirmed',
   shipped: 'Shipped',
@@ -100,7 +102,8 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
 };
 
 // Matches Zabely's STATUS_BADGE_CLASSES exactly (Dec 2026 UI-parity pass), light + dark variants.
-const statusColors: Record<OrderStatus, string> = {
+// Exported so OrderCardView (the mobile layout) renders identical status colors, not a second copy.
+export const statusColors: Record<OrderStatus, string> = {
   pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
   confirmed: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400',
   shipped: 'bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-400',
@@ -110,14 +113,14 @@ const statusColors: Record<OrderStatus, string> = {
   abandoned: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-400',
 };
 
-const advancePaymentStatusColors: Record<AdvancePaymentStatus, string> = {
+export const advancePaymentStatusColors: Record<AdvancePaymentStatus, string> = {
   not_required: 'bg-gray-100 text-gray-600',
   pending: 'bg-orange-100 text-orange-800',
   paid: 'bg-green-100 text-green-800',
   failed: 'bg-red-100 text-red-800',
 };
 
-const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
+export const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
   not_required: 'Not Required',
   pending: 'Pending',
   paid: 'Paid',
@@ -126,6 +129,7 @@ const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
 
 const Orders = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const isMobile = useIsMobile();
   const live = useOrdersRealtime();
   const { data: orderLocks } = useOrderLocks();
   const orderLocksMap = useMemo(() => new Map((orderLocks ?? []).map((l) => [l.order_id, l])), [orderLocks]);
@@ -884,9 +888,9 @@ const Orders = () => {
             <p className="text-muted-foreground">Manage customer orders</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild><a href="/admin/settings?tab=webhook-logs"><Truck className="mr-2 h-4 w-4" />Webhook logs</a></Button>
-            <Button variant="outline" onClick={reloadOrders} disabled={reloading}><RefreshCw className={cn('mr-2 h-4 w-4', reloading && 'animate-spin')} />Reload</Button>
-            <Button variant="outline" onClick={syncAllShipped} disabled={syncingAll}>{syncingAll ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Truck className="mr-2 h-4 w-4" />}Sync courier status</Button>
+            <Button variant="outline" size="sm" asChild><a href="/admin/settings?tab=webhook-logs"><Truck className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Webhook logs</span></a></Button>
+            <Button variant="outline" size="sm" onClick={reloadOrders} disabled={reloading}><RefreshCw className={cn('h-4 w-4 sm:mr-2', reloading && 'animate-spin')} /><span className="hidden sm:inline">Reload</span></Button>
+            <Button variant="outline" size="sm" onClick={syncAllShipped} disabled={syncingAll}>{syncingAll ? <Loader2 className="h-4 w-4 animate-spin sm:mr-2" /> : <Truck className="h-4 w-4 sm:mr-2" />}<span className="hidden sm:inline">Sync courier status</span></Button>
           </div>
         </div>
 
@@ -1098,6 +1102,37 @@ const Orders = () => {
           </div>
         )}
 
+        {isMobile ? (
+          isLoading ? (
+            <div aria-label="Loading orders" className="space-y-3">
+              {Array.from({ length: 5 }, (_, i) => <div key={i} className="h-32 w-full rounded-md border bg-muted/40 animate-pulse" />)}
+            </div>
+          ) : filteredOrders?.length === 0 ? (
+            <div className="rounded-md border py-8 text-center text-muted-foreground">
+              {pageError ? `Could not load orders: ${(pageError as Error).message}` : 'No orders match these filters'}
+            </div>
+          ) : (
+            <OrderCardView
+              orders={filteredOrders ?? []}
+              selectedOrderIds={selectedOrderIds}
+              onToggleSelection={toggleOrderSelection}
+              onView={(order) => setSelectedOrder(order)}
+              onPrintInvoice={(order) => { setAutoPrintOrder(true); setSelectedOrder(order); }}
+              onDelete={(id) => setDeleteOrderId(id)}
+              onStatusChange={(id, status) => updateStatusMutation.mutate({ id, status })}
+              onShippingNeedsConfirm={(order) => setShippingConfirmOrder(order)}
+              orderLocksMap={orderLocksMap}
+              ratingMap={ratingMap}
+              onRatingDetails={(phone) => setRatingDetailPhone(phone)}
+              resendingRetryLink={resendingRetryLink}
+              onResendRetryLink={(order) => { setResendingRetryLink(order.id); resendRetryLinkMutation.mutate(order); }}
+              onConfirmPayment={(order) => setConfirmPaymentOrder(order)}
+              confirmPaymentPending={confirmAdvancePaymentMutation.isPending}
+              checkingCourierId={checkingCourierId}
+              onCheckCourierStatus={(order) => checkCourierStatus(order)}
+            />
+          )
+        ) : (
         <div className="rounded-md border">
           <Table>
             <TableHeader>
@@ -1380,6 +1415,7 @@ const Orders = () => {
             </TableBody>
           </Table>
         </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
           <span>{totalOrders ? `Showing ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, totalOrders)} of ${totalOrders}` : 'No orders'}</span>
           <div className="flex items-center gap-2">

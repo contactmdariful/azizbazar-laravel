@@ -647,3 +647,25 @@ body.admin-area [role="dialog"] .overflow-x-auto { max-width: 100%; }
 @media (max-width: 639px) {
   body.admin-area :is([role="dialog"], [role="alertdialog"]):not([data-side]) { padding: 1rem; width: calc(100vw - 1rem); }
 }
+
+/* Hard guarantee against the recurring "sidebar freezes" bug: Radix (Dialog/AlertDialog/
+   Select/DropdownMenu/Popover) sets `document.body.style.pointerEvents = "none"` while any of
+   those are open, and clears it again when the last one closes — a documented upstream Radix
+   quirk (nested/overlapping overlays closing out of order, e.g. the Orders page's order-detail
+   Dialog nesting a courier Select + a "remove item" AlertDialog) can occasionally leave that
+   "none" stuck on body forever, which silently disables every click on the page, sidebar
+   included, until a full reload. `useRadixBodyPointerEventsFix` (mounted in AdminLayout)
+   watches for and clears the stuck state, but it is reactive (a MutationObserver + polling
+   fallback), so there is an unavoidable gap of up to a few hundred ms, and any future Radix
+   regression could widen that gap. CSS `pointer-events` can be re-enabled by a descendant
+   regardless of what an ancestor (here, body) sets via plain inheritance (no !important
+   needed — only Radix's own INLINE styles on actual overlay content outrank a stylesheet rule,
+   and this deliberately does NOT touch overlay content itself, so correctly-nested modals
+   still block their background dialog as intended). This makes the sidebar, its collapse
+   trigger, and the mobile header/hamburger unconditionally clickable no matter what body's
+   inline style says — the one piece of chrome a stuck user always needs to navigate away or
+   reopen the menu stays live even in the gap before the observer above catches up. */
+body.admin-area [data-sidebar],
+body.admin-area header {
+  pointer-events: auto;
+}

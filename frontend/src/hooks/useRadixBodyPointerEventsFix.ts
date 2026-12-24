@@ -17,9 +17,22 @@ import { useEffect } from 'react';
  */
 export function useRadixBodyPointerEventsFix() {
   useEffect(() => {
+    // Covers every Radix primitive in this app whose Content sets `disableOutsidePointerEvents`
+    // (Dialog, AlertDialog, Select, DropdownMenu, Popover, ContextMenu, Menubar) — all of them
+    // render inside a `[data-radix-popper-content-wrapper]` EXCEPT Dialog/AlertDialog, which use
+    // `role="dialog"`/`role="alertdialog"` instead, so both are checked directly rather than
+    // relying on one selector to catch everything. `role="menu"` is included explicitly too
+    // (not just its popper wrapper) in case a future Radix version or a custom menu renders one
+    // without the wrapper div.
     const hasOpenOverlay = () =>
       !!document.querySelector(
-        '[data-state="open"][role="dialog"], [data-state="open"][role="alertdialog"], [data-state="open"][role="listbox"], [data-radix-popper-content-wrapper]'
+        [
+          '[data-state="open"][role="dialog"]',
+          '[data-state="open"][role="alertdialog"]',
+          '[data-state="open"][role="listbox"]',
+          '[data-state="open"][role="menu"]',
+          '[data-radix-popper-content-wrapper]',
+        ].join(', ')
       );
 
     const clearIfStuck = () => {
@@ -32,8 +45,8 @@ export function useRadixBodyPointerEventsFix() {
     observer.observe(document.body, { attributes: true, attributeFilter: ['style'] });
 
     // Mutations can fire before the closing overlay has fully unmounted, so also sweep
-    // periodically as a safety net.
-    const interval = window.setInterval(clearIfStuck, 400);
+    // periodically as a safety net (kept short so a stuck page recovers almost immediately).
+    const interval = window.setInterval(clearIfStuck, 200);
 
     return () => {
       observer.disconnect();
