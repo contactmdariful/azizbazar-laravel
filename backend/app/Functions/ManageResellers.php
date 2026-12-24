@@ -211,6 +211,30 @@ final class ManageResellers
                     }
                     DB::table('resellers')->where('id', $me->id)->update(['prepaid_balance' => round((float) $me->prepaid_balance - $toReserve, 6)]);
                 }
+                // Overselling fix: the quantity check in the pre-transaction loop above is only a fast,
+                // non-authoritative pre-check (nice error message without opening a transaction for an
+                // obviously-out-of-stock cart) — two concurrent orders could both pass it against the
+                // same last unit. The only race-proof check is here: lock every needed variant row FIRST
+                // (in a fixed, id-sorted order so two orders touching the same variants never deadlock
+                // against each other), THEN re-verify stock while holding the lock, same as Zabely's
+                // product_variants lock-then-check order in PlaceStorefrontOrder::place().
+                $variantIds = array_values(array_unique(array_filter(array_map(fn ($l) => $l['variant']->id ?? null, $lines))));
+                sort($variantIds);
+                $lockedVariants = $variantIds
+                    ? DB::table('product_variants')->whereIn('id', $variantIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')
+                    : collect();
+                $neededQty = [];
+                foreach ($lines as $l) {
+                    if ($l['variant']) { $neededQty[$l['variant']->id] = ($neededQty[$l['variant']->id] ?? 0) + $l['qty']; }
+                }
+                foreach ($neededQty as $vid => $qtyNeeded) {
+                    $cur = $lockedVariants[$vid] ?? null;
+                    if (! $cur || (int) $cur->stock < $qtyNeeded) {
+                        $pname = 'this product';
+                        foreach ($lines as $l) { if (($l['variant']->id ?? null) === $vid) { $pname = $l['p']->name_en; break; } }
+                        throw new DomainException("Not enough stock for {$pname}");
+                    }
+                }
                 $cust = DB::table('customers')->where('phone', $phone)->first();
                 if (! $cust) {
                     $cid = (string) Str::uuid();

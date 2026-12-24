@@ -118,6 +118,52 @@ class ResellerFunctionsTest extends TestCase
         $this->postJson('/api/auth/login', ['email' => 'r@example.com', 'password' => 'brandnew'])->assertOk();
     }
 
+    /**
+     * Overselling fix: ManageResellers::placeOrder() used to check each cart line's stock
+     * independently, against the variant's raw (not-yet-decremented) stock -- so two lines for the
+     * SAME variant in one cart could each individually pass the check even though their combined
+     * quantity exceeds what's on the shelf (and the old code then clamped the decrement to
+     * max(0, ...), silently overselling instead of failing). This is the deterministic,
+     * single-request reproduction of the same class of bug the lock-then-check fix (which also
+     * covers two concurrent separate orders racing the same row, not reproducible on sqlite) closes:
+     * stock is now re-verified, aggregated across all lines, AFTER the variant row is locked.
+     */
+    public function test_two_cart_lines_for_the_same_variant_cannot_jointly_oversell_it(): void
+    {
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'oversell@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01712340001', 'business_name' => 'RS Shop 3'])->assertOk();
+        $rid = DB::table('resellers')->value('id');
+        $rh = $this->login('oversell@example.com', 'rpass12');
+        $ah = $this->admin();
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'update', 'reseller_id' => $rid, 'full_name' => 'Rafi', 'phone' => '01712340001', 'business_name' => 'RS Shop 3', 'status' => 'approved'], $ah)->assertOk();
+        DB::table('resellers')->where('id', $rid)->update(['prepaid_balance' => 1000]);
+
+        $p = (string) Str::uuid(); $v = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $p, 'name_en' => 'Limited Mug', 'slug' => 'limited-mug', 'price' => 200, 'is_active' => 1]);
+        DB::table('product_variants')->insert(['id' => $v, 'product_id' => $p, 'stock' => 10]);
+        DB::table('reseller_settings')->insert(['id' => (string) Str::uuid(), 'packaging_cost' => 10]);
+
+        // Two lines of 6 each (12 total) against a variant that only has 10 in stock. Each line alone
+        // (6) is well within the raw stock (10), so the old per-line, pre-lock check would have passed
+        // both and oversold by 2 units; the aggregated, locked check must reject the whole order.
+        $body = ['action' => 'create_order', 'customer_name' => 'Cust', 'customer_phone' => '01822222222', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+            'items' => [['product_id' => $p, 'variant_id' => $v, 'quantity' => 6], ['product_id' => $p, 'variant_id' => $v, 'quantity' => 6]], 'sale_amount' => 2500];
+        $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertStatus(400)->assertJsonFragment(['error' => 'Not enough stock for Limited Mug']);
+
+        // Nothing must have moved: no order, no order_items, no stock change, no reserved wallet balance, no inventory log.
+        $this->assertSame(0, DB::table('orders')->where('customer_phone', '8801822222222')->count());
+        $this->assertSame(0, DB::table('order_items')->where('product_id', $p)->count());
+        $this->assertSame(10, (int) DB::table('product_variants')->where('id', $v)->value('stock'));
+        $this->assertSame(1000.0, (float) DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+        $this->assertSame(0, DB::table('inventory_movements')->where('variant_id', $v)->count());
+
+        // A cart whose combined quantity fits (4 + 4 = 8 <= 10) must still succeed, proving the fix
+        // only rejects genuinely insufficient combined stock, not every multi-line cart.
+        $body['items'] = [['product_id' => $p, 'variant_id' => $v, 'quantity' => 4], ['product_id' => $p, 'variant_id' => $v, 'quantity' => 4]];
+        $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
+        $this->assertSame(2, (int) DB::table('product_variants')->where('id', $v)->value('stock'));
+        $this->assertSame(2, DB::table('order_items')->where('product_id', $p)->count());
+    }
+
     public function test_admin_adding_item_to_reseller_order_recalculates_profit(): void
     {
         $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'additem@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01712345679', 'business_name' => 'RS Shop 2'])->assertOk();
