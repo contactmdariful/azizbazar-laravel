@@ -558,4 +558,180 @@ class LandingPagesTest extends TestCase
         $this->assertIsArray($resp->json('template.tree'));
         $this->assertNotEmpty($resp->json('template.tree'));
     }
+
+    // ---------------------------------------------------------------- A/B testing
+
+    /** Creates, attaches one product to, and publishes a page; returns [id, slug]. */
+    private function publishedPage(array $ah, string $title, float $price): array
+    {
+        $pid = $this->product($title . ' product', $price);
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => $title], $ah)->assertOk();
+        $id = $create->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $id, 'products' => [['product_id' => $pid, 'quantity' => 1]]], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $id], $ah)->assertOk();
+        return [$id, DB::table('landing_pages')->where('id', $id)->value('slug')];
+    }
+
+    public function test_a_page_with_no_ab_test_behaves_exactly_as_before(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Plain Page', 200);
+
+        $resp = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk();
+        $this->assertSame('Plain Page', $resp->json('page.title'));
+        $resp->assertCookieMissing('ab_vid');
+
+        $stats = $this->postJson('/api/functions/landing-pages', ['action' => 'stats', 'days' => 0], $ah)->assertOk();
+        $row = collect($stats->json('pages'))->firstWhere('id', $idA);
+        $this->assertNull($row['ab_test']);
+    }
+
+    public function test_configuring_a_test_without_starting_it_does_not_change_public_rendering(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Draft Test A', 200);
+        [$idB] = $this->publishedPage($ah, 'Draft Test B', 300);
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 100], $ah)->assertOk();
+
+        $resp = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk();
+        $this->assertSame('Draft Test A', $resp->json('page.title')); // still 'draft' status — not yet running
+    }
+
+    public function test_running_test_serves_variant_b_content_at_page_as_url_and_tags_the_order(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Running A', 200);
+        [$idB] = $this->publishedPage($ah, 'Running B', 300);
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 100], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_start', 'page_a_id' => $idA], $ah)->assertOk();
+
+        $resp = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk();
+        // Content comes from B (title/price), but identity (id/slug) stays A's own — no redirect.
+        $this->assertSame('Running B', $resp->json('page.title'));
+        $this->assertSame($idA, $resp->json('page.id'));
+        $this->assertSame($slugA, $resp->json('page.slug'));
+        $this->assertEquals(300.0, (float) $resp->json('products.0.effective_price'));
+        $resp->assertCookie('ab_vid');
+
+        $checkout = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'checkout', 'slug' => $slugA, 'customer_name' => 'Cust', 'customer_phone' => '01811112002',
+            'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+        ])->assertOk();
+        $order = DB::table('orders')->where('order_number', $checkout->json('order_number'))->first();
+        $this->assertSame($idA, $order->landing_page_id); // order always rolls up under page A's identity
+        $this->assertSame('b', $order->ab_variant);
+        $this->assertEquals(300, $order->subtotal); // priced from B's product, not A's
+    }
+
+    public function test_ab_off_query_override_always_forces_variant_a(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Override A', 200);
+        [$idB] = $this->publishedPage($ah, 'Override B', 300);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 100], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_start', 'page_a_id' => $idA], $ah)->assertOk();
+
+        $resp = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA, 'ab' => 'off'])->assertOk();
+        $this->assertSame('Override A', $resp->json('page.title'));
+
+        $checkout = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'checkout', 'slug' => $slugA, 'ab' => 'off', 'customer_name' => 'Cust', 'customer_phone' => '01811112003',
+            'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+        ])->assertOk();
+        $order = DB::table('orders')->where('order_number', $checkout->json('order_number'))->first();
+        $this->assertNull($order->ab_variant);
+        $this->assertEquals(200, $order->subtotal); // priced from A's own product
+    }
+
+    public function test_same_visitor_sees_the_same_variant_on_repeat_visits(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Sticky A', 200);
+        [$idB] = $this->publishedPage($ah, 'Sticky B', 300);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 50], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_start', 'page_a_id' => $idA], $ah)->assertOk();
+
+        // API routes carry no EncryptCookies middleware (Laravel 11's default api group), so the
+        // ab_vid cookie set in FunctionsController travels — and is read back by Request::cookie()
+        // — as plain text; withUnencryptedCookie() matches that real request/response shape. JSON
+        // test requests only attach cookies at all once withCredentials() is set.
+        $vid = bin2hex(random_bytes(16));
+        $first = $this->withCredentials()->withUnencryptedCookie('ab_vid', $vid)->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk();
+        $firstTitle = $first->json('page.title');
+        $first->assertCookieMissing('ab_vid'); // already had a valid vid — no new cookie set
+
+        $second = $this->withCredentials()->withUnencryptedCookie('ab_vid', $vid)->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk();
+        $this->assertSame($firstTitle, $second->json('page.title')); // same visitor id => same variant, every time
+    }
+
+    public function test_stopping_a_test_reverts_public_rendering_to_page_a_only(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Stop A', 200);
+        [$idB] = $this->publishedPage($ah, 'Stop B', 300);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 100], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_start', 'page_a_id' => $idA], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk()->assertJsonPath('page.title', 'Stop B');
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_stop', 'page_a_id' => $idA], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk()->assertJsonPath('page.title', 'Stop A');
+    }
+
+    public function test_performance_page_reports_per_variant_breakdown_once_a_test_has_traffic(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Stats A', 200);
+        [$idB] = $this->publishedPage($ah, 'Stats B', 300);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 100], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_start', 'page_a_id' => $idA], $ah)->assertOk();
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slugA])->assertOk();
+        $this->postJson('/api/functions/landing-pages', [
+            'action' => 'checkout', 'slug' => $slugA, 'customer_name' => 'Cust', 'customer_phone' => '01811112004',
+            'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka',
+        ])->assertOk();
+
+        $stats = $this->postJson('/api/functions/landing-pages', ['action' => 'stats', 'days' => 0], $ah)->assertOk();
+        $row = collect($stats->json('pages'))->firstWhere('id', $idA);
+        $this->assertNotNull($row['ab_test']);
+        $this->assertSame('running', $row['ab_test']['status']);
+        $this->assertSame(100, $row['ab_test']['split_percent']);
+        $this->assertSame('Stats B', $row['ab_test']['page_b']['title']);
+        $this->assertSame(1, $row['ab_test']['b']['views']);
+        $this->assertSame(1, $row['ab_test']['b']['orders']);
+        $this->assertSame(0, $row['ab_test']['a']['views']);
+        // Page-level totals (unaffected by the variant split) still include this traffic.
+        $this->assertSame(1, $row['views']);
+        $this->assertSame(1, $row['orders']);
+    }
+
+    public function test_only_staff_can_manage_ab_tests(): void
+    {
+        [$ridA, $rhA] = $this->approvedReseller('lpabreseller@example.com', '01711114001');
+        $this->makePremium($ridA);
+        $ah = $this->admin();
+        [$idA] = $this->publishedPage($ah, 'Guarded A', 200);
+        [$idB] = $this->publishedPage($ah, 'Guarded B', 300);
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 50], $rhA)->assertStatus(403);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_start', 'page_a_id' => $idA], $rhA)->assertStatus(403);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_stop', 'page_a_id' => $idA], $rhA)->assertStatus(403);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_delete', 'page_a_id' => $idA], $rhA)->assertStatus(403);
+    }
+
+    public function test_deleting_an_ab_test_clears_it_from_performance(): void
+    {
+        $ah = $this->admin();
+        [$idA, $slugA] = $this->publishedPage($ah, 'Delete A', 200);
+        [$idB] = $this->publishedPage($ah, 'Delete B', 300);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_save', 'page_a_id' => $idA, 'page_b_id' => $idB, 'split_percent' => 100], $ah)->assertOk();
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'ab_test_delete', 'page_a_id' => $idA], $ah)->assertOk();
+
+        $stats = $this->postJson('/api/functions/landing-pages', ['action' => 'stats', 'days' => 0], $ah)->assertOk();
+        $row = collect($stats->json('pages'))->firstWhere('id', $idA);
+        $this->assertNull($row['ab_test']);
+    }
 }

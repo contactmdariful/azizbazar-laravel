@@ -11,7 +11,8 @@ const LandingPagePublic = () => {
     queryKey: ['landing-page-public', slug],
     enabled: !!slug,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action: 'public_get', slug } });
+      const ab = new URLSearchParams(window.location.search).get('ab') || undefined;
+      const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action: 'public_get', slug, ab } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       return data as { page: { id: string; title: string; slug: string; tree: any[]; combo_price: number | null }; products: any[]; global?: any };

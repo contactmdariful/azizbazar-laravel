@@ -57,6 +57,12 @@ class FunctionsController extends Controller
             report($e);
             $r = ['status' => 500, 'body' => ['error' => 'Internal server error', 'details' => config('app.debug') ? $e->getMessage() : null]];
         }
-        return response()->json($r['body'], $r['status'], [], JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+        $resp = response()->json($r['body'], $r['status'], [], JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+        // Opt-in: a handler may return a 'cookies' key (e.g. LandingPages' A/B-test visitor id) —
+        // every other handler's return shape is untouched, so this is a no-op for them.
+        foreach (($r['cookies'] ?? []) as $ck) {
+            $resp->cookie($ck['name'], $ck['value'], $ck['minutes'] ?? 0, '/', null, true, true, false, 'Lax');
+        }
+        return $resp;
     }
 }

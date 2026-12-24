@@ -1,11 +1,16 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, Fragment } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Loader2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { Loader2, FlaskConical } from 'lucide-react';
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -14,9 +19,16 @@ async function fn(action: string, body: Record<string, any> = {}) {
   return data;
 }
 
+interface LpAbVariantStat { views: number; orders: number; revenue: number; conversion: number | null; }
+interface LpAbTest {
+  id: string; split_percent: number; status: 'draft' | 'running' | 'stopped';
+  page_b: { id: string; title: string; slug: string } | null;
+  a: LpAbVariantStat; b: LpAbVariantStat;
+}
 interface LpStatsRow {
   id: string; title: string; slug: string; live: boolean; views: number; orders: number;
   cancelled: number; delivered: number; revenue: number; conversion: number | null; template: string | null;
+  ab_test: LpAbTest | null;
 }
 interface LpTemplateStat {
   template_id: string | null; name: string; pages: number; views: number; orders: number; revenue: number; conversion: number | null;
@@ -28,6 +40,7 @@ const taka = (n: number) => `৳${Math.round(n).toLocaleString()}`;
 /** "Performance" — visits, orders and conversion for each landing page, matching Zabely's admin nav item of the same name. */
 export default function LandingPerformance() {
   const [days, setDays] = useState(30);
+  const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ['admin-landing-stats', days],
     queryFn: () => fn('stats', { days }) as Promise<{ days: number; pages: LpStatsRow[]; by_template: LpTemplateStat[] }>,
@@ -36,6 +49,20 @@ export default function LandingPerformance() {
   const byTemplate = data?.by_template ?? [];
   const sum = (k: 'views' | 'orders' | 'revenue') => rows.reduce((s, r) => s + Number(r[k] || 0), 0);
   const views = sum('views'), orders = sum('orders');
+  const refresh = () => qc.invalidateQueries({ queryKey: ['admin-landing-stats'] });
+
+  const [abDialogFor, setAbDialogFor] = useState<LpStatsRow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { data: allPages } = useQuery({
+    queryKey: ['admin-landing-pages-for-ab'],
+    queryFn: () => fn('list') as Promise<{ pages: { id: string; title: string; slug: string }[] }>,
+    enabled: !!abDialogFor,
+  });
+
+  const startStop = async (row: LpStatsRow, action: 'ab_test_start' | 'ab_test_stop' | 'ab_test_delete') => {
+    setBusy(true);
+    try { await fn(action, { page_a_id: row.id }); refresh(); } finally { setBusy(false); }
+  };
 
   return (
     <AdminLayout>
@@ -72,23 +99,60 @@ export default function LandingPerformance() {
                   <tr className="border-b text-left text-xs text-muted-foreground">
                     <th className="p-3">Page</th><th className="p-3 text-right">Visits</th><th className="p-3 text-right">Orders</th>
                     <th className="p-3 text-right">Conversion</th><th className="p-3 text-right">Delivered</th>
-                    <th className="p-3 text-right">Cancelled</th><th className="p-3 text-right">Revenue</th>
+                    <th className="p-3 text-right">Cancelled</th><th className="p-3 text-right">Revenue</th><th className="p-3">A/B test</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.id} className="border-b last:border-0">
-                      <td className="p-3">
-                        <p className="font-medium">{r.title}</p>
-                        <p className="text-xs text-muted-foreground">/lp/{r.slug}{r.live ? '' : ' · not live'}{r.template ? ` · ${r.template}` : ''}</p>
-                      </td>
-                      <td className="p-3 text-right">{r.views}</td>
-                      <td className="p-3 text-right">{r.orders}</td>
-                      <td className="p-3 text-right">{r.conversion != null ? `${r.conversion}%` : '-'}</td>
-                      <td className="p-3 text-right">{r.delivered}</td>
-                      <td className="p-3 text-right">{r.cancelled}</td>
-                      <td className="p-3 text-right font-medium">{taka(r.revenue)}</td>
-                    </tr>
+                    <Fragment key={r.id}>
+                      <tr className="border-b last:border-0">
+                        <td className="p-3">
+                          <p className="font-medium">{r.title}</p>
+                          <p className="text-xs text-muted-foreground">/lp/{r.slug}{r.live ? '' : ' · not live'}{r.template ? ` · ${r.template}` : ''}</p>
+                        </td>
+                        <td className="p-3 text-right">{r.views}</td>
+                        <td className="p-3 text-right">{r.orders}</td>
+                        <td className="p-3 text-right">{r.conversion != null ? `${r.conversion}%` : '-'}</td>
+                        <td className="p-3 text-right">{r.delivered}</td>
+                        <td className="p-3 text-right">{r.cancelled}</td>
+                        <td className="p-3 text-right font-medium">{taka(r.revenue)}</td>
+                        <td className="p-3">
+                          {!r.ab_test ? (
+                            <Button size="sm" variant="outline" onClick={() => setAbDialogFor(r)}><FlaskConical className="mr-1 h-3.5 w-3.5" />Set up</Button>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <Badge variant={r.ab_test.status === 'running' ? 'default' : r.ab_test.status === 'stopped' ? 'secondary' : 'outline'}>
+                                {r.ab_test.status === 'running' ? 'Running' : r.ab_test.status === 'stopped' ? 'Stopped' : 'Draft'}
+                              </Badge>
+                              <span className="text-xs text-muted-foreground">vs {r.ab_test.page_b?.title ?? 'deleted page'} ({r.ab_test.split_percent}% B)</span>
+                              {r.ab_test.status === 'running' ? (
+                                <Button size="sm" variant="outline" disabled={busy} onClick={() => startStop(r, 'ab_test_stop')}>Stop</Button>
+                              ) : (
+                                <Button size="sm" variant="outline" disabled={busy} onClick={() => startStop(r, 'ab_test_start')}>Start</Button>
+                              )}
+                              <Button size="sm" variant="ghost" onClick={() => setAbDialogFor(r)}>Edit</Button>
+                              <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => startStop(r, 'ab_test_delete')}>Delete</Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                      {r.ab_test && (
+                        <tr className="border-b bg-muted/30 last:border-0">
+                          <td colSpan={8} className="p-3">
+                            <div className="grid grid-cols-2 gap-3 text-xs sm:max-w-md">
+                              <div className="rounded-md border bg-background p-2">
+                                <p className="mb-1 font-medium">A — {r.title}</p>
+                                <p>Visits: {r.ab_test.a.views} · Orders: {r.ab_test.a.orders} · Conv: {r.ab_test.a.conversion != null ? `${r.ab_test.a.conversion}%` : '-'} · {taka(r.ab_test.a.revenue)}</p>
+                              </div>
+                              <div className="rounded-md border bg-background p-2">
+                                <p className="mb-1 font-medium">B — {r.ab_test.page_b?.title ?? '—'}</p>
+                                <p>Visits: {r.ab_test.b.views} · Orders: {r.ab_test.b.orders} · Conv: {r.ab_test.b.conversion != null ? `${r.ab_test.b.conversion}%` : '-'} · {taka(r.ab_test.b.revenue)}</p>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -123,6 +187,76 @@ export default function LandingPerformance() {
           <p className="mt-3 text-xs text-muted-foreground">The 7, 30 and 90 day views use the daily visit log; "All time" also includes older visits.</p>
         </>
       )}
+
+      <AbTestDialog
+        row={abDialogFor}
+        otherPages={(allPages?.pages ?? []).filter((p) => p.id !== abDialogFor?.id)}
+        onClose={() => setAbDialogFor(null)}
+        onSaved={() => { setAbDialogFor(null); refresh(); }}
+      />
     </AdminLayout>
+  );
+}
+
+/** Set up or edit page A's A/B test: which page is B, and what share of visitors see it. */
+function AbTestDialog({ row, otherPages, onClose, onSaved }: {
+  row: LpStatsRow | null; otherPages: { id: string; title: string; slug: string }[]; onClose: () => void; onSaved: () => void;
+}) {
+  const [pageB, setPageB] = useState(row?.ab_test?.page_b?.id ?? '');
+  const [split, setSplit] = useState(row?.ab_test?.split_percent ?? 50);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  // Re-seed the form whenever a different row's dialog opens.
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  if (row && row.id !== openedFor) {
+    setOpenedFor(row.id); setPageB(row.ab_test?.page_b?.id ?? ''); setSplit(row.ab_test?.split_percent ?? 50); setErr('');
+  }
+
+  const save = async () => {
+    if (!row) return;
+    if (!pageB) { setErr('Pick page B to test against'); return; }
+    setSaving(true); setErr('');
+    try {
+      await fn('ab_test_save', { page_a_id: row.id, page_b_id: pageB, split_percent: split });
+      onSaved();
+    } catch (e: any) {
+      setErr(e?.message || 'Could not save the test');
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <Dialog open={!!row} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>A/B test — {row?.title}</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <p className="text-sm text-muted-foreground">
+            Visitors to <span className="font-medium">/lp/{row?.slug}</span> (page A) will sometimes see another page's content instead (page B), at the same URL.
+          </p>
+          <div className="space-y-1.5">
+            <Label>Page B</Label>
+            <Select value={pageB} onValueChange={setPageB}>
+              <SelectTrigger><SelectValue placeholder="Pick a page to test against" /></SelectTrigger>
+              <SelectContent>
+                {otherPages.map((p) => <SelectItem key={p.id} value={p.id}>{p.title} (/lp/{p.slug})</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Traffic shown page B</Label>
+            <div className="flex items-center gap-2">
+              <Input type="number" min={0} max={100} value={split} onChange={(e) => setSplit(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className="w-24" />
+              <span className="text-sm text-muted-foreground">% of visitors (the rest keep seeing A)</span>
+            </div>
+          </div>
+          {err && <p className="text-sm text-destructive">{err}</p>}
+          <p className="text-xs text-muted-foreground">Add <code>?ab=off</code> to the page's URL to always preview page A, regardless of the test.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={save} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

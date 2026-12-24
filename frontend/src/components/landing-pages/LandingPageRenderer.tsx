@@ -173,7 +173,8 @@ function OrderFormBlock({ slug, products, comboPrice }: { slug: string; products
     if (!/^01\d{9}$/.test(phone.replace(/\D/g, ''))) { setResult({ ok: false, message: 'সঠিক ১১ ডিজিটের ফোন নম্বর দিন' }); return; }
     setSubmitting(true);
     try {
-      const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action: 'checkout', slug, customer_name: name, customer_phone: phone, customer_address: address, shipping_zone: zone } });
+      const ab = new URLSearchParams(window.location.search).get('ab') || undefined;
+      const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action: 'checkout', slug, ab, customer_name: name, customer_phone: phone, customer_address: address, shipping_zone: zone } });
       if (error) throw error;
       if (data?.success === false || data?.error) { setResult({ ok: false, message: data.error || 'অর্ডার করা যায়নি' }); return; }
       setResult({ ok: true, message: `ধন্যবাদ! আপনার অর্ডার নম্বর ${data.order_number}` });

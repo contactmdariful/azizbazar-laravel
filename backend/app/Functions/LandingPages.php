@@ -30,8 +30,8 @@ final class LandingPages
         $action = $b['action'] ?? $c->request->query('action') ?? $c->request->attributes->get('fn_action');
 
         // Public, unauthenticated actions.
-        if ($action === 'public_get') { return self::publicGet($b); }
-        if ($action === 'checkout') { return self::checkout($b); }
+        if ($action === 'public_get') { return self::publicGet($b, $c); }
+        if ($action === 'checkout') { return self::checkout($b, $c); }
 
         if (! $c->user) { return FunctionContext::fail('Unauthorized', 401); }
         $isStaff = $c->isStaff();
@@ -58,6 +58,10 @@ final class LandingPages
             'stats' => $isStaff ? self::stats((int) ($b['days'] ?? 30)) : FunctionContext::fail('Not allowed', 403),
             'global_settings_get' => $isStaff ? self::globalSettingsOut() : FunctionContext::fail('Not allowed', 403),
             'global_settings_save' => ($isStaff && $c->access()->isTeamAdmin()) ? self::globalSettingsSave($b) : FunctionContext::fail('Only an admin can change this', 403),
+            'ab_test_save' => $isStaff ? self::abTestSave($b) : FunctionContext::fail('Not allowed', 403),
+            'ab_test_start' => $isStaff ? self::abTestSetStatus($b, 'running') : FunctionContext::fail('Not allowed', 403),
+            'ab_test_stop' => $isStaff ? self::abTestSetStatus($b, 'stopped') : FunctionContext::fail('Not allowed', 403),
+            'ab_test_delete' => $isStaff ? self::abTestDelete($b) : FunctionContext::fail('Not allowed', 403),
             default => FunctionContext::fail('Invalid action'),
         };
     }
@@ -383,7 +387,7 @@ final class LandingPages
     }
 
     /** Public: fetch a published page by slug for rendering. No auth. */
-    private static function publicGet(array $b): array
+    private static function publicGet(array $b, FunctionContext $c): array
     {
         $slug = self::s($b['slug'] ?? null, 150);
         if ($slug === '') { return FunctionContext::fail('Not found', 404); }
@@ -396,9 +400,11 @@ final class LandingPages
         if ($page->owner_type === 'reseller' && ! \App\Functions\ManageSubscriptions::isPremiumActive($page->owner_reseller_id)) {
             return FunctionContext::fail('This page is currently unavailable', 404);
         }
-        self::trackView($page->id);
+        $v = self::resolveVariant($page, $c, self::s($b['ab'] ?? null, 10));
+        $render = $v['page'];
+        self::trackView($page->id, $v['variant']);
         $products = DB::table('landing_page_products as lpp')->join('products as p', 'p.id', '=', 'lpp.product_id')
-            ->where('lpp.landing_page_id', $page->id)->where('p.is_active', true)->orderBy('lpp.sort_order')
+            ->where('lpp.landing_page_id', $render->id)->where('p.is_active', true)->orderBy('lpp.sort_order')
             ->get(['p.id', 'p.name_en', 'p.slug', 'p.price', 'p.compare_price', 'lpp.quantity', 'lpp.display_price']);
         $images = $products->isEmpty() ? collect() : DB::table('product_images')->whereIn('product_id', $products->pluck('id'))->orderBy('sort_order')->get()->groupBy('product_id');
         $products = $products->map(function ($p) use ($images) {
@@ -407,7 +413,9 @@ final class LandingPages
             return $p;
         });
         $g = self::globalSettings();
-        return FunctionContext::ok(['page' => ['id' => $page->id, 'title' => $page->title, 'slug' => $page->slug, 'tree' => json_decode($page->tree ?? '[]', true), 'combo_price' => $page->combo_price],
+        // Page identity (id/slug) always stays page A's own — the visited URL never changes — but
+        // the rendered content (title/tree/combo_price) comes from whichever variant was assigned.
+        $result = FunctionContext::ok(['page' => ['id' => $page->id, 'title' => $render->title, 'slug' => $page->slug, 'tree' => json_decode($render->tree ?? '[]', true), 'combo_price' => $render->combo_price],
             'products' => $products->values()->all(),
             // Site-wide defaults (sticky order bar, floating WhatsApp/Call buttons) applied to every
             // public page — set once in Landing Pages -> Settings & AI rather than per page.
@@ -416,10 +424,11 @@ final class LandingPages
                 'whatsapp_number' => $g['whatsapp_number'], 'whatsapp_message' => $g['whatsapp_message'], 'call_number' => $g['call_number'],
                 'show_contact_phone' => (bool) $g['show_contact_phone'], 'show_contact_desktop' => (bool) $g['show_contact_desktop'],
             ]]);
+        return $v['new_vid'] ? self::withCookie($result, 'ab_vid', $v['new_vid'], 60 * 24 * 365) : $result;
     }
 
     /** Public: checkout from a published page. Resolves owner (admin => no reseller attribution; reseller => full Phase 4/8 prepaid-balance logic) and reuses ManageResellers::placeOrder. */
-    private static function checkout(array $b): array
+    private static function checkout(array $b, FunctionContext $c): array
     {
         $slug = self::s($b['slug'] ?? null, 150);
         $page = DB::table('landing_pages')->where('slug', $slug)->where('status', 'published')->first();
@@ -435,7 +444,11 @@ final class LandingPages
         if (! preg_match('/^01\d{9}$/', $raw)) { return FunctionContext::fail('Enter a valid 11-digit phone number'); }
         $zone = $b['shipping_zone'] ?? null;
         if (! in_array($zone, ['inside_dhaka', 'outside_dhaka'], true)) { return FunctionContext::fail('Select a delivery area'); }
-        $links = DB::table('landing_page_products')->where('landing_page_id', $page->id)->get();
+        // Which content this visitor actually saw (page A itself, or its A/B alternate) decides
+        // which product lines/price get ordered — resolved the same deterministic way as publicGet.
+        $v = self::resolveVariant($page, $c, self::s($b['ab'] ?? null, 10));
+        $source = $v['page'];
+        $links = DB::table('landing_page_products')->where('landing_page_id', $source->id)->get();
         if ($links->isEmpty()) { return FunctionContext::fail('This page has no products to order'); }
         $products = DB::table('products')->whereIn('id', $links->pluck('product_id'))->where('is_active', true)->get()->keyBy('id');
         $items = []; $sum = 0.0;
@@ -447,8 +460,93 @@ final class LandingPages
             $items[] = ['product_id' => $p->id, 'quantity' => (int) $l->quantity];
         }
         if (! $items) { return FunctionContext::fail('This page has no available products right now'); }
-        $sale = $page->combo_price !== null ? (float) $page->combo_price : $sum;
-        return \App\Functions\ManageResellers::placeOrder($reseller, $name, $addr, $raw, $zone, $items, $sale, ['notes' => self::s($b['notes'] ?? null, 1000) ?: null, 'landing_page_id' => $page->id]);
+        $sale = $source->combo_price !== null ? (float) $source->combo_price : $sum;
+        $result = \App\Functions\ManageResellers::placeOrder($reseller, $name, $addr, $raw, $zone, $items, $sale, ['notes' => self::s($b['notes'] ?? null, 1000) ?: null, 'landing_page_id' => $page->id]);
+        // Tag the order with the variant shown, without touching ManageResellers::placeOrder at all
+        // (never modify reseller-platform order logic) — a side-channel update on the order it just
+        // created, keyed by the order_number it returned. No-op for pages with no A/B test running.
+        if ($v['variant'] === 'b' && ! empty($result['body']['order_number'])) {
+            try { DB::table('orders')->where('order_number', $result['body']['order_number'])->update(['ab_variant' => 'b']); } catch (\Throwable) { /* best-effort tagging only */ }
+        }
+        return $v['new_vid'] ? self::withCookie($result, 'ab_vid', $v['new_vid'], 60 * 24 * 365) : $result;
+    }
+
+    /** Appends a cookie-to-set to a handler result; FunctionsController applies it to the response. */
+    private static function withCookie(array $result, string $name, string $value, int $minutes): array
+    {
+        $result['cookies'][] = ['name' => $name, 'value' => $value, 'minutes' => $minutes];
+        return $result;
+    }
+
+    /** Stable per-visitor id for deterministic A/B bucketing — not auth, just a long-lived random cookie. */
+    private static function visitorId(FunctionContext $c): array
+    {
+        $existing = (string) ($c->request->cookie('ab_vid') ?? '');
+        if (preg_match('/^[a-f0-9]{32}$/', $existing)) { return [$existing, null]; }
+        $vid = bin2hex(random_bytes(16));
+        return [$vid, $vid]; // second value non-null => a new cookie needs to be set on the response
+    }
+
+    /**
+     * Resolves which variant a visitor sees for $page (always page A — the page actually visited).
+     * No running A/B test, or an explicit `?ab=off` override => page A itself, variant 'a', no
+     * cookie change: the exact pre-existing single-variant behavior, byte for byte. Otherwise, a
+     * stable per-visitor cookie is hashed against the test's split to pick a variant deterministically
+     * (same visitor, same variant, for as long as the test runs) — never re-randomized per request.
+     */
+    private static function resolveVariant(object $page, FunctionContext $c, string $abOverride = ''): array
+    {
+        $test = DB::table('landing_page_ab_tests')->where('page_a_id', $page->id)->where('status', 'running')->first();
+        if (! $test || $abOverride === 'off') {
+            return ['page' => $page, 'variant' => 'a', 'new_vid' => null];
+        }
+        [$vid, $newVid] = self::visitorId($c);
+        $bucket = hexdec(substr(md5($vid . ':' . $test->id), 0, 8)) % 100;
+        if ($bucket >= (int) $test->split_percent) {
+            return ['page' => $page, 'variant' => 'a', 'new_vid' => $newVid];
+        }
+        $pageB = DB::table('landing_pages')->where('id', $test->page_b_id)->whereNull('deleted_at')->first();
+        if (! $pageB) { return ['page' => $page, 'variant' => 'a', 'new_vid' => $newVid]; }
+        return ['page' => $pageB, 'variant' => 'b', 'new_vid' => $newVid];
+    }
+
+    // ---------------------------------------------------------------- A/B testing (admin)
+
+    /** Create or update the A/B test config for page A (page B + traffic split). Does not change status. */
+    private static function abTestSave(array $b): array
+    {
+        $pageA = self::s($b['page_a_id'] ?? null, 40);
+        $pageB = self::s($b['page_b_id'] ?? null, 40);
+        $split = max(0, min(100, (int) ($b['split_percent'] ?? 50)));
+        if ($pageA === '' || $pageB === '' || $pageA === $pageB) { return FunctionContext::fail('Pick two different pages for A and B'); }
+        $a = DB::table('landing_pages')->where('id', $pageA)->whereNull('deleted_at')->first();
+        $bRow = DB::table('landing_pages')->where('id', $pageB)->whereNull('deleted_at')->first();
+        if (! $a || ! $bRow) { return FunctionContext::fail('Page not found', 404); }
+        $existing = DB::table('landing_page_ab_tests')->where('page_a_id', $pageA)->first();
+        if ($existing) {
+            DB::table('landing_page_ab_tests')->where('id', $existing->id)->update(['page_b_id' => $pageB, 'split_percent' => $split, 'updated_at' => now()]);
+            $id = $existing->id;
+        } else {
+            $id = (string) Str::uuid();
+            DB::table('landing_page_ab_tests')->insert(['id' => $id, 'page_a_id' => $pageA, 'page_b_id' => $pageB, 'split_percent' => $split, 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        return FunctionContext::ok(['id' => $id]);
+    }
+
+    private static function abTestSetStatus(array $b, string $status): array
+    {
+        $pageA = self::s($b['page_a_id'] ?? null, 40);
+        $test = DB::table('landing_page_ab_tests')->where('page_a_id', $pageA)->first();
+        if (! $test) { return FunctionContext::fail('No A/B test configured for this page', 404); }
+        $extra = $status === 'running' ? ['started_at' => now()] : ['stopped_at' => now()];
+        DB::table('landing_page_ab_tests')->where('id', $test->id)->update(['status' => $status, 'updated_at' => now()] + $extra);
+        return FunctionContext::ok(['status' => $status]);
+    }
+
+    private static function abTestDelete(array $b): array
+    {
+        DB::table('landing_page_ab_tests')->where('page_a_id', self::s($b['page_a_id'] ?? null, 40))->delete();
+        return FunctionContext::ok(['deleted' => true]);
     }
 
     /**
@@ -457,18 +555,19 @@ final class LandingPages
      * ranges on Performance don't need a full event log. Best-effort: never blocks the visitor's
      * page load if it fails.
      */
-    private static function trackView(string $pageId): void
+    private static function trackView(string $pageId, string $variant = 'a'): void
     {
+        $variant = $variant === 'b' ? 'b' : 'a';
         try {
             DB::table('landing_pages')->where('id', $pageId)->increment('views');
             $day = now('Asia/Dhaka')->toDateString();
-            $n = DB::table('landing_page_views')->where('page_id', $pageId)->where('day', $day)->increment('views');
+            $n = DB::table('landing_page_views')->where('page_id', $pageId)->where('day', $day)->where('variant', $variant)->increment('views');
             if (! $n) {
                 try {
-                    DB::table('landing_page_views')->insert(['id' => (string) Str::uuid(), 'page_id' => $pageId, 'day' => $day, 'views' => 1, 'created_at' => now(), 'updated_at' => now()]);
+                    DB::table('landing_page_views')->insert(['id' => (string) Str::uuid(), 'page_id' => $pageId, 'day' => $day, 'variant' => $variant, 'views' => 1, 'created_at' => now(), 'updated_at' => now()]);
                 } catch (\Throwable) {
                     // lost the race to another concurrent request inserting the same day's row
-                    DB::table('landing_page_views')->where('page_id', $pageId)->where('day', $day)->increment('views');
+                    DB::table('landing_page_views')->where('page_id', $pageId)->where('day', $day)->where('variant', $variant)->increment('views');
                 }
             }
         } catch (\Throwable) {
@@ -487,6 +586,7 @@ final class LandingPages
         $days = max(0, min(365, $days));
         $since = $days > 0 ? now('Asia/Dhaka')->subDays($days - 1)->startOfDay() : null;
         $templates = DB::table('landing_page_templates')->pluck('name', 'id');
+        $abTests = DB::table('landing_page_ab_tests')->get()->keyBy('page_a_id');
 
         $pages = [];
         $byTemplate = []; // template_id (or 'custom') => ['name' => ..., 'views' => n, 'orders' => n, 'revenue' => f]
@@ -505,6 +605,7 @@ final class LandingPages
                 'orders' => $all, 'cancelled' => $cancelled, 'delivered' => $delivered, 'revenue' => round($revenue, 2),
                 'conversion' => $views > 0 ? round($all / $views * 100, 2) : null,
                 'template' => $p->template_id ? ($templates[$p->template_id] ?? null) : null,
+                'ab_test' => self::abTestOut($abTests[$p->id] ?? null, $p->id, $since),
             ];
             $key = $p->template_id ?: 'custom';
             if (! isset($byTemplate[$key])) {
@@ -522,5 +623,28 @@ final class LandingPages
         unset($t);
 
         return FunctionContext::ok(['days' => $days, 'pages' => $pages, 'by_template' => array_values($byTemplate)]);
+    }
+
+    /** Per-variant views/orders/revenue breakdown for the Performance page's A/B column — null when the page has no test configured. */
+    private static function abTestOut(?object $test, string $pageId, ?\Illuminate\Support\Carbon $since): ?array
+    {
+        if (! $test) { return null; }
+        $variantStats = function (string $variant) use ($pageId, $since): array {
+            $views = $since
+                ? (int) DB::table('landing_page_views')->where('page_id', $pageId)->where('variant', $variant)->where('day', '>=', $since->toDateString())->sum('views')
+                : (int) DB::table('landing_page_views')->where('page_id', $pageId)->where('variant', $variant)->sum('views');
+            $q = DB::table('orders')->where('landing_page_id', $pageId);
+            $q = $variant === 'a' ? $q->whereNull('ab_variant') : $q->where('ab_variant', 'b');
+            if ($since) { $q->where('created_at', '>=', $since->copy()->utc()->format('Y-m-d H:i:s')); }
+            $orders = (clone $q)->whereNotIn('status', ['abandoned'])->count();
+            $revenue = (float) (clone $q)->whereNotIn('status', ['abandoned', 'cancelled'])->sum('total');
+            return ['views' => $views, 'orders' => $orders, 'revenue' => round($revenue, 2), 'conversion' => $views > 0 ? round($orders / $views * 100, 2) : null];
+        };
+        $pageB = DB::table('landing_pages')->where('id', $test->page_b_id)->first();
+        return [
+            'id' => $test->id, 'split_percent' => (int) $test->split_percent, 'status' => $test->status,
+            'page_b' => $pageB ? ['id' => $pageB->id, 'title' => $pageB->title, 'slug' => $pageB->slug] : null,
+            'a' => $variantStats('a'), 'b' => $variantStats('b'),
+        ];
     }
 }
