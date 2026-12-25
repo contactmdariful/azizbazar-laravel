@@ -290,9 +290,57 @@ describe('SectionInspector', () => {
     expect(onProp).toHaveBeenCalledWith('w1', 'rows', [{ l: 'টেকসই', a: '+', b: '-', c: '' }]);
   });
 
-  it('a widget type with no inspector fields yet shows a named "not built yet" placeholder', () => {
-    const c = page([section('s1', [col('c1', 12, [widget('w1', 'slider', {})])])]);
+  it('slider: can edit a slide\'s image/caption/link, toggle autoplay/arrows/dots, and add a slide', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'slider', { items: [{ image: 'a.jpg', caption: 'প্রথম' }], autoplay: true, interval: 4 })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('প্রথম'), { target: { value: 'নতুন ক্যাপশন' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ image: 'a.jpg', caption: 'নতুন ক্যাপশন' }]);
+    expect(screen.getByText('Interval (seconds)')).toBeTruthy();
+    fireEvent.click(screen.getByText('+ Add slide'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ image: 'a.jpg', caption: 'প্রথম' }, { image: '', caption: '', link: '' }]);
+  });
+
+  it('reviews: the arrows/dots toggles only appear in carousel layout, and items commit independently', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'reviews', { layout: 'grid', items: [{ name: 'গ্রাহক' }] })])])]);
+    const { rerender } = render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    expect(screen.queryByText('Show arrows')).toBeNull();
+
+    const c2 = page([section('s1', [col('c1', 12, [widget('w1', 'reviews', { layout: 'carousel', items: [{ name: 'গ্রাহক' }] })])])]);
+    rerender(<SectionInspector content={c2} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByText('Show arrows')).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('গ্রাহক'), { target: { value: 'নতুন নাম' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ name: 'নতুন নাম' }]);
+  });
+
+  it('vreviews: shape select and per-video url/name/caption fields commit', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'vreviews', { shape: '9/16', items: [{ url: 'v.mp4', name: 'গ্রাহক' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('v.mp4'), { target: { value: 'new.mp4' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ url: 'new.mp4', name: 'গ্রাহক' }]);
+    fireEvent.change(screen.getByDisplayValue('Vertical (9:16)'), { target: { value: '1/1' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'shape', '1/1');
+  });
+
+  it('pricetiles: variant-specific fields only show for their own variant', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', { variant: 'strip' })])])]);
+    const { rerender } = render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByText('Show delivery line')).toBeTruthy();
+    expect(screen.queryByText('Title (part 1)')).toBeNull();
+
+    const c2 = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', { variant: 'banner', title1: 'বিশেষ' })])])]);
+    rerender(<SectionInspector content={c2} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByText('Title (part 1)')).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('বিশেষ'), { target: { value: 'নতুন' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'title1', 'নতুন');
+  });
+
+  it('a widget type with no inspector fields yet shows a named "not built yet" placeholder -- every real widget type is now covered, so this exercises the defensive fallback for an unrecognized type', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'not-a-real-widget-type', {})])])]);
     render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);
-    expect(screen.getByText(/Image slider.*aren't built yet/)).toBeTruthy();
+    expect(screen.getByText(/not-a-real-widget-type.*aren't built yet/)).toBeTruthy();
   });
 });

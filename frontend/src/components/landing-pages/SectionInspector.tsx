@@ -449,6 +449,163 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
           <p style={muted}>Use + or ✓ for a checkmark, - or ✗ for a cross, or any other short text.</p>
         </>
       );
+    case 'slider':
+      return (
+        <>
+          <ListField
+            label="Slides"
+            items={(w.props.items || []) as { image?: string; caption?: string; link?: string }[]}
+            empty={{ image: '', caption: '', link: '' }}
+            addLabel="+ Add slide"
+            onChange={(next) => onProp(w.id, 'items', next)}
+            render={(it, onEdit) => (
+              <>
+                <input style={input} placeholder="Image URL" value={it.image || ''} onChange={(e) => onEdit({ ...it, image: e.target.value })} />
+                <input style={input} placeholder="Caption (optional)" value={it.caption || ''} onChange={(e) => onEdit({ ...it, caption: e.target.value })} />
+                <input style={input} placeholder="Link URL (optional)" value={it.link || ''} onChange={(e) => onEdit({ ...it, link: e.target.value })} />
+              </>
+            )}
+          />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginBottom: 10 }}>
+            <input type="checkbox" checked={!!w.props.autoplay} onChange={(e) => onProp(w.id, 'autoplay', e.target.checked)} />
+            Autoplay
+          </label>
+          {w.props.autoplay && (
+            <Field label="Interval (seconds)">
+              <input type="number" style={input} value={w.props.interval ?? 4} onChange={(e) => onProp(w.id, 'interval', e.target.value === '' ? 4 : Number(e.target.value))} />
+            </Field>
+          )}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginBottom: 6 }}>
+            <input type="checkbox" checked={w.props.arrows !== false} onChange={(e) => onProp(w.id, 'arrows', e.target.checked)} />
+            Show arrows
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+            <input type="checkbox" checked={w.props.dots !== false} onChange={(e) => onProp(w.id, 'dots', e.target.checked)} />
+            Show dots
+          </label>
+        </>
+      );
+    case 'reviews': {
+      const grid = w.props.layout === 'grid';
+      return (
+        <>
+          <Field label="Layout">
+            <select style={input} value={grid ? 'grid' : 'carousel'} onChange={(e) => onProp(w.id, 'layout', e.target.value === 'grid' ? 'grid' : 'carousel')}>
+              <option value="carousel">Carousel (slide through)</option>
+              <option value="grid">Grid (all at once)</option>
+            </select>
+          </Field>
+          <ListField
+            label="Reviews"
+            items={(w.props.items || []) as { name?: string; place?: string; text?: string; stars?: number }[]}
+            empty={{ name: '', place: '', text: '', stars: 5 }}
+            addLabel="+ Add review"
+            onChange={(next) => onProp(w.id, 'items', next)}
+            render={(it, onEdit) => (
+              <>
+                <input style={input} placeholder="Name" value={it.name || ''} onChange={(e) => onEdit({ ...it, name: e.target.value })} />
+                <input style={input} placeholder="Place / title" value={it.place || ''} onChange={(e) => onEdit({ ...it, place: e.target.value })} />
+                <textarea style={input} rows={2} placeholder="Review text" value={it.text || ''} onChange={(e) => onEdit({ ...it, text: e.target.value })} />
+                <input type="number" style={input} min={1} max={5} placeholder="Stars" value={it.stars ?? 5} onChange={(e) => onEdit({ ...it, stars: e.target.value === '' ? 5 : Number(e.target.value) })} />
+              </>
+            )}
+          />
+          {!grid && (
+            <>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginBottom: 6 }}>
+                <input type="checkbox" checked={w.props.arrows !== false} onChange={(e) => onProp(w.id, 'arrows', e.target.checked)} />
+                Show arrows
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <input type="checkbox" checked={w.props.dots !== false} onChange={(e) => onProp(w.id, 'dots', e.target.checked)} />
+                Show dots
+              </label>
+            </>
+          )}
+        </>
+      );
+    }
+    case 'vreviews': {
+      const grid = w.props.layout === 'grid';
+      return (
+        <>
+          <Field label="Layout">
+            <select style={input} value={grid ? 'grid' : 'carousel'} onChange={(e) => onProp(w.id, 'layout', e.target.value === 'grid' ? 'grid' : 'carousel')}>
+              <option value="grid">Grid (all at once)</option>
+              <option value="carousel">Carousel (slide through)</option>
+            </select>
+          </Field>
+          <Field label="Video shape">
+            <select style={input} value={w.props.shape || '9/16'} onChange={set('shape')}>
+              <option value="9/16">Vertical (9:16)</option>
+              <option value="1/1">Square (1:1)</option>
+              <option value="16/9">Horizontal (16:9)</option>
+            </select>
+          </Field>
+          <ListField
+            label="Video reviews"
+            items={(w.props.items || []) as { url?: string; name?: string; text?: string }[]}
+            empty={{ url: '', name: '', text: '' }}
+            addLabel="+ Add video"
+            onChange={(next) => onProp(w.id, 'items', next)}
+            render={(it, onEdit) => (
+              <>
+                <input style={input} placeholder="Video URL" value={it.url || ''} onChange={(e) => onEdit({ ...it, url: e.target.value })} />
+                <input style={input} placeholder="Name" value={it.name || ''} onChange={(e) => onEdit({ ...it, name: e.target.value })} />
+                <input style={input} placeholder="Caption (optional)" value={it.text || ''} onChange={(e) => onEdit({ ...it, text: e.target.value })} />
+              </>
+            )}
+          />
+        </>
+      );
+    }
+    case 'pricetiles': {
+      const variant = w.props.variant || 'strip';
+      return (
+        <>
+          <Field label="Style">
+            <select style={input} value={variant} onChange={set('variant')}>
+              <option value="strip">Strip (price line)</option>
+              <option value="banner">Banner (strip + title)</option>
+              <option value="card">Card</option>
+              <option value="panel">Panel</option>
+              <option value="offer">Big offer block</option>
+            </select>
+          </Field>
+          <Field label="Regular price label"><input style={input} value={w.props.regLabel || ''} onChange={set('regLabel')} /></Field>
+          <Field label="Offer price label"><input style={input} value={w.props.offerLabel || ''} onChange={set('offerLabel')} /></Field>
+          {(variant === 'strip' || variant === 'banner') && (
+            <>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginBottom: 10 }}>
+                <input type="checkbox" checked={w.props.showDelivery !== false} onChange={(e) => onProp(w.id, 'showDelivery', e.target.checked)} />
+                Show delivery line
+              </label>
+              <Field label="Delivery label"><input style={input} value={w.props.delLabel || ''} onChange={set('delLabel')} /></Field>
+              <Field label="Delivery value"><input style={input} placeholder="FREE" value={w.props.delValue || ''} onChange={set('delValue')} /></Field>
+            </>
+          )}
+          {variant === 'banner' && (
+            <>
+              <Field label="Title (part 1)"><input style={input} value={w.props.title1 || ''} onChange={set('title1')} /></Field>
+              <Field label="Title (part 2, bold)"><input style={input} value={w.props.title2 || ''} onChange={set('title2')} /></Field>
+              <Field label="Subtitle"><input style={input} value={w.props.sub || ''} onChange={set('sub')} /></Field>
+            </>
+          )}
+          {variant === 'offer' && (
+            <>
+              <Field label="Title"><input style={input} value={w.props.title || ''} onChange={set('title')} /></Field>
+              <Field label="Subtitle"><input style={input} value={w.props.sub || ''} onChange={set('sub')} /></Field>
+            </>
+          )}
+          {(variant === 'card' || variant === 'offer') && (
+            <Field label="Button text"><input style={input} value={w.props.btnText || ''} onChange={set('btnText')} /></Field>
+          )}
+          {variant === 'card' && (
+            <Field label="Note (optional)"><input style={input} value={w.props.note || ''} onChange={set('note')} /></Field>
+          )}
+        </>
+      );
+    }
     default:
       return <p style={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;
   }
