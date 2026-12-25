@@ -1,10 +1,10 @@
 # Backend tests on MariaDB 11.4
 
-Run: 2026-12-25T06:31:32Z commit 5166f79
+Run: 2026-12-25T06:37:20Z commit 8e73df8
 RESULT=failed
 
 ```
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m premium res… [41;1m QueryException [49;22m  
@@ -22,7 +22,7 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m toggle own…  [41;1m QueryException [49;22m  
@@ -40,7 +40,7 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m create orde… [41;1m QueryException [49;22m  
@@ -58,7 +58,7 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m lapsed prem… [41;1m QueryException [49;22m  
@@ -76,7 +76,7 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m product pre… [41;1m QueryException [49;22m  
@@ -94,7 +94,7 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m courier cre… [41;1m QueryException [49;22m  
@@ -112,7 +112,7 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m courier cre… [41;1m QueryException [49;22m  
@@ -130,7 +130,7 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\WhiteLabelCourierTest[22m [90m>[39m store id fr… [41;1m QueryException [49;22m  
@@ -148,10 +148,10 @@ RESULT=failed
     860▕                 $e,
 
       [2m+10 vendor frames [22m
-  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m37[39;22m
+  [33m11  [39m[39;1mdatabase/migrations/2026_12_24_000007_landing_page_ab_tests.php[39;22m:[39;1m57[39;22m
 
 
   [90mTests:[39m    [31;1m179 failed[39;22m[90m,[39m[39m [39m[32;1m18 passed[39;22m[90m (62 assertions)[39m
-  [90mDuration:[39m [39m227.06s[39m
+  [90mDuration:[39m [39m263.91s[39m
 
 ```
