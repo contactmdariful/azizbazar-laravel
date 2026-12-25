@@ -1,0 +1,85 @@
+// A per-widget settings panel, the first slice of what Zabely calls its Inspector.tsx (354 lines
+// there, covering all 31 widget types' props plus a Style tab and a page-level Theme tab). This
+// slice covers only the widget types a page author is most likely to touch by hand rather than
+// through the renderer's own inline-editable text (heading/text already have that -- this adds the
+// props inline editing can't reach: heading level, image src/alt, video URL, and a button's action
+// + destination). Every other widget type gets a plain "not built yet" message instead of silently
+// showing nothing, so it's clear this is a gap to fill later, not a bug.
+import type { CSSProperties, ReactNode } from 'react';
+import type { SectionPageContent } from './sectionModel';
+import { findSectionWidget, WIDGET_LABELS } from './sectionModel';
+
+export interface SectionInspectorProps {
+  content: SectionPageContent;
+  selectedId: string | null;
+  /** Commits a single prop of the given widget -- reuses the same (widgetId, path, value) shape as
+   *  SectionEditHooks.onText, since under the hood both just call setSectionProps. */
+  onProp: (widgetId: string, path: string, value: string) => void;
+}
+
+const muted: CSSProperties = { fontSize: 12, color: '#6b7280' };
+const input: CSSProperties = { width: '100%', padding: '6px 8px', border: '1px solid #d1d5db', borderRadius: 6, fontSize: 13, fontFamily: 'inherit' };
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label style={{ display: 'block', marginBottom: 10 }}>
+      <div style={{ marginBottom: 4, fontSize: 12, color: '#6b7280', fontWeight: 600 }}>{label}</div>
+      {children}
+    </label>
+  );
+}
+
+export default function SectionInspector({ content, selectedId, onProp }: SectionInspectorProps) {
+  if (!selectedId) return <p style={muted}>Select something on the canvas to edit its settings.</p>;
+  const found = findSectionWidget(content, selectedId);
+  if (!found) return <p style={muted}>Section and column settings aren't editable here yet -- coming in a later slice.</p>;
+  const w = found.widget;
+  const set = (path: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => onProp(w.id, path, e.target.value);
+
+  switch (w.type) {
+    case 'heading':
+      return (
+        <>
+          <Field label="Text"><textarea style={input} rows={3} value={w.props.text || ''} onChange={set('text')} /></Field>
+          <Field label="Heading level">
+            <select style={input} value={w.props.tag || 'h2'} onChange={set('tag')}>
+              <option value="h1">H1</option>
+              <option value="h2">H2</option>
+              <option value="h3">H3</option>
+            </select>
+          </Field>
+        </>
+      );
+    case 'text':
+      return <Field label="Text"><textarea style={input} rows={5} value={w.props.text || ''} onChange={set('text')} /></Field>;
+    case 'image':
+      return (
+        <>
+          <Field label="Image URL"><input style={input} value={w.props.src || ''} onChange={set('src')} /></Field>
+          <Field label="Alt text"><input style={input} value={w.props.alt || ''} onChange={set('alt')} /></Field>
+        </>
+      );
+    case 'video':
+      return <Field label="Video URL (YouTube, Facebook or a direct file link)"><input style={input} value={w.props.url || ''} onChange={set('url')} /></Field>;
+    case 'button': {
+      const action = w.props.action || 'order';
+      const hrefLabel = action === 'call' ? 'Phone number' : action === 'whatsapp' ? 'WhatsApp number' : 'URL';
+      return (
+        <>
+          <Field label="Button text"><input style={input} value={w.props.text || ''} onChange={set('text')} /></Field>
+          <Field label="Action">
+            <select style={input} value={action} onChange={set('action')}>
+              <option value="order">Scroll to order form</option>
+              <option value="call">Call a number</option>
+              <option value="whatsapp">Open WhatsApp</option>
+              <option value="link">Open a link</option>
+            </select>
+          </Field>
+          {action !== 'order' && <Field label={hrefLabel}><input style={input} value={w.props.href || ''} onChange={set('href')} /></Field>}
+        </>
+      );
+    }
+    default:
+      return <p style={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;
+  }
+}

@@ -115,6 +115,17 @@ describe('SectionPageBuilder', () => {
     expect(screen.queryByText('Heading')).toBeNull();
   });
 
+  it('the Settings panel edits the selected widget\'s props, and the canvas reflects the change immediately', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'image', { src: '', alt: '' })])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    fireEvent.click(container.querySelector('[data-id="w1"]')!); // select the image placeholder
+    // Both aside panels (Add palette, Settings) are <aside>s; the Settings one is the second, and
+    // its first field for an `image` widget is the URL input.
+    const inputs = container.querySelectorAll('aside input');
+    fireEvent.change(inputs[0], { target: { value: 'https://example.com/photo.jpg' } });
+    expect((container.querySelector('[data-id="w1"] img') as HTMLImageElement)?.src).toContain('photo.jpg');
+  });
+
   it('calls onSave with the current content when Save is clicked, and omits the Save button when onSave is not passed', () => {
     const onSave = vi.fn();
     const c = page([section('s1', [col('c1', 12, [])])]);

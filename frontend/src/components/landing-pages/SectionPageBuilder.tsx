@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import SectionPageRenderer from './SectionPageRenderer';
 import type { SectionEditHooks } from './SectionPageRenderer';
 import { SectionLayersPanel } from './SectionLayersPanel';
+import SectionInspector from './SectionInspector';
 import { findSectionColumn, findSectionWidget, WIDGET_LABELS } from './sectionModel';
 import type { SectionPageContent, WidgetType } from './sectionModel';
 import {
@@ -129,7 +130,7 @@ export default function SectionPageBuilder({ initialContent, onSave, paletteType
   const hooks = useMemo<SectionEditHooks>(() => ({ selected, onSelect, onText, onAction, onDrop }), [selected, onSelect, onText, onAction, onDrop]);
 
   return (
-    <div className="lp2-builder" style={{ display: 'grid', gridTemplateColumns: '220px 1fr', minHeight: 400 }}>
+    <div className="lp2-builder" style={{ display: 'grid', gridTemplateColumns: '220px 1fr 260px', minHeight: 400 }}>
       <aside style={{ borderRight: '1px solid #e5e7eb', padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" onClick={undo} disabled={!hist.past.length}>Undo</button>
@@ -158,6 +159,10 @@ export default function SectionPageBuilder({ initialContent, onSave, paletteType
       <div style={{ overflow: 'auto' }} onClick={() => setSelected(null)}>
         <SectionPageRenderer content={content} edit={hooks} />
       </div>
+      <aside style={{ borderLeft: '1px solid #e5e7eb', padding: 12, overflow: 'auto' }}>
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 8 }}>Settings</div>
+        <SectionInspector content={content} selectedId={selected} onProp={onText} />
+      </aside>
     </div>
   );
 }
