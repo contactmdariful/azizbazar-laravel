@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { trackMetaEvent } from '@/lib/metaPixel';
 import type { Block, BlockStyle, LandingPageTheme } from './types';
 
 // ---- Phase 3 (spec-driven completion, ধাপ ৩ — renderer): edit-mode hooks ------------------
@@ -354,16 +355,32 @@ function ProductCardBlock({ products }: { products: LpProduct[] }) {
 
 const ZONES: Record<string, number> = { inside_dhaka: 60, outside_dhaka: 120 };
 
-function OrderFormBlock({ slug, products, comboPrice }: { slug: string; products: LpProduct[]; comboPrice?: number | null }) {
+function OrderFormBlock({ slug, products, comboPrice, autoPixelEvents }: { slug: string; products: LpProduct[]; comboPrice?: number | null; autoPixelEvents?: boolean }) {
   const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [address, setAddress] = useState('');
   const [zone, setZone] = useState<'inside_dhaka' | 'outside_dhaka'>('inside_dhaka');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const checkoutFired = useRef(false);
 
   const sum = products.reduce((a, p) => a + (p.effective_price ?? p.price) * p.quantity, 0);
   const subtotal = comboPrice ?? sum;
   const shipping = ZONES[zone] ?? 60;
   const total = subtotal + shipping;
+
+  // Phase 4: InitiateCheckout fires once, on the visitor's first interaction with any order-form
+  // field -- matching the existing CheckoutModal/Checkout.tsx pattern (trackMetaEvent call + a
+  // "fired" guard) used by the regular storefront checkout, not a new tracking path.
+  const onFirstInteraction = () => {
+    if (!autoPixelEvents || checkoutFired.current) return;
+    checkoutFired.current = true;
+    void trackMetaEvent('InitiateCheckout', {
+      content_ids: products.map((p) => p.id),
+      content_type: 'product',
+      value: total,
+      currency: 'BDT',
+      num_items: products.reduce((a, p) => a + p.quantity, 0) || 1,
+    });
+  };
 
   const submit = async () => {
     setResult(null);
@@ -394,9 +411,9 @@ function OrderFormBlock({ slug, products, comboPrice }: { slug: string; products
         <div className="flex justify-between border-t pt-1.5 text-base font-bold"><span>মোট</span><span>{money(total)}</span></div>
       </div>
       <div className="space-y-2.5">
-        <input className="w-full rounded-md border px-3 py-2 text-sm" placeholder="আপনার নাম" value={name} onChange={(e) => setName(e.target.value)} />
-        <input className="w-full rounded-md border px-3 py-2 text-sm" placeholder="ফোন নম্বর (01XXXXXXXXX)" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <textarea className="w-full rounded-md border px-3 py-2 text-sm" placeholder="সম্পূর্ণ ঠিকানা" value={address} onChange={(e) => setAddress(e.target.value)} rows={2} />
+        <input className="w-full rounded-md border px-3 py-2 text-sm" placeholder="আপনার নাম" value={name} onFocus={onFirstInteraction} onChange={(e) => setName(e.target.value)} />
+        <input className="w-full rounded-md border px-3 py-2 text-sm" placeholder="ফোন নম্বর (01XXXXXXXXX)" value={phone} onFocus={onFirstInteraction} onChange={(e) => setPhone(e.target.value)} />
+        <textarea className="w-full rounded-md border px-3 py-2 text-sm" placeholder="সম্পূর্ণ ঠিকানা" value={address} onFocus={onFirstInteraction} onChange={(e) => setAddress(e.target.value)} rows={2} />
         <div className="flex gap-2">
           <button type="button" onClick={() => setZone('inside_dhaka')} className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium ${zone === 'inside_dhaka' ? 'border-primary bg-primary/10 text-primary' : ''}`}>ঢাকার ভিতরে (৳{ZONES.inside_dhaka})</button>
           <button type="button" onClick={() => setZone('outside_dhaka')} className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium ${zone === 'outside_dhaka' ? 'border-primary bg-primary/10 text-primary' : ''}`}>ঢাকার বাইরে (৳{ZONES.outside_dhaka})</button>
@@ -769,6 +786,10 @@ export interface LpGlobalSettings {
   sticky_bar_enabled: boolean; sticky_bar_text: string;
   whatsapp_number: string; whatsapp_message: string; call_number: string;
   show_contact_phone: boolean; show_contact_desktop: boolean;
+  /** Phase 4: ViewContent (on load) / InitiateCheckout (on first order-form interaction), via the
+   *  existing Meta Pixel/CAPI helper (lib/metaPixel.ts) -- never fired in editor mode (see `edit`
+   *  below), since that would pollute real ad analytics with the admin's own edits. */
+  auto_pixel_events?: boolean;
 }
 
 /** Site-wide sticky order bar (every page, phones only) — set once in Settings & AI rather than
@@ -853,6 +874,8 @@ interface RenderCtx {
   products: LpProduct[]; comboPrice?: number | null; slug: string; theme?: LandingPageTheme;
   edit?: LandingPageEditHooks;
   onOpenLightbox?: (images: string[], index: number) => void;
+  /** Phase 4: whether OrderFormBlock should fire InitiateCheckout on first interaction. */
+  autoPixelEvents?: boolean;
 }
 
 function ColumnsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
@@ -949,7 +972,7 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
       {b.type === 'faq' && <FaqBlock props={b.props} />}
       {b.type === 'trustbadges' && <TrustBadgesBlock props={b.props} />}
       {b.type === 'productcard' && <ProductCardBlock products={ctx.products} />}
-      {b.type === 'orderform' && <OrderFormBlock slug={ctx.slug} products={ctx.products} comboPrice={ctx.comboPrice} />}
+      {b.type === 'orderform' && <OrderFormBlock slug={ctx.slug} products={ctx.products} comboPrice={ctx.comboPrice} autoPixelEvents={ctx.autoPixelEvents} />}
       {b.type === 'spacer' && <div style={{ height: Number(b.props.height) || 24 }} />}
       {b.type === 'divider' && <DividerBlock props={b.props} />}
       {b.type === 'gallery' && <GalleryBlock props={b.props} onOpenLightbox={onOpenLightbox} />}
@@ -989,9 +1012,24 @@ export function LandingPageRenderer({ tree, products, comboPrice, slug, global, 
   const blocks = useMemo(() => tree || [], [tree]);
   const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
   const onOpenLightbox = (images: string[], index: number) => setLightbox({ images, index });
-  const ctx: RenderCtx = { products, comboPrice, slug, theme, edit, onOpenLightbox };
+  // Phase 4: `edit` is only ever set by the admin builder (see Phase 3's edit-hooks design) -- so
+  // gating on `!edit` here is what keeps the admin's own clicks while building/previewing a page
+  // from ever being counted as a real visitor's ViewContent/InitiateCheckout.
+  const autoPixelEvents = !edit && !!global?.auto_pixel_events;
+  const ctx: RenderCtx = { products, comboPrice, slug, theme, edit, onOpenLightbox, autoPixelEvents };
   const sum = products.reduce((a, p) => a + (p.effective_price ?? p.price) * p.quantity, 0);
   const price = comboPrice ?? (products.length ? sum : null);
+  useEffect(() => {
+    if (!autoPixelEvents || !products.length) return;
+    void trackMetaEvent('ViewContent', {
+      content_ids: products.map((p) => p.id),
+      content_type: 'product',
+      value: price ?? undefined,
+      currency: 'BDT',
+    });
+    // Deliberately NOT depending on `products`/`price`: fire once per (slug, product set) mount,
+    // not on every render where they get new array/number identities.
+  }, [autoPixelEvents, slug]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div
       className="lp-root mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8"
