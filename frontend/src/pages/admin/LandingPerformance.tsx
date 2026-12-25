@@ -10,10 +10,23 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
-import { Loader2, FlaskConical } from 'lucide-react';
+import { Loader2, FlaskConical, Sparkles } from 'lucide-react';
+import { flattenTree } from '@/components/landing-pages/blockTree';
+import type { Block } from '@/components/landing-pages/types';
+
+// Same hero-field whitelist LandingPageBuilder.tsx uses for its "Rewrite with AI" bar (kept as a
+// small local constant here rather than importing the whole Builder module just for this map).
+const HERO_AI_FIELDS = ['eyebrow', 'heading', 'subheading', 'ctaText'];
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+async function aiFn(action: string, body: Record<string, any> = {}) {
+  const { data, error } = await (supabase as any).functions.invoke('landing-ai', { body: { action, ...body } });
   if (error) throw error;
   if (data?.error) throw new Error(data.error);
   return data;
@@ -199,13 +212,14 @@ export default function LandingPerformance() {
 }
 
 /** Set up or edit page A's A/B test: which page is B, and what share of visitors see it. */
-function AbTestDialog({ row, otherPages, onClose, onSaved }: {
+export function AbTestDialog({ row, otherPages, onClose, onSaved }: {
   row: LpStatsRow | null; otherPages: { id: string; title: string; slug: string }[]; onClose: () => void; onSaved: () => void;
 }) {
   const [pageB, setPageB] = useState(row?.ab_test?.page_b?.id ?? '');
   const [split, setSplit] = useState(row?.ab_test?.split_percent ?? 50);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
 
   // Re-seed the form whenever a different row's dialog opens.
   const [openedFor, setOpenedFor] = useState<string | null>(null);
@@ -225,6 +239,38 @@ function AbTestDialog({ row, otherPages, onClose, onSaved }: {
     } finally { setSaving(false); }
   };
 
+  // AI-suggested variant (ধাপ ৭/Phase 7) — one click builds page B by duplicating page A, then
+  // asking the AI builder's existing budget-gated `rewrite` action (the same one the per-block
+  // "Rewrite with AI" bar uses) for a different headline/hook for the hero block only. The model
+  // never touches anything but those four plain-text fields; everything else (images, order form,
+  // trust badges, pricing) is copied verbatim via the existing `duplicate` action. Saves the test
+  // and closes, same as a manual "pick page B and Save" would.
+  const aiVariant = async () => {
+    if (!row) return;
+    setAiBusy(true); setErr('');
+    try {
+      const { page } = await fn('get', { id: row.id });
+      const tree: Block[] = Array.isArray(page?.tree) ? page.tree : [];
+      const hero = flattenTree(tree).find((b) => b.type === 'hero');
+      if (!hero) { setErr('এই পেজে কোনো হিরো ব্লক নেই, তাই AI দিয়ে ভ্যারিয়েন্ট বানানো যাচ্ছে না — একটা পেজ নিজে ডুপ্লিকেট করে বেছে নিন'); return; }
+      const fields: Record<string, string> = {};
+      for (const k of HERO_AI_FIELDS) { const v = (hero.props as any)[k]; if (typeof v === 'string' && v.trim()) fields[k] = v; }
+      if (!Object.keys(fields).length) { setErr('হিরো ব্লকে পুনর্লিখনের মতো কোনো লেখা নেই'); return; }
+      const { fields: rewritten } = await aiFn('rewrite', {
+        fields,
+        instruction: 'এটাকে A/B টেস্টের জন্য একটা ভিন্ন হুক/এ্যাঙ্গেল দিয়ে লেখো — একই পণ্যের তথ্য রেখে, কিন্তু হেডলাইনের দিক ভিন্ন করো (যেমন একটায় মূল্য-ছাড় জোর দিলে অন্যটায় গুণগত মান বা নিশ্চয়তায় জোর দাও)। নতুন কোনো সংখ্যা বা দাবি যোগ কোরো না।',
+      });
+      const dup = await fn('duplicate', { id: row.id, title: `${row.title} (AI ভ্যারিয়েন্ট)` });
+      const newTree = (Array.isArray(dup.page?.tree) ? dup.page.tree : JSON.parse(JSON.stringify(tree))).map((b: Block) =>
+        b.id === hero.id ? { ...b, props: { ...b.props, ...rewritten } } : b);
+      await fn('update', { id: dup.page.id, tree: newTree });
+      await fn('ab_test_save', { page_a_id: row.id, page_b_id: dup.page.id, split_percent: split });
+      onSaved();
+    } catch (e: any) {
+      setErr(e?.message || 'AI দিয়ে ভ্যারিয়েন্ট বানানো যায়নি');
+    } finally { setAiBusy(false); }
+  };
+
   return (
     <Dialog open={!!row} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="sm:max-w-md">
@@ -241,6 +287,12 @@ function AbTestDialog({ row, otherPages, onClose, onSaved }: {
                 {otherPages.map((p) => <SelectItem key={p.id} value={p.id}>{p.title} (/lp/{p.slug})</SelectItem>)}
               </SelectContent>
             </Select>
+            {!row?.ab_test && (
+              <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={aiBusy || saving} onClick={aiVariant}>
+                {aiBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                AI দিয়ে নতুন ভ্যারিয়েন্ট বানাও (ভিন্ন হেডলাইন)
+              </Button>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Traffic shown page B</Label>

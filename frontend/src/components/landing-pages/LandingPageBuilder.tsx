@@ -525,6 +525,34 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
       toast.error(e?.message || 'রিরাইট করা যায়নি');
     } finally { setAiBusy(false); }
   };
+  // AI-assisted SEO fields (ধাপ ৭/Phase 7) — reuses the exact same budget-gated `rewrite` action
+  // as the per-block "Rewrite with AI" bar above; there is no separate backend action for this.
+  // `rewrite` only ever rewrites fields you hand it, so we seed seo_title/seo_description with the
+  // page's own existing text (hero heading/subheading, falling back to any other block's visible
+  // text via flattenTree) and ask the model to turn that into search-engine meta copy — the model
+  // still never invents facts, chooses block types, or writes anything but these two plain strings.
+  const [seoAiBusy, setSeoAiBusy] = useState(false);
+  const aiFillSeo = async () => {
+    const flat = flattenTree(tree);
+    const hero = flat.find((b) => b.type === 'hero');
+    const titleSeed = (hero?.props.heading as string) || title || '';
+    const descSeed = (hero?.props.subheading as string)
+      || flat.map((b) => [b.props.text, b.props.heading].filter((v) => typeof v === 'string' && v.trim()).join(' — ')).find((s) => s)
+      || titleSeed;
+    if (!titleSeed.trim() && !descSeed.trim()) { toast.error('প্রথমে পেজে কিছু লেখা যোগ করুন (যেমন হিরো হেডিং), তারপর AI দিয়ে SEO লিখুন'); return; }
+    setSeoAiBusy(true);
+    try {
+      const r = await aiFn('rewrite', {
+        fields: { seo_title: titleSeed || descSeed, seo_description: descSeed || titleSeed },
+        instruction: 'এই পেজের মূল বিষয়বস্তু থেকে সার্চ ইঞ্জিনের (Google) জন্য একটা আকর্ষণীয় ও নির্ভুল মেটা টাইটেল (৬০ অক্ষরের কম) ও মেটা বর্ণনা (১৫০ অক্ষরের কম) বানাও। নতুন কোনো তথ্য, সংখ্যা বা দাবি যোগ কোরো না।',
+      });
+      if (r.fields?.seo_title) setSeoTitle(r.fields.seo_title);
+      if (r.fields?.seo_description) setSeoDescription(r.fields.seo_description);
+      toast.success('SEO টাইটেল ও বর্ণনা বসানো হয়েছে — Save করতে ভুলবেন না');
+    } catch (e: any) {
+      toast.error(e?.message || 'SEO লেখা যায়নি');
+    } finally { setSeoAiBusy(false); }
+  };
   const addBlock = (type: BlockType) => { const b = defaultBlock(type); withHistory((t) => [...t, b]); setSelectedId(b.id); };
   // Insert a newly-dragged block type at a specific position -- top-level, or inside a specific
   // column/tab (`loc`) -- rather than always appending to the top of the tree. Matches dragging a
@@ -860,7 +888,12 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
           {/* SEO — Phase 4 already built full backend support (SSR <title>/<meta>/OG tags on the
               real public page, since Facebook/WhatsApp crawlers don't run JS); this is the first UI
               surfacing those fields for editing. */}
-          <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">SEO</p>
+          <div className="mb-1 mt-4 flex items-center justify-between px-1">
+            <p className="text-xs font-semibold uppercase text-muted-foreground">SEO</p>
+            <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px]" disabled={seoAiBusy} onClick={aiFillSeo} title="পেজের কনটেন্ট থেকে AI দিয়ে SEO টাইটেল ও বর্ণনা বানান">
+              {seoAiBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />} AI
+            </Button>
+          </div>
           <div className="space-y-1.5 px-1">
             <Input className="h-8 text-xs" placeholder="SEO টাইটেল (খালি রাখলে পেজ টাইটেল ব্যবহার হবে)" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={200} />
             <Textarea className="text-xs" placeholder="SEO বর্ণনা (মেটা ডেসক্রিপশন)" value={seoDescription} onChange={(e) => setSeoDescription(e.target.value)} rows={2} maxLength={500} />
