@@ -12,14 +12,44 @@ import { createPortal } from 'react-dom';
  *
  * The main document's stylesheets (Tailwind's compiled CSS) are cloned into the iframe's <head>
  * so the preview looks the same inside the frame as it does outside it.
+ *
+ * Bug fix (reported as "templates/builder preview look empty/cut off" vs. Zabely, where every
+ * template's full content -- price, testimonials, FAQ, order form -- scrolls into view normally):
+ * the iframe used to be given a FIXED height (the device preset's height) with
+ * `overflow: hidden` set on its own document. A real landing page tree is almost always taller
+ * than that fixed box, so every block past ~560-700px was silently clipped with no way to scroll
+ * to it -- the outer wrapper's `overflow-auto` never kicked in either, because its `maxHeight` was
+ * pinned to that same fixed box, which never grows with content. The content itself was never
+ * missing (see the template-seeding migrations' `buildTree()` -- every non-blank template already
+ * has a price block, testimonials, trust badges, FAQ and an order form); it was unreachable.
+ * Zabely's own template-preview modal (`TemplatePreview.tsx`'s full view, used from
+ * `LandingTemplates.tsx`) renders its page straight into a plain `overflow-y-auto` div with no
+ * fixed-height/overflow-hidden iframe, so the whole page simply scrolls -- that is the behavior
+ * this fix matches. The iframe is kept (still needed for the real `@media(min-width:860px)`
+ * evaluation the device toggle depends on), but it is now resized to the CONTENT's real height via
+ * a ResizeObserver on the iframe's own body, and the outer wrapper scrolls normally when that
+ * exceeds the visible viewport -- so every block in a template or an edited page is always reachable
+ * by scrolling, exactly like Zabely.
  */
 export function DevicePreviewFrame({ width, height, children }: { width: number; height: number; children: ReactNode }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [mountNode, setMountNode] = useState<HTMLElement | null>(null);
+  const [frameHeight, setFrameHeight] = useState(height);
+  // Mirrors `height` into a ref so the ResizeObserver callback set up once below (deliberately
+  // not re-run per device switch, which would reload the iframe) always clamps against the
+  // CURRENT device preset's minimum, not whatever `height` was at mount time.
+  const heightRef = useRef(height);
+  heightRef.current = height;
+
+  // Reset to the device preset's minimum height whenever the device (mobile/tablet/desktop) or its
+  // preset height changes, so switching devices doesn't keep a stale, too-tall measurement around
+  // before the observer below measures the new layout.
+  useEffect(() => { setFrameHeight(height); }, [height, width]);
 
   useEffect(() => {
     const iframe = iframeRef.current;
     if (!iframe) return;
+    let resizeObserver: ResizeObserver | null = null;
     const setup = () => {
       const doc = iframe.contentDocument;
       if (!doc) return;
@@ -29,10 +59,21 @@ export function DevicePreviewFrame({ width, height, children }: { width: number;
       document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
         doc.head.appendChild(node.cloneNode(true));
       });
-      doc.documentElement.style.overflow = 'hidden';
       doc.body.style.margin = '0';
       doc.body.style.background = '#fff';
       setMountNode(doc.body);
+      // Grow the iframe to fit its real content (never shrink below the device preset's height),
+      // so nothing below the fold is ever clipped -- re-measured on every content/image/font change.
+      // Guarded: jsdom (unit tests) and very old browsers have no ResizeObserver -- the preview
+      // still renders fully there, it just won't dynamically re-measure height.
+      resizeObserver?.disconnect();
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          const h = doc.body.scrollHeight;
+          if (h) setFrameHeight(Math.max(heightRef.current, h));
+        });
+        resizeObserver.observe(doc.body);
+      }
     };
     if (iframe.contentDocument?.readyState === 'complete') setup();
     iframe.addEventListener('load', setup);
@@ -58,15 +99,19 @@ export function DevicePreviewFrame({ width, height, children }: { width: number;
       }
     });
     headObserver.observe(document.head, { childList: true });
-    return () => { iframe.removeEventListener('load', setup); headObserver.disconnect(); };
+    return () => { iframe.removeEventListener('load', setup); headObserver.disconnect(); resizeObserver?.disconnect(); };
   }, []);
 
   return (
-    <div className="overflow-auto rounded-lg border bg-muted/40 p-3" style={{ maxHeight: height + 24 }}>
+    // maxHeight is viewport-relative (not tied to the device preset's fixed height) so a page
+    // taller than the preset -- i.e. almost every real page -- scrolls within the available
+    // screen space instead of being clipped with no way to reach the rest, matching how Zabely's
+    // own template-preview modal scrolls a plain `overflow-y-auto` container.
+    <div className="overflow-auto rounded-lg border bg-muted/40 p-3" style={{ maxHeight: '80vh' }}>
       <iframe
         ref={iframeRef}
         title="Landing page device preview"
-        style={{ width, height, border: 0, display: 'block', margin: '0 auto', background: '#fff' }}
+        style={{ width, height: frameHeight, border: 0, display: 'block', margin: '0 auto', background: '#fff' }}
       />
       {mountNode && createPortal(children, mountNode)}
     </div>

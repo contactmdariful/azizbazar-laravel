@@ -60,6 +60,26 @@ describe('Edit-mode hooks — selection, inline text edit, drag', () => {
     expect(edit.onSelect).toHaveBeenLastCalledWith(null);
   });
 
+  // Bug fix (reported vs. Zabely): clicking a composite block's own inline text -- not just its
+  // background/padding -- must also select the block, so the floating toolbar and Settings panel
+  // open together with the text cursor. Covers Hero (a composite block with several EditableText
+  // fields) specifically, since that's the block the bug was reported on, plus a couple of other
+  // EditableText-using block types to confirm the fix isn't Hero-specific.
+  it.each(['hero', 'text', 'button', 'testimonial'] as const)(
+    'clicking directly on inline-editable text inside a %s block also selects it (not just its background)',
+    (type) => {
+      const block = defaultBlock(type);
+      const edit = makeEditHooks();
+      const { container } = render(
+        <LandingPageRenderer tree={[block]} products={[]} comboPrice={null} slug="preview" edit={edit} />,
+      );
+      const editable = container.querySelector(`#lpblk-${block.id} [contenteditable="true"]`) as HTMLElement;
+      expect(editable).toBeTruthy();
+      fireEvent.click(editable);
+      expect(edit.onSelect).toHaveBeenCalledWith(block.id);
+    },
+  );
+
   it('shows a floating toolbar (duplicate/delete/move) only for the selected block', () => {
     const block = defaultBlock('text');
     const editUnselected = makeEditHooks({ selectedId: null });

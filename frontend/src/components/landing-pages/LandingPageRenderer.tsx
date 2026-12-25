@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { trackMetaEvent } from '@/lib/metaPixel';
 import type { Block, BlockStyle, LandingPageTheme } from './types';
@@ -108,7 +108,22 @@ function useInViewOnce<T extends HTMLElement>() {
  *  (editor mode) -- otherwise renders as plain, inert text (public mode). Commits on blur rather
  *  than per-keystroke, so a value update flowing back down from the host's own state never fights
  *  with an in-progress edit or moves the caret. */
+// Bug fix (reported vs. Zabely: clicking a composite block's own inline text -- e.g. Hero banner's
+// heading -- only placed the text cursor; it never opened the floating toolbar + Settings panel
+// the way clicking the block's background/padding did, even though both are the same block).
+// Root cause: EditableText's onClick called `e.stopPropagation()` only, so the click never reached
+// BlockNode's wrapper onClick (which is what calls `edit.onSelect(b.id)`) -- stopping the bubble
+// without taking over the job it was stopping. Zabely's own equivalent widget text element (its
+// Heading widget, `Render.tsx`) calls `ctx.edit!.onSelect(w.id)` itself before stopPropagation, so
+// clicking the text always selects the widget too. EditableText is shared by every composite block
+// (Hero, Text, Button, Price's savings label, Testimonial, etc.), so rather than threading an
+// `onSelect` prop through every one of those component signatures, BlockNode provides the current
+// block's select callback via context and EditableText reads it here -- same effect as Zabely's
+// per-widget onSelect call, without changing every block renderer's signature.
+const BlockSelectContext = createContext<(() => void) | undefined>(undefined);
+
 function EditableText({ value, onChange, as: Tag = 'span', className, placeholder }: { value: string; onChange?: (v: string) => void; as?: any; className?: string; placeholder?: string }) {
+  const selectBlock = useContext(BlockSelectContext);
   if (!onChange) return <Tag className={className}>{value || placeholder}</Tag>;
   return (
     <Tag
@@ -116,7 +131,7 @@ function EditableText({ value, onChange, as: Tag = 'span', className, placeholde
       contentEditable
       suppressContentEditableWarning
       data-lp-editable="true"
-      onClick={(e: any) => e.stopPropagation()}
+      onClick={(e: any) => { selectBlock?.(); e.stopPropagation(); }}
       onBlur={(e: any) => onChange(e.currentTarget.textContent ?? '')}
     >{value || placeholder}</Tag>
   );
@@ -994,6 +1009,7 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
     >
       <BlockStyleTag id={b.id} style={b.style} theme={ctx.theme} />
       {selected && edit && <BlockToolbar id={b.id} edit={edit} />}
+      <BlockSelectContext.Provider value={edit ? () => edit.onSelect(b.id) : undefined}>
       {b.type === 'hero' && <HeroBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'text' && <TextBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'image' && <ImageBlock props={b.props} onOpenLightbox={onOpenLightbox} />}
@@ -1030,6 +1046,7 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
           পপ-আপ অফার (এডিটরে দেখা যায় না — পাবলিক পেজে {props_trigger_label(b.props)} ট্রিগার হবে)
         </div>
       )}
+      </BlockSelectContext.Provider>
     </div>
   );
 }
