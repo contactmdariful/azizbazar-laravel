@@ -1,17 +1,22 @@
 // Public renderer for the Section/Column(12-grid)/Widget model (sectionModel.ts, sectionOps.ts),
 // ported from Zabely's `frontend/src/components/landing/v2/Render.tsx` (read-only reference repo).
 //
-// SCOPE OF THIS SLICE: structural rendering (section -> 12-col grid of columns -> widgets),
-// per-device (desktop/tablet/mobile) style overrides via @container queries, entrance animations
-// and hover/loop effects, and the widget types simple enough to need no further product/content
-// wiring: heading, text, image, button, spacer, divider, plus a `checkout` render-prop slot (same
-// pattern Zabely uses: the host page supplies its own real order-form component). Every other
-// WidgetType (price, countdown, faq, gallery, reviews, tabs, popup, matrix, cards, ...) renders as
-// a small labelled placeholder for now -- Zabely's own renderer for the full set is ~1300 lines of
-// bespoke, richly-styled components per type (frontend/src/components/landing/v2/Render.tsx in the
-// reference repo), and porting all of them with real fidelity is its own multi-slice effort, not
-// something to rush through in one pass. This file, like sectionModel.ts/sectionOps.ts before it,
-// is NOT wired into the live public page or the admin builder yet.
+// SCOPE SO FAR (built up slice by slice, each independently tested): structural rendering
+// (section -> 12-col grid of columns -> widgets), per-device (desktop/tablet/mobile) style
+// overrides via @container queries, entrance animations and hover/loop effects, and these widget
+// types: heading, text, image (+zoom/lightbox), button, spacer, divider, checkout (render-prop
+// slot -- same pattern Zabely uses: the host page supplies its own real order-form component),
+// badge, icon-box, icon-list, gallery, review, faq, compare, countdown, html (DOMPurify-sanitized),
+// price (adapted to Aziz Bazar's own combo-cart products, not Zabely's single-product shape),
+// slider, reviews (carousel/grid layout), marquee, counter, steps, tabs, popup, stockbar
+// (bar + gauge variants), matrix (comparison table), table (two-column rows).
+// STILL A LABELLED PLACEHOLDER: vreviews (video-review carousel), pricetiles, cards -- these need
+// either a video-review data shape or heavy, highly decorative CSS (lp2-pc/pp/ob/pt/cards families
+// in Zabely's source) plus a free-delivery-badge integration decision for Aziz Bazar; deliberately
+// left for their own slice rather than rushed. Zabely's own renderer for the full set is ~1300
+// lines of bespoke, richly-styled components (frontend/src/components/landing/v2/Render.tsx in the
+// reference repo). This file, like sectionModel.ts/sectionOps.ts before it, is NOT wired into the
+// live public page or the admin builder yet.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import DOMPurify from 'dompurify';
 import type { Section, SectionColumn, SectionWidget, SectionTheme, SectionStyle, SectionPageContent } from './sectionModel';
@@ -162,7 +167,207 @@ const CSS = `
 .lp2-cdi{font-size:17px;color:var(--lp-muted)}.lp2-cdi b{color:var(--lp-accent);font-family:'Baloo Da 2','Hind Siliguri',sans-serif}
 .lp2-faq summary{list-style:none;cursor:pointer}.lp2-faq summary::-webkit-details-marker{display:none}
 .lp2-zoomable{cursor:zoom-in}
+.lp2-snap{padding:8px 4px 34px;margin:-8px -4px -26px;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}.lp2-snap::-webkit-scrollbar{display:none}
+.lp2-snap>*{scroll-snap-align:start;flex:0 0 calc((100% - var(--gap,12px)*(var(--cols,3) - 1))/var(--cols,3))}
+.lp2-rc{display:flex;gap:14px;align-items:center;background:var(--lp-surface);border-radius:22px;padding:14px;box-shadow:0 8px 24px rgba(120,60,0,.09);height:100%}
+.lp2-rc img{width:76px;height:76px;border-radius:99px;object-fit:cover;flex:none}
+.lp2-mx{width:100%;border:1px solid #e9e3da;border-radius:20px;overflow:hidden;background:var(--lp-surface);font-size:var(--fs,16px)}
+.lp2-mx-r{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;border-top:1px solid #eee8df}
+.lp2-mx-r:first-child{border-top:0}
+.lp2-mx-c{padding:14px 12px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.35;color:var(--lp-muted);min-width:0}
+.lp2-mx-c:first-child{justify-content:flex-start;text-align:left;color:var(--lp-text);font-weight:600;padding-left:20px}
+.lp2-mx-c.hl{background:color-mix(in srgb,var(--lp-accent) 9%,transparent);color:var(--lp-deep);font-weight:700}
+.lp2-mx-h .lp2-mx-c{font-weight:700;color:var(--lp-deep);font-size:.95em;padding-top:16px;padding-bottom:16px}
+.lp2-mx-h .lp2-mx-c.hl{background:var(--lp-accent);color:var(--lp-accentText)}
+.lp2-mx-y,.lp2-mx-n{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;font-weight:800;font-size:15px}
+.lp2-mx-y{background:#16a34a;color:#fff}.lp2-mx-n{background:#fee2e2;color:#dc2626}
+.lp2-gg-t{height:12px;border-radius:999px;background:#CFE0EE;overflow:hidden}
+.lp2-gg-f{height:100%;width:100%;border-radius:999px;background:linear-gradient(90deg,#F08A4B,var(--lp-accent));transform-origin:left center}
+.lp2-gg-l{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:14px;color:var(--lp-muted)}.lp2-gg-l b{color:color-mix(in srgb,var(--lp-accent) 80%,#000)}
+@keyframes lp2-marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@container (max-width:719px){
+ .lp2-mx-c{padding:11px 5px;font-size:.88em}.lp2-mx-c:first-child{padding-left:11px}.lp2-mx-r{grid-template-columns:1.2fr 1fr 1fr 1fr}.lp2-mx-y,.lp2-mx-n{width:22px;height:22px;font-size:13px}
+ .lp2-steps-row{grid-template-columns:1fr!important}.lp2-counter{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
 `;
+
+/** Scrolls to the order form and fires a `lp2:order` event (for analytics code elsewhere to
+ *  listen for, same spirit as Zabely's `goOrder`), used by the Popup widget's CTA button. */
+function sectionGoOrder() {
+  try { window.dispatchEvent(new Event('lp2:order')); } catch { /* tracking only */ }
+  document.getElementById('order')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** A horizontally snap-scrolling row of slides with prev/next arrows and page dots -- used by the
+ *  `slider` and `reviews` (carousel layout) widgets. */
+function Carousel({ children, autoplay, interval = 4, arrows = true, dots = true, gap = 12 }: { children: ReactNode[]; autoplay?: boolean; interval?: number; arrows?: boolean; dots?: boolean; gap?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [idx, setIdx] = useState(0);
+  const [pages, setPages] = useState(1);
+  const measure = () => {
+    const el = ref.current; if (!el || !el.children.length) return;
+    const step = (el.children[0] as HTMLElement).offsetWidth + gap;
+    const per = Math.max(1, Math.round((el.clientWidth + gap) / step));
+    setPages(Math.max(1, el.children.length - per + 1)); setIdx(Math.min(Math.round(el.scrollLeft / step), Math.max(0, el.children.length - per)));
+  };
+  useEffect(() => { measure(); const ro = new ResizeObserver(measure); if (ref.current) ro.observe(ref.current); return () => ro.disconnect(); }); // eslint-disable-line react-hooks/exhaustive-deps
+  const go = (dir: number | 'next') => {
+    const el = ref.current; if (!el) return;
+    const step = (el.children[0] as HTMLElement).offsetWidth + gap;
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    if (dir === 'next') { atEnd ? el.scrollTo({ left: 0 }) : el.scrollBy({ left: step }); } else el.scrollBy({ left: dir * step });
+  };
+  useEffect(() => {
+    if (!autoplay) return;
+    const id = setInterval(() => go('next'), Math.max(1.5, interval) * 1000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoplay, interval]);
+  const btn: CSSProperties = { position: 'absolute', top: '50%', transform: 'translateY(-50%)', width: 38, height: 38, borderRadius: 99, border: 0, background: 'rgba(0,0,0,.55)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2, cursor: 'pointer', fontSize: 20, lineHeight: 1 };
+  return (
+    <div style={{ position: 'relative' }}>
+      <div ref={ref} className="lp2-snap" onScroll={measure} style={{ gap, ['--gap' as any]: `${gap}px` }}>{children}</div>
+      {arrows && children.length > 1 && <><button type="button" aria-label="Previous" style={{ ...btn, left: 6 }} onClick={(e) => { e.stopPropagation(); go(-1); }}>‹</button><button type="button" aria-label="Next" style={{ ...btn, right: 6 }} onClick={(e) => { e.stopPropagation(); go(1); }}>›</button></>}
+      {dots && pages > 1 && <div style={{ display: 'flex', justifyContent: 'center', gap: 7, marginTop: 12 }}>{Array.from({ length: pages }).map((_, i) => <span key={i} style={{ width: i === idx ? 22 : 8, height: 8, borderRadius: 99, background: i === idx ? 'var(--lp-accent)' : 'color-mix(in srgb, var(--lp-muted) 40%, transparent)', transition: 'width .2s' }} />)}</div>}
+    </div>
+  );
+}
+
+function ReviewCard({ it, compact }: { it: any; compact?: boolean }) {
+  if (compact) {
+    const av = it.image || it.photo;
+    return (
+      <figure className="lp2-rc" style={{ margin: 0 }}>
+        {av && <img src={av} alt="" loading="lazy" />}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 2, marginBottom: 4, color: '#f59e0b' }}>{Array.from({ length: Math.round(it.stars || 5) }).map((_, k) => <span key={k}>★</span>)}</div>
+          <blockquote style={{ margin: 0, lineHeight: 1.5, fontSize: 'var(--fs, 15px)' }}>{it.text || ''}</blockquote>
+          <figcaption style={{ marginTop: 6, fontWeight: 700, fontSize: 14, color: 'var(--lp-accent)' }}>— {it.name || ''}{it.place ? `, ${it.place}` : ''}</figcaption>
+        </div>
+      </figure>
+    );
+  }
+  return (
+    <figure style={{ margin: 0, background: 'var(--lp-surface)', color: 'var(--lp-text)', borderRadius: 12, overflow: 'hidden', boxShadow: SHADOWS[1], height: '100%', display: 'flex', flexDirection: 'column' }}>
+      {it.photo && <img src={it.photo} alt="" loading="lazy" style={{ width: '100%', aspectRatio: 'var(--ratio, auto)', objectFit: 'cover' }} />}
+      <div style={{ padding: 18, display: 'flex', flexDirection: 'column', flex: 1 }}>
+        <div style={{ display: 'flex', gap: 3, marginBottom: 8, color: '#f59e0b' }}>{Array.from({ length: Math.round(it.stars || 5) }).map((_, k) => <span key={k}>★</span>)}</div>
+        <blockquote style={{ margin: 0, lineHeight: 1.65, fontSize: 'var(--fs, clamp(15px,2.4cqw,17px))', flex: 1 }}>{it.text || ''}</blockquote>
+        <figcaption style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontWeight: 700 }}>
+          {it.image && <img src={it.image} alt="" loading="lazy" style={{ width: 42, height: 42, borderRadius: 99, objectFit: 'cover' }} />}
+          <span>{it.name || ''}<br /><span style={{ fontSize: 13, fontWeight: 400, opacity: .65 }}>{it.place || ''}</span></span>
+        </figcaption>
+      </div>
+    </figure>
+  );
+}
+
+/** Numbers that count up once when they scroll into view (static for reduced motion, or when SSR/tests have no IntersectionObserver). */
+function CountUp({ value, en }: { value: number; en?: boolean }) {
+  const [n, setN] = useState(0);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    if (typeof IntersectionObserver === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setN(value); return; }
+    let raf = 0;
+    const io = new IntersectionObserver(([en0]) => {
+      if (!en0.isIntersecting) return;
+      io.disconnect();
+      const t0 = performance.now(), dur = 1400;
+      const tick = (t: number) => { const k = Math.min(1, (t - t0) / dur); setN(Math.round(value * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(tick); };
+      raf = requestAnimationFrame(tick);
+    }, { threshold: 0.4 });
+    io.observe(el);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+  }, [value]);
+  return <span ref={ref}>{en ? n.toLocaleString('en-US') : n.toLocaleString('bn-BD')}</span>;
+}
+
+function Steps({ w }: { w: SectionWidget }) {
+  const p = w.props, items: any[] = p.items || [];
+  const col = p.dir === 'stack';
+  return (
+    <div style={{ display: 'grid', gap: col ? 0 : 18, gridTemplateColumns: col ? '1fr' : `repeat(${Math.max(1, Math.min(items.length, 4))}, minmax(0,1fr))` }} className={col ? undefined : 'lp2-steps-row'}>
+      {items.map((it, i) => (
+        <div key={i} style={{ display: 'flex', flexDirection: col ? 'row' : 'column', alignItems: col ? 'flex-start' : 'center', gap: 14, textAlign: col ? 'left' : 'center', position: 'relative', paddingBottom: col && i < items.length - 1 ? 22 : 0 }}>
+          {col && i < items.length - 1 && <span aria-hidden style={{ position: 'absolute', left: 25, top: 52, bottom: 0, width: 2, background: 'color-mix(in srgb, var(--lp-accent) 30%, transparent)' }} />}
+          <span style={{ flex: 'none', width: 52, height: 52, borderRadius: 99, background: 'var(--lp-accent)', color: 'var(--lp-accentText)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 20 }}>{(i + 1).toLocaleString('bn-BD')}</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 'var(--fs, 18px)' }}>{it.title || ''}</div>
+            <div style={{ marginTop: 4, opacity: .8, lineHeight: 1.55, fontSize: 15 }}>{it.text || ''}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Tabs({ w }: { w: SectionWidget }) {
+  const p = w.props, items: any[] = p.items || [];
+  const [a, setA] = useState(0);
+  const cur = items[Math.min(a, Math.max(0, items.length - 1))];
+  if (!cur) return null;
+  return (
+    <div>
+      <div role="tablist" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, justifyContent: 'var(--jc, center)', scrollbarWidth: 'none' }}>
+        {items.map((it, i) => (
+          <button key={i} type="button" role="tab" aria-selected={i === a} onClick={(ev) => { ev.stopPropagation(); setA(i); }}
+            style={{ flex: 'none', cursor: 'pointer', border: `1.5px solid ${i === a ? 'var(--lp-accent)' : 'color-mix(in srgb, var(--lp-muted) 35%, transparent)'}`, background: i === a ? 'var(--lp-accent)' : 'transparent', color: i === a ? 'var(--lp-accentText)' : 'var(--lp-text)', borderRadius: 99, padding: '9px 18px', fontWeight: 700, fontSize: 'var(--fs, 15px)', fontFamily: 'inherit' }}>
+            {it.label || `Tab ${i + 1}`}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" key={a} style={{ marginTop: 14, background: 'var(--lp-surface)', color: 'var(--lp-text)', borderRadius: 20, padding: 20, boxShadow: SHADOWS[1], display: 'grid', gap: 16, gridTemplateColumns: cur.image ? 'repeat(auto-fit, minmax(240px, 1fr))' : '1fr', alignItems: 'center' }}>
+        {cur.image && <img src={cur.image} alt={cur.title || ''} loading="lazy" style={{ width: '100%', borderRadius: 14, objectFit: 'cover' }} />}
+        <div>
+          <div style={{ fontWeight: 800, fontSize: 'var(--fs, 20px)' }}>{cur.title || ''}</div>
+          <div style={{ marginTop: 8, opacity: .85, lineHeight: 1.65 }}>{cur.text || ''}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A popup offer: after a delay, on scroll, or when the mouse leaves the top of the window. Once per visit (sessionStorage). */
+function Popup({ w }: { w: SectionWidget }) {
+  const p = w.props;
+  const [open, setOpen] = useState(false);
+  const key = `lp2:popup:${w.id}`;
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try { if (p.once !== false && sessionStorage.getItem(key)) return; } catch { /* storage blocked: it may show again */ }
+    const show = () => setOpen(true);
+    const clean: (() => void)[] = [];
+    const delay = Math.max(1, Number(p.delay) || 12) * 1000;
+    const touch = window.matchMedia?.('(pointer: coarse)').matches;
+    if (p.trigger === 'exit' && !touch) {
+      const onOut = (e: MouseEvent) => { if (e.clientY <= 0) show(); };
+      const armed = window.setTimeout(() => document.addEventListener('mouseout', onOut), 5000);
+      clean.push(() => { clearTimeout(armed); document.removeEventListener('mouseout', onOut); });
+    } else if (p.trigger === 'scroll') {
+      const onScroll = () => { const h = document.documentElement; if ((h.scrollTop + innerHeight) / h.scrollHeight > 0.6) show(); };
+      window.addEventListener('scroll', onScroll, { passive: true }); clean.push(() => window.removeEventListener('scroll', onScroll));
+    } else { const id = window.setTimeout(show, delay); clean.push(() => clearTimeout(id)); }
+    return () => clean.forEach((f) => f());
+  }, [p.trigger, p.delay, p.once, key]);
+  const close = () => { setOpen(false); try { sessionStorage.setItem(key, '1'); } catch { /* ignore */ } };
+  useEffect(() => { if (!open) return; const on = (e: KeyboardEvent) => e.key === 'Escape' && close(); window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!open) return null;
+  return (
+    <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+      <div role="dialog" aria-modal="true" aria-label={p.title || 'Offer'} onClick={(ev) => ev.stopPropagation()}
+        style={{ position: 'relative', width: 'min(92vw, 420px)', maxHeight: '90dvh', overflowY: 'auto', background: 'var(--lp-surface)', color: 'var(--lp-text)', borderRadius: 26, boxShadow: SHADOWS[3], textAlign: 'center' }}>
+        <button type="button" aria-label="Close" onClick={close} style={{ position: 'absolute', top: 8, right: 8, width: 36, height: 36, borderRadius: 99, border: 0, background: 'rgba(0,0,0,.08)', cursor: 'pointer', fontSize: 20, lineHeight: 1, color: 'inherit' }}>×</button>
+        {p.image && <img src={p.image} alt="" style={{ width: '100%', maxHeight: 220, objectFit: 'cover', borderRadius: '26px 26px 0 0' }} />}
+        <div style={{ padding: '22px 22px 24px' }}>
+          <div style={{ fontWeight: 800, fontSize: 24, lineHeight: 1.25 }}>{p.title || ''}</div>
+          <div style={{ marginTop: 8, opacity: .85, lineHeight: 1.6 }}>{p.text || ''}</div>
+          <button type="button" onClick={() => { close(); sectionGoOrder(); }} style={{ marginTop: 18, width: '100%', border: 0, cursor: 'pointer', background: 'var(--lp-accent)', color: 'var(--lp-accentText)', borderRadius: 99, padding: '14px 20px', fontWeight: 800, fontSize: 17, fontFamily: 'inherit' }}>{p.button || 'অর্ডার করুন'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const bnPad = (n: number) => String(n).padStart(2, '0').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
 
@@ -348,6 +553,90 @@ function WidgetView({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
       );
     case 'compare': return <Compare w={w} />;
     case 'countdown': return <Countdown w={w} />;
+    case 'slider': {
+      const items: any[] = p.items || [];
+      if (!items.length) return <div style={{ padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12 }}>Add slides</div>;
+      return (
+        <Carousel autoplay={p.autoplay} interval={p.interval} arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 12}>
+          {items.map((it, i) => {
+            const img = <img src={it.image || ''} alt={it.caption || ''} loading="lazy" draggable={false} style={{ width: '100%', aspectRatio: 'var(--ratio, auto)', objectFit: 'cover', borderRadius: p.radius ?? 14, display: 'block' }} />;
+            return <div key={i}>{it.link ? <a href={it.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{it.caption && <div style={{ textAlign: 'center', marginTop: 8, fontSize: 14, opacity: .85 }}>{it.caption}</div>}</div>;
+          })}
+        </Carousel>
+      );
+    }
+    case 'reviews': {
+      const items: any[] = p.items || [];
+      if (p.layout === 'grid') return <div style={{ display: 'grid', gap: p.gap ?? 16, gridTemplateColumns: 'repeat(var(--cols, 3),minmax(0,1fr))' }}>{items.map((it, i) => <ReviewCard key={i} it={it} compact={p.card === 'compact'} />)}</div>;
+      return <Carousel autoplay={p.autoplay} interval={p.interval} arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 16}>{items.map((it, i) => <div key={i} style={{ height: 'auto' }}><ReviewCard it={it} compact={p.card === 'compact'} /></div>)}</Carousel>;
+    }
+    case 'marquee': {
+      const items: any[] = p.items?.length ? p.items : [{ text: 'Your text' }];
+      const row = items.map((it: any, i: number) => <span key={i} style={{ padding: '0 28px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 28 }}>{it.text || ''}<span aria-hidden style={{ opacity: .6 }}>{p.sep ?? '✦'}</span></span>);
+      return (
+        <div style={{ overflow: 'hidden', width: '100%', fontWeight: 700, fontSize: 'var(--fs, 18px)' }}>
+          <div style={{ display: 'flex', width: 'max-content', animation: `lp2-marq ${p.speed || 24}s linear infinite` }}><div style={{ display: 'flex' }}>{row}</div><div style={{ display: 'flex' }} aria-hidden>{row}</div></div>
+        </div>
+      );
+    }
+    case 'counter': {
+      const items: any[] = p.items || [];
+      return (
+        <div style={{ display: 'grid', gap: 14, gridTemplateColumns: `repeat(${Math.max(1, Math.min(items.length, 4))}, minmax(0, 1fr))` }} className="lp2-counter">
+          {items.map((it, i) => (
+            <div key={i} style={{ textAlign: 'center', background: t.surface, borderRadius: 18, padding: '18px 10px', boxShadow: SHADOWS[1] }}>
+              <div style={{ fontWeight: 800, fontSize: 'var(--fs, clamp(28px, 6cqw, 44px))', color: t.accent, lineHeight: 1.1, fontFamily: "'Baloo Da 2','Hind Siliguri',sans-serif" }}>
+                {it.prefix}<CountUp value={Number(it.value) || 0} en={!!p.en} />{it.suffix}
+              </div>
+              <div style={{ marginTop: 6, fontSize: 15, opacity: .8 }}>{it.label || ''}</div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case 'steps': return <Steps w={w} />;
+    case 'tabs': return <Tabs w={w} />;
+    case 'popup': return <Popup w={w} />;
+    case 'stockbar': {
+      if (p.variant === 'gauge') return (
+        <div>
+          {p.text && <div style={{ fontWeight: 700, marginBottom: 10, fontSize: 'var(--fs, 17px)' }}>{p.text}</div>}
+          <div className="lp2-gg-t"><div className="lp2-gg-f" style={{ width: `${Math.min(100, Math.max(3, Number(p.percent ?? 100)))}%` }} /></div>
+          <div className="lp2-gg-l"><span>{p.left || ''}</span><b>{p.right || ''}</b></div>
+        </div>
+      );
+      const pct = Math.min(100, Math.max(3, Number(p.percent ?? 70)));
+      return (
+        <div>
+          <div style={{ fontWeight: 800, marginBottom: 8, fontSize: 'var(--fs, 17px)' }}>{p.text || ''}</div>
+          <div style={{ height: 16, borderRadius: 99, background: 'color-mix(in srgb, var(--lp-muted) 25%, transparent)', overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', borderRadius: 99, background: 'linear-gradient(90deg,var(--lp-accent),color-mix(in srgb,var(--lp-accent) 60%,#fff))' }} />
+          </div>
+        </div>
+      );
+    }
+    case 'matrix': {
+      const heads: string[] = p.heads || [];
+      const cell = (v: string) => { const vv = (v || '').trim(); return vv === '+' || vv === '✓' ? <span className="lp2-mx-y">✓</span> : vv === '-' || vv === '−' || vv === '✗' ? <span className="lp2-mx-n">✕</span> : vv; };
+      return (
+        <div className="lp2-mx">
+          <div className="lp2-mx-r lp2-mx-h"><div className="lp2-mx-c">{p.corner || ''}</div>{[0, 1, 2].map((i) => <div key={i} className={`lp2-mx-c ${i === 0 ? 'hl' : ''}`}>{heads[i] || ''}</div>)}</div>
+          {(p.rows || []).map((r: any, i: number) => (
+            <div key={i} className="lp2-mx-r"><div className="lp2-mx-c">{r.l}</div>{(['a', 'b', 'c'] as const).map((k, j) => <div key={k} className={`lp2-mx-c ${j === 0 ? 'hl' : ''}`}>{cell(r[k])}</div>)}</div>
+          ))}
+        </div>
+      );
+    }
+    case 'table':
+      return (
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', overflowWrap: 'anywhere', fontSize: 'var(--fs, 16px)' }}>
+          <tbody>{(p.rows || []).map((r: any, i: number) => (
+            <tr key={i} style={{ background: i % 2 === 0 ? 'color-mix(in srgb, var(--lp-accent) 7%, transparent)' : 'transparent' }}>
+              <td style={{ padding: '12px 14px', fontWeight: 700, width: '40%', borderBottom: '1px solid color-mix(in srgb, var(--lp-muted) 25%, transparent)' }}>{r.a || ''}</td>
+              <td style={{ padding: '12px 14px', borderBottom: '1px solid color-mix(in srgb, var(--lp-muted) 25%, transparent)' }}>{r.b || ''}</td>
+            </tr>))}</tbody>
+        </table>
+      );
     case 'html': {
       const clean = DOMPurify.sanitize(p.code || '', { ADD_ATTR: ['data-order', 'target'] });
       return <div dangerouslySetInnerHTML={{ __html: clean }} />;

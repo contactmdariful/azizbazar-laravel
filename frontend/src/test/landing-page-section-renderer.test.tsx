@@ -1,7 +1,16 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import SectionPageRenderer, { sectionStyleCss, sectionDeviceRules, tokenColor } from '@/components/landing-pages/SectionPageRenderer';
 import type { Section, SectionPageContent, SectionTheme } from '@/components/landing-pages/sectionModel';
+
+// jsdom has no ResizeObserver -- the Carousel used by slider/reviews widgets needs one.
+beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+});
 
 afterEach(cleanup);
 
@@ -120,9 +129,9 @@ describe('SectionPageRenderer -- structure and implemented widgets', () => {
   });
 
   it('renders an unimplemented widget type as a labelled placeholder instead of crashing', () => {
-    const c = page([section('s1', [col('c1', 12, [widget('w1', 'tabs', {})])])]);
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'cards', {})])])]);
     render(<SectionPageRenderer content={c} />);
-    expect(screen.getByText('tabs (coming soon)')).toBeInTheDocument();
+    expect(screen.getByText('cards (coming soon)')).toBeInTheDocument();
   });
 
   it('applies the theme font family and CSS colour variables at the root', () => {
@@ -240,5 +249,106 @@ describe('SectionPageRenderer -- batch 2 widgets', () => {
       const { container } = render(<SectionPageRenderer content={c} />);
       expect(container.querySelector('[role="timer"]')).toBeNull();
     });
+  });
+});
+
+describe('SectionPageRenderer -- batch 3 widgets', () => {
+  it('shows a placeholder message for an empty slider, or its slides and caption when filled', () => {
+    const empty = page([section('s1', [col('c1', 12, [widget('w1', 'slider', {})])])]);
+    const { unmount } = render(<SectionPageRenderer content={empty} />);
+    expect(screen.getByText('Add slides')).toBeInTheDocument();
+    unmount();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'slider', { items: [{ image: 'a.jpg', caption: 'প্রথম স্লাইড' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('প্রথম স্লাইড')).toBeInTheDocument();
+  });
+
+  it('renders reviews in a grid layout as individual review cards', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'reviews', { layout: 'grid', items: [{ text: 'দারুণ', name: 'করিম' }, { text: 'ভালো', name: 'জলিল' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('দারুণ')).toBeInTheDocument();
+    expect(screen.getByText('ভালো')).toBeInTheDocument();
+  });
+
+  it('renders a marquee with its items repeated for a seamless scroll loop', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'marquee', { items: [{ text: 'ফ্রি ডেলিভারি' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getAllByText('ফ্রি ডেলিভারি')).toHaveLength(2);
+  });
+
+  it('renders a counter grid with each value, prefix/suffix and label', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'counter', { items: [{ value: 500, suffix: '+', label: 'সন্তুষ্ট গ্রাহক' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('সন্তুষ্ট গ্রাহক')).toBeInTheDocument();
+    expect(screen.getByText('+')).toBeInTheDocument();
+  });
+
+  it('renders numbered steps with title and text', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'steps', { items: [{ title: 'অর্ডার দিন', text: 'ফর্ম পূরণ করুন' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('অর্ডার দিন')).toBeInTheDocument();
+    expect(screen.getByText('ফর্ম পূরণ করুন')).toBeInTheDocument();
+  });
+
+  it('renders tabs, switching the panel content when a different tab is clicked', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'tabs', { items: [{ label: 'বৈশিষ্ট্য', title: 'প্রথম ট্যাব', text: 'প্রথম বিষয়বস্তু' }, { label: 'রিভিউ', title: 'দ্বিতীয় ট্যাব', text: 'দ্বিতীয় বিষয়বস্তু' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('প্রথম বিষয়বস্তু')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'রিভিউ' }));
+    expect(screen.getByText('দ্বিতীয় বিষয়বস্তু')).toBeInTheDocument();
+    expect(screen.queryByText('প্রথম বিষয়বস্তু')).not.toBeInTheDocument();
+  });
+
+  describe('popup', () => {
+    beforeEach(() => { vi.useFakeTimers(); sessionStorage.clear(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('shows nothing before the configured delay, then the offer dialog after it', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'popup', { title: 'বিশেষ অফার', delay: 5 })])])]);
+      render(<SectionPageRenderer content={c} />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText('বিশেষ অফার')).toBeInTheDocument();
+    });
+
+    it('closing the dialog remembers it for the session and does not reopen on remount', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'popup', { title: 'বিশেষ অফার', delay: 1 })])])]);
+      const { unmount } = render(<SectionPageRenderer content={c} />);
+      act(() => { vi.advanceTimersByTime(1000); });
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      unmount();
+      render(<SectionPageRenderer content={c} />);
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('renders a stockbar progress fill at its configured percentage, and a gauge variant', () => {
+    const c1 = page([section('s1', [col('c1', 12, [widget('w1', 'stockbar', { text: 'স্টক শেষ হয়ে আসছে', percent: 40 })])])]);
+    const { container, unmount } = render(<SectionPageRenderer content={c1} />);
+    expect(screen.getByText('স্টক শেষ হয়ে আসছে')).toBeInTheDocument();
+    expect((container.querySelector('div[style*="width: 40%"]') as HTMLElement)).toBeTruthy();
+    unmount();
+    const c2 = page([section('s1', [col('c1', 12, [widget('w1', 'stockbar', { variant: 'gauge', left: 'শুরু', right: 'লক্ষ্য' })])])]);
+    render(<SectionPageRenderer content={c2} />);
+    expect(screen.getByText('শুরু')).toBeInTheDocument();
+    expect(screen.getByText('লক্ষ্য')).toBeInTheDocument();
+  });
+
+  it('renders a comparison matrix with heads, checks and crosses', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'matrix', { heads: ['আমরা', 'ক', 'খ'], rows: [{ l: 'ফ্রি ডেলিভারি', a: '✓', b: '✗', c: '✓' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('ফ্রি ডেলিভারি')).toBeInTheDocument();
+    expect(screen.getAllByText('✓')).toHaveLength(2);
+    expect(screen.getByText('✕')).toBeInTheDocument();
+  });
+
+  it('renders a two-column table of label/value rows', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'table', { rows: [{ a: 'ওজন', b: '৫০০ গ্রাম' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('ওজন')).toBeInTheDocument();
+    expect(screen.getByText('৫০০ গ্রাম')).toBeInTheDocument();
   });
 });
