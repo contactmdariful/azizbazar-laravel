@@ -219,7 +219,10 @@ class GatewayTest extends TestCase
         // ...nor rewrite what their own role is allowed to do
         $r = $this->gw($support, ['table' => 'role_permissions', 'action' => 'insert', 'values' => ['role' => 'support', 'permission_key' => 'team.manage']]);
         $this->assertNotNull($r['error']);
-        $this->assertFalse(DB::table('role_permissions')->where('role', 'support')->exists());
+        // Assert specifically that the attempted insert didn't land (not that 'support' has zero
+        // role_permissions rows at all -- it legitimately has some, e.g. landing.view/landing.manage,
+        // seeded by migration so every staff role keeps landing-page access after that gate was added).
+        $this->assertFalse(DB::table('role_permissions')->where('role', 'support')->where('permission_key', 'team.manage')->exists());
 
         // ...nor edit a colleague's team profile
         $other = $this->user('colleague@example.com');

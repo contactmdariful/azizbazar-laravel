@@ -20,6 +20,19 @@ use Illuminate\Support\Str;
  */
 final class LandingPages
 {
+    /** Staff-only actions not listed here fall through with no extra permission check (none currently need one beyond isStaff()). */
+    private const ACTION_PERMISSIONS = [
+        'list' => 'landing.view', 'get' => 'landing.view', 'stats' => 'landing.view',
+        'global_settings_get' => 'landing.view', 'templates_list' => 'landing.view', 'template_get' => 'landing.view',
+        'blocks_list' => 'landing.view', 'revisions' => 'landing.view', 'revision' => 'landing.view',
+        'create' => 'landing.manage', 'update' => 'landing.manage', 'delete' => 'landing.manage',
+        'publish' => 'landing.manage', 'unpublish' => 'landing.manage', 'set_products' => 'landing.manage',
+        'create_from_template' => 'landing.manage', 'duplicate' => 'landing.manage', 'trash' => 'landing.manage',
+        'restore' => 'landing.manage', 'global_settings_save' => 'landing.manage',
+        'ab_test_save' => 'landing.manage', 'ab_test_start' => 'landing.manage', 'ab_test_stop' => 'landing.manage', 'ab_test_delete' => 'landing.manage',
+        'block_save' => 'landing.manage', 'block_delete' => 'landing.manage', 'revision_restore' => 'landing.manage',
+    ];
+
     private static function s(mixed $v, int $max = 300): string
     {
         return is_string($v) ? mb_substr(trim($v), 0, $max) : '';
@@ -39,20 +52,27 @@ final class LandingPages
         if (! $isStaff && (! $reseller || $reseller->status !== 'approved')) {
             return FunctionContext::fail('Only approved resellers or staff can manage landing pages', 403);
         }
+        // Fine-grained permission gate (landing.view / landing.manage), staff only — a reseller's
+        // access to their OWN pages is governed entirely by ownsPage()/enforceLimit() below and is
+        // unaffected: resellers are never members of Access::STAFF_ROLES, so this never narrows
+        // what a reseller can already do.
+        if ($isStaff && isset(self::ACTION_PERMISSIONS[$action]) && ! $c->access()->hasPermission(self::ACTION_PERMISSIONS[$action])) {
+            return FunctionContext::fail('You do not have permission to do this', 403);
+        }
 
         return match ($action) {
             'list' => self::list($isStaff, $reseller, ! empty($b['trash'])),
             'get' => self::get($b, $isStaff, $reseller),
-            'create' => self::create($b, $isStaff, $reseller),
-            'update' => self::update($b, $isStaff, $reseller),
+            'create' => self::create($b, $isStaff, $reseller, $c),
+            'update' => self::update($b, $isStaff, $reseller, $c),
             'delete' => self::delete($b, $isStaff, $reseller),
             'publish' => self::setStatus($b, $isStaff, $reseller, 'published'),
             'unpublish' => self::setStatus($b, $isStaff, $reseller, 'draft'),
             'set_products' => self::setProducts($b, $isStaff, $reseller),
             'templates_list' => self::templatesList(),
             'template_get' => self::templateGet($b),
-            'create_from_template' => self::createFromTemplate($b, $isStaff, $reseller),
-            'duplicate' => self::duplicate($b, $isStaff, $reseller),
+            'create_from_template' => self::createFromTemplate($b, $isStaff, $reseller, $c),
+            'duplicate' => self::duplicate($b, $isStaff, $reseller, $c),
             'trash' => self::trash($b, $isStaff, $reseller),
             'restore' => self::restore($b, $isStaff, $reseller),
             'stats' => $isStaff ? self::stats((int) ($b['days'] ?? 30)) : FunctionContext::fail('Not allowed', 403),
@@ -62,6 +82,12 @@ final class LandingPages
             'ab_test_start' => $isStaff ? self::abTestSetStatus($b, 'running') : FunctionContext::fail('Not allowed', 403),
             'ab_test_stop' => $isStaff ? self::abTestSetStatus($b, 'stopped') : FunctionContext::fail('Not allowed', 403),
             'ab_test_delete' => $isStaff ? self::abTestDelete($b) : FunctionContext::fail('Not allowed', 403),
+            'blocks_list' => $isStaff ? self::blocksList() : FunctionContext::fail('Not allowed', 403),
+            'block_save' => $isStaff ? self::blockSave($b, $c) : FunctionContext::fail('Not allowed', 403),
+            'block_delete' => $isStaff ? self::blockDelete($b) : FunctionContext::fail('Not allowed', 403),
+            'revisions' => self::revisions($b, $isStaff, $reseller),
+            'revision' => self::revisionGet($b, $isStaff, $reseller),
+            'revision_restore' => self::revisionRestore($b, $isStaff, $reseller),
             default => FunctionContext::fail('Invalid action'),
         };
     }
@@ -152,7 +178,7 @@ final class LandingPages
     }
 
     /** Clone a page (tree + attached products), same limit/ownership checks as creating a new one. */
-    private static function duplicate(array $b, bool $isStaff, ?object $reseller): array
+    private static function duplicate(array $b, bool $isStaff, ?object $reseller, FunctionContext $c): array
     {
         $page = self::find(self::s($b['id'] ?? null, 40));
         if (! $page || ! self::ownsPage($page, $isStaff, $reseller) || $page->deleted_at) { return FunctionContext::fail('Not found', 404); }
@@ -166,6 +192,7 @@ final class LandingPages
             'slug' => self::slugify($title), 'title' => $title, 'status' => 'draft',
             'tree' => $page->tree, 'combo_price' => $page->combo_price, 'template_id' => $page->template_id,
         ]);
+        self::saveRevisionIfChanged($row, $c);
         $links = DB::table('landing_page_products')->where('landing_page_id', $page->id)->orderBy('sort_order')->get();
         foreach ($links as $l) {
             DB::table('landing_page_products')->insert([
@@ -199,7 +226,7 @@ final class LandingPages
      * reference — editing the resulting page must never mutate the shared template row. Goes
      * through the same title/limit checks as a blank `create`.
      */
-    private static function createFromTemplate(array $b, bool $isStaff, ?object $reseller): array
+    private static function createFromTemplate(array $b, bool $isStaff, ?object $reseller, FunctionContext $c): array
     {
         $templateId = self::s($b['template_id'] ?? null, 40);
         $template = $templateId !== '' ? DB::table('landing_page_templates')->where('id', $templateId)->where('is_active', true)->first() : null;
@@ -224,16 +251,29 @@ final class LandingPages
             'combo_price' => null,
             'template_id' => $template->id,
         ]);
+        self::saveRevisionIfChanged($row, $c);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
+
+    /** Reserved slugs that would read oddly or confusingly as `/lp/<slug>` even though this app's routing has no actual top-level collision risk (public pages are always nested under `/lp/`). */
+    private const RESERVED_SLUGS = ['admin', 'api', 'login', 'logout', 'register', 'app', 'assets', 'static', 'new', 'edit', 'lp', 'templates', 'performance', 'settings', 'trash', 'null', 'undefined'];
 
     private static function slugify(string $title): string
     {
         $base = trim(preg_replace('/[^a-z0-9]+/', '-', mb_strtolower($title)), '-') ?: 'page';
         $slug = mb_substr($base, 0, 140);
         $n = 0;
-        while (DB::table('landing_pages')->where('slug', $n ? "{$slug}-{$n}" : $slug)->exists()) { $n++; }
+        $taken = fn (string $s) => in_array($s, self::RESERVED_SLUGS, true) || DB::table('landing_pages')->where('slug', $s)->exists();
+        while ($taken($n ? "{$slug}-{$n}" : $slug)) { $n++; }
         return $n ? "{$slug}-{$n}" : $slug;
+    }
+
+    /** Server-side JSON size cap on a page's block tree, independent of/in addition to any client-side limit. */
+    private const MAX_TREE_BYTES = 600 * 1024;
+
+    private static function treeTooLarge(mixed $tree): bool
+    {
+        return strlen(json_encode($tree ?? [])) > self::MAX_TREE_BYTES;
     }
 
     private static function ownsPage(object $page, bool $isStaff, ?object $reseller): bool
@@ -280,10 +320,11 @@ final class LandingPages
         return FunctionContext::ok(['page' => $page, 'products' => $products->all()]);
     }
 
-    private static function create(array $b, bool $isStaff, ?object $reseller): array
+    private static function create(array $b, bool $isStaff, ?object $reseller, FunctionContext $c): array
     {
         $title = self::s($b['title'] ?? null, 200);
         if ($title === '') { return FunctionContext::fail('Title is required'); }
+        if (self::treeTooLarge($b['tree'] ?? [])) { return FunctionContext::fail('Page content is too large'); }
         if (! $isStaff) {
             $limitCheck = self::enforceLimit($reseller);
             if ($limitCheck) { return $limitCheck; }
@@ -298,6 +339,7 @@ final class LandingPages
             'theme' => isset($b['theme']) ? json_encode($b['theme']) : null,
             'combo_price' => isset($b['combo_price']) && is_numeric($b['combo_price']) ? (float) $b['combo_price'] : null,
         ]);
+        self::saveRevisionIfChanged($row, $c);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
 
@@ -319,10 +361,11 @@ final class LandingPages
         return null;
     }
 
-    private static function update(array $b, bool $isStaff, ?object $reseller): array
+    private static function update(array $b, bool $isStaff, ?object $reseller, FunctionContext $c): array
     {
         $page = self::find(self::s($b['id'] ?? null, 40));
         if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
+        if (array_key_exists('tree', $b) && self::treeTooLarge($b['tree'])) { return FunctionContext::fail('Page content is too large'); }
         $changes = [];
         if (array_key_exists('title', $b)) {
             $t = self::s($b['title'], 200);
@@ -336,6 +379,7 @@ final class LandingPages
         }
         if (! $changes) { return FunctionContext::ok(['success' => true, 'page' => $page]); }
         $row = Writer::update('landing_pages', ['id' => $page->id], $changes);
+        self::saveRevisionIfChanged($row, $c);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
 
@@ -649,5 +693,95 @@ final class LandingPages
             'page_b' => $pageB ? ['id' => $pageB->id, 'title' => $pageB->title, 'slug' => $pageB->slug] : null,
             'a' => $variantStats('a'), 'b' => $variantStats('b'),
         ];
+    }
+
+    // ---------------------------------------------------------------- revision history
+
+    private const MAX_REVISIONS_PER_PAGE = 30;
+
+    /**
+     * Snapshots the page's current (tree, theme, combo_price) as a new revision, but only if it
+     * differs from the most recent one for this page — identical content is never saved twice.
+     * $row is the raw post-write DB row (tree/theme still JSON-encoded strings, as Writer returns
+     * them), so hashing the raw strings directly is both correct (same canonical JSON that was
+     * just persisted) and avoids a redundant decode/re-encode round trip.
+     */
+    private static function saveRevisionIfChanged(array $row, FunctionContext $c): void
+    {
+        $tree = $row['tree'] ?? '[]';
+        $theme = $row['theme'] ?? '';
+        $combo = $row['combo_price'] ?? '';
+        $hash = hash('sha256', $tree.'|'.$theme.'|'.$combo);
+        $last = DB::table('landing_page_revisions')->where('page_id', $row['id'])->orderByDesc('created_at')->first();
+        if ($last && $last->hash === $hash) { return; }
+        Writer::insert('landing_page_revisions', [
+            'page_id' => $row['id'], 'title' => $row['title'], 'status' => $row['status'], 'hash' => $hash,
+            'content' => json_encode(['tree' => json_decode($tree, true) ?: [], 'theme' => $theme !== '' ? json_decode($theme, true) : null, 'combo_price' => $row['combo_price'] ?? null]),
+            'created_by' => $c->user?->getKey(),
+        ]);
+        $keepIds = DB::table('landing_page_revisions')->where('page_id', $row['id'])->orderByDesc('created_at')->limit(self::MAX_REVISIONS_PER_PAGE)->pluck('id');
+        DB::table('landing_page_revisions')->where('page_id', $row['id'])->whereNotIn('id', $keepIds)->delete();
+    }
+
+    private static function revisions(array $b, bool $isStaff, ?object $reseller): array
+    {
+        $page = self::find(self::s($b['id'] ?? null, 40));
+        if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
+        $rows = DB::table('landing_page_revisions')->where('page_id', $page->id)->orderByDesc('created_at')
+            ->get(['id', 'title', 'status', 'created_by', 'created_at']);
+        return FunctionContext::ok(['revisions' => $rows->all()]);
+    }
+
+    private static function revisionGet(array $b, bool $isStaff, ?object $reseller): array
+    {
+        $rev = DB::table('landing_page_revisions')->where('id', self::s($b['id'] ?? null, 40))->first();
+        if (! $rev) { return FunctionContext::fail('Not found', 404); }
+        $page = self::find($rev->page_id);
+        if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
+        $rev->content = json_decode($rev->content ?? '{}', true) ?: [];
+        return FunctionContext::ok(['revision' => $rev]);
+    }
+
+    /** Restores a past revision's content onto the live page (itself becomes a new, current revision — history is never rewritten in place). */
+    private static function revisionRestore(array $b, bool $isStaff, ?object $reseller): array
+    {
+        $rev = DB::table('landing_page_revisions')->where('id', self::s($b['id'] ?? null, 40))->first();
+        if (! $rev) { return FunctionContext::fail('Revision not found', 404); }
+        $page = self::find($rev->page_id);
+        if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
+        $content = json_decode($rev->content ?? '{}', true) ?: [];
+        $row = Writer::update('landing_pages', ['id' => $page->id], [
+            'tree' => json_encode($content['tree'] ?? []),
+            'theme' => isset($content['theme']) && $content['theme'] !== null ? json_encode($content['theme']) : null,
+            'combo_price' => $content['combo_price'] ?? null,
+        ]);
+        return FunctionContext::ok(['success' => true, 'page' => $row]);
+    }
+
+    // ---------------------------------------------------------------- "My blocks" (reusable saved sections)
+
+    private static function blocksList(): array
+    {
+        $rows = DB::table('landing_blocks')->orderByDesc('created_at')->get(['id', 'name', 'blocks', 'created_by', 'created_at']);
+        $rows = $rows->map(function ($r) { $r->blocks = json_decode($r->blocks ?? '[]', true) ?: []; return $r; });
+        return FunctionContext::ok(['blocks' => $rows->values()->all()]);
+    }
+
+    private static function blockSave(array $b, FunctionContext $c): array
+    {
+        $name = self::s($b['name'] ?? null, 150);
+        if ($name === '') { return FunctionContext::fail('Name is required'); }
+        $blocks = is_array($b['blocks'] ?? null) ? $b['blocks'] : [];
+        if (! $blocks) { return FunctionContext::fail('Nothing to save'); }
+        if (strlen(json_encode($blocks)) > 150 * 1024) { return FunctionContext::fail('This section is too large to save'); }
+        $row = Writer::insert('landing_blocks', ['name' => $name, 'blocks' => json_encode($blocks), 'created_by' => $c->user?->getKey()]);
+        $row['blocks'] = json_decode($row['blocks'], true);
+        return FunctionContext::ok(['success' => true, 'block' => $row]);
+    }
+
+    private static function blockDelete(array $b): array
+    {
+        DB::table('landing_blocks')->where('id', self::s($b['id'] ?? null, 40))->delete();
+        return FunctionContext::ok(['success' => true]);
     }
 }

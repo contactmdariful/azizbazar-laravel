@@ -23,6 +23,16 @@ class LandingPagesTest extends TestCase
         return $this->cachedAdmin = ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'adminpass'])->json('data.session.access_token')];
     }
 
+    /** A plain staff member (not super_admin, so NOT auto-granted every permission) — for testing the landing.view/landing.manage gate itself. */
+    private function managerUser(): array
+    {
+        $email = 'lpmanager-' . Str::random(8) . '@example.com';
+        $u = User::create(['email' => $email, 'password' => 'mgrpass12']);
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $u->id, 'role' => 'manager']);
+        $headers = ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'mgrpass12'])->json('data.session.access_token')];
+        return [$u->id, $headers];
+    }
+
     private function approvedReseller(string $email, string $phone): array
     {
         $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => $email, 'password' => 'rpass12', 'full_name' => 'R', 'phone' => $phone, 'business_name' => 'B'])->assertOk();
@@ -851,5 +861,188 @@ class LandingPagesTest extends TestCase
         $slug = DB::table('landing_pages')->where('id', $id)->value('slug');
         $public = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
         $this->assertSame(['primary' => '#16a34a', 'background' => '#ffffff', 'text' => '#111827', 'muted' => '#6b7280'], $public->json('page.theme'));
+    }
+
+    // ---------------------------------------------------------------- Phase 1 (spec-driven completion): permissions
+
+    // The migration grants landing.view/landing.manage to every Access::STAFF_ROLES role by default
+    // (so no currently-staff account is locked out live) — so to exercise the gate meaningfully, a
+    // team admin's "tighten this one person's access" tool is an explicit revoke override, same
+    // precedence Access::hasPermission() already applies for every other module.
+
+    public function test_a_staff_member_with_manage_explicitly_revoked_can_still_read_but_not_manage(): void
+    {
+        [$uid, $mh] = $this->managerUser();
+        DB::table('user_permissions')->insert(['id' => Str::uuid(), 'user_id' => $uid, 'permission' => 'landing.manage', 'permission_key' => 'landing.manage', 'override_type' => 'revoke', 'created_at' => now()]);
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $mh)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Blocked'], $mh)
+            ->assertStatus(403)->assertJsonFragment(['error' => 'You do not have permission to do this']);
+    }
+
+    public function test_a_staff_member_with_both_landing_permissions_explicitly_revoked_is_blocked_from_both(): void
+    {
+        [$uid, $mh] = $this->managerUser();
+        DB::table('user_permissions')->insert(['id' => Str::uuid(), 'user_id' => $uid, 'permission' => 'landing.view', 'permission_key' => 'landing.view', 'override_type' => 'revoke', 'created_at' => now()]);
+        DB::table('user_permissions')->insert(['id' => Str::uuid(), 'user_id' => $uid, 'permission' => 'landing.manage', 'permission_key' => 'landing.manage', 'override_type' => 'revoke', 'created_at' => now()]);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $mh)->assertStatus(403);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Blocked'], $mh)->assertStatus(403);
+    }
+
+    public function test_a_staff_role_granted_landing_manage_can_create_and_edit_pages(): void
+    {
+        [$uid, $mh] = $this->managerUser();
+        DB::table('user_permissions')->insert(['id' => Str::uuid(), 'user_id' => $uid, 'permission' => 'landing.manage', 'permission_key' => 'landing.manage', 'override_type' => 'grant', 'created_at' => now()]);
+        DB::table('user_permissions')->insert(['id' => Str::uuid(), 'user_id' => $uid, 'permission' => 'landing.view', 'permission_key' => 'landing.view', 'override_type' => 'grant', 'created_at' => now()]);
+
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Manager Made Page'], $mh)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $create->json('page.id'), 'title' => 'Renamed'], $mh)->assertOk();
+    }
+
+    public function test_an_explicit_revoke_overrides_a_role_grant_for_landing_manage(): void
+    {
+        $email = 'lprevoked-' . Str::random(8) . '@example.com';
+        $u = User::create(['email' => $email, 'password' => 'revokedpass']);
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $u->id, 'role' => 'manager']);
+        DB::table('user_permissions')->insert(['id' => Str::uuid(), 'user_id' => $u->id, 'permission' => 'landing.manage', 'permission_key' => 'landing.manage', 'override_type' => 'revoke', 'created_at' => now()]);
+        $h = ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'revokedpass'])->json('data.session.access_token')];
+
+        // 'manager' is role-granted landing.manage by the Phase-1 migration, but this user's explicit
+        // revoke must win (same precedence Access::hasPermission() already uses for every other module).
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Should Be Blocked'], $h)->assertStatus(403);
+    }
+
+    public function test_every_current_staff_role_keeps_full_landing_access_after_the_permission_gate_was_added(): void
+    {
+        // The migration grants landing.view/landing.manage to every Access::STAFF_ROLES role so no
+        // currently-staff account is locked out live. Verify for a role other than super_admin too.
+        $email = 'lpsupport-' . Str::random(8) . '@example.com';
+        $u = User::create(['email' => $email, 'password' => 'supportpass']);
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $u->id, 'role' => 'support']);
+        $h = ['Authorization' => 'Bearer ' . $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'supportpass'])->json('data.session.access_token')];
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $h)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Support Page'], $h)->assertOk();
+    }
+
+    // ---------------------------------------------------------------- Phase 1: "My blocks" library
+
+    public function test_staff_can_save_list_and_delete_a_reusable_block(): void
+    {
+        $ah = $this->admin();
+        $blocks = [['id' => 'b1', 'type' => 'heading', 'props' => ['text' => 'Hi'], 'style' => ['base' => []]]];
+        $save = $this->postJson('/api/functions/landing-pages', ['action' => 'block_save', 'name' => 'Intro header', 'blocks' => $blocks], $ah)->assertOk();
+        $id = $save->json('block.id');
+        $this->assertSame($blocks, $save->json('block.blocks'));
+
+        $list = $this->postJson('/api/functions/landing-pages', ['action' => 'blocks_list'], $ah)->assertOk();
+        $this->assertTrue(collect($list->json('blocks'))->contains(fn ($b) => $b['id'] === $id));
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'block_delete', 'id' => $id], $ah)->assertOk();
+        $list2 = $this->postJson('/api/functions/landing-pages', ['action' => 'blocks_list'], $ah)->assertOk();
+        $this->assertFalse(collect($list2->json('blocks'))->contains(fn ($b) => $b['id'] === $id));
+    }
+
+    public function test_block_save_rejects_an_empty_name_or_empty_blocks(): void
+    {
+        $ah = $this->admin();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'block_save', 'name' => '', 'blocks' => [['id' => 'x']]], $ah)->assertStatus(400);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'block_save', 'name' => 'Empty', 'blocks' => []], $ah)->assertStatus(400);
+    }
+
+    public function test_a_reseller_cannot_reach_the_shared_blocks_library(): void
+    {
+        [, $rh] = $this->approvedReseller('lpblocksreseller@example.com', '01711113301');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'blocks_list'], $rh)->assertStatus(403);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'block_save', 'name' => 'X', 'blocks' => [['id' => 'x']]], $rh)->assertStatus(403);
+    }
+
+    // ---------------------------------------------------------------- Phase 1: revision history
+
+    public function test_creating_and_editing_a_page_builds_revision_history_without_duplicating_unchanged_saves(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Rev Page', 'tree' => [['id' => 'b1', 'type' => 'heading']]], $ah)->assertOk();
+        $id = $create->json('page.id');
+
+        $revs1 = $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $ah)->assertOk();
+        $this->assertCount(1, $revs1->json('revisions')); // the initial create already snapshots one revision
+
+        // Saving the exact same tree again must NOT add a second revision.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'tree' => [['id' => 'b1', 'type' => 'heading']]], $ah)->assertOk();
+        $revs2 = $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $ah)->assertOk();
+        $this->assertCount(1, $revs2->json('revisions'));
+
+        // A genuinely different tree adds a new revision.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'tree' => [['id' => 'b1', 'type' => 'heading'], ['id' => 'b2', 'type' => 'text']]], $ah)->assertOk();
+        $revs3 = $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $ah)->assertOk();
+        $this->assertCount(2, $revs3->json('revisions'));
+
+        $revisionId = $revs3->json('revisions.0.id');
+        $one = $this->postJson('/api/functions/landing-pages', ['action' => 'revision', 'id' => $revisionId], $ah)->assertOk();
+        $this->assertIsArray($one->json('revision.content.tree'));
+    }
+
+    public function test_revision_history_is_capped_at_the_most_recent_thirty_per_page(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Capped Page'], $ah)->assertOk();
+        $id = $create->json('page.id');
+
+        for ($i = 0; $i < 35; $i++) {
+            $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'tree' => [['id' => "b{$i}", 'type' => 'text']]], $ah)->assertOk();
+        }
+        $revs = $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $ah)->assertOk();
+        $this->assertCount(30, $revs->json('revisions'));
+    }
+
+    public function test_restoring_a_revision_brings_back_its_tree_and_itself_becomes_a_new_current_revision(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Restore Page', 'tree' => [['id' => 'v1', 'type' => 'heading']]], $ah)->assertOk();
+        $id = $create->json('page.id');
+        $firstRevisionId = $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $ah)->json('revisions.0.id');
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'tree' => [['id' => 'v2', 'type' => 'heading']]], $ah)->assertOk();
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'revision_restore', 'id' => $firstRevisionId], $ah)->assertOk();
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame([['id' => 'v1', 'type' => 'heading']], $get->json('page.tree'));
+    }
+
+    public function test_a_reseller_can_only_see_revisions_for_their_own_page(): void
+    {
+        [$rid, $rh] = $this->approvedReseller('lprevreseller@example.com', '01711113302');
+        $this->makePremium($rid);
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Reseller Rev Page'], $rh)->assertOk();
+        $id = $create->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $rh)->assertOk();
+
+        [, $rh2] = $this->approvedReseller('lprevreseller2@example.com', '01711113303');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $rh2)->assertStatus(404);
+    }
+
+    // ---------------------------------------------------------------- Phase 1: slug + size validation
+
+    public function test_a_title_that_would_slugify_to_a_reserved_word_gets_a_numeric_suffix_instead(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Admin'], $ah)->assertOk();
+        $slug = DB::table('landing_pages')->where('id', $create->json('page.id'))->value('slug');
+        $this->assertNotSame('admin', $slug);
+        $this->assertStringStartsWith('admin-', $slug);
+    }
+
+    public function test_an_oversized_tree_is_rejected_on_create_and_update(): void
+    {
+        $ah = $this->admin();
+        $huge = [];
+        for ($i = 0; $i < 20000; $i++) { $huge[] = ['id' => "b{$i}", 'type' => 'text', 'props' => ['text' => str_repeat('x', 50)]]; }
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Huge Page', 'tree' => $huge], $ah)
+            ->assertStatus(400)->assertJsonFragment(['error' => 'Page content is too large']);
+
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Normal Then Huge'], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $create->json('page.id'), 'tree' => $huge], $ah)
+            ->assertStatus(400)->assertJsonFragment(['error' => 'Page content is too large']);
     }
 }
