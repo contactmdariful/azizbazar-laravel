@@ -128,10 +128,13 @@ describe('SectionPageRenderer -- structure and implemented widgets', () => {
     expect(screen.queryByText('Order form')).not.toBeInTheDocument();
   });
 
-  it('renders an unimplemented widget type as a labelled placeholder instead of crashing', () => {
-    const c = page([section('s1', [col('c1', 12, [widget('w1', 'cards', {})])])]);
+  it('renders an unrecognized widget type as a labelled placeholder instead of crashing', () => {
+    // All 29 of Zabely's real widget types are implemented now, so this exercises the `default`
+    // switch branch with a made-up type -- forward-compatibility for stored content whose type
+    // this version of the renderer doesn't know yet.
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'future-widget-type', {})])])]);
     render(<SectionPageRenderer content={c} />);
-    expect(screen.getByText('cards (coming soon)')).toBeInTheDocument();
+    expect(screen.getByText('future-widget-type (coming soon)')).toBeInTheDocument();
   });
 
   it('applies the theme font family and CSS colour variables at the root', () => {
@@ -364,5 +367,75 @@ describe('SectionPageRenderer -- batch 3 widgets', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'vreviews', { items: [{ name: 'নাম ছাড়া' }] })])])]);
     render(<SectionPageRenderer content={c} />);
     expect(screen.getByText('Add a video link')).toBeInTheDocument();
+  });
+
+  describe('pricetiles', () => {
+    const products = [{ id: 'p1', name_en: 'Gadget', slug: 'gadget', price: 800, compare_price: 1000, quantity: 1 }];
+
+    it('renders the default strip with placeholder figures when no product is attached', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', {})])])]);
+      render(<SectionPageRenderer content={c} />);
+      expect(screen.getByText('৳2,999')).toBeInTheDocument();
+      expect(screen.getByText('৳4,500')).toBeInTheDocument();
+    });
+
+    it('the "card" variant shows the real offer/regular price and discount once a product is attached, and an opt-in free-delivery pill', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', { variant: 'card', showFree: true })])])]);
+      render(<SectionPageRenderer content={c} products={products} />);
+      expect(screen.getByText('৳800')).toBeInTheDocument();
+      expect(screen.getByText('৳1,000')).toBeInTheDocument();
+      expect(screen.getByText('২০% ছাড়')).toBeInTheDocument();
+      expect(screen.getByText('ফ্রি ডেলিভারি')).toBeInTheDocument();
+    });
+
+    it('does not show the free-delivery pill unless the widget explicitly opts in', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', { variant: 'card' })])])]);
+      render(<SectionPageRenderer content={c} products={products} />);
+      expect(screen.queryByText('ফ্রি ডেলিভারি')).not.toBeInTheDocument();
+    });
+
+    it('the "panel" variant shows regular and offer price labels', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', { variant: 'panel' })])])]);
+      render(<SectionPageRenderer content={c} products={products} />);
+      expect(screen.getByText('নিয়মিত মূল্য')).toBeInTheDocument();
+      expect(screen.getByText('অফার মূল্য')).toBeInTheDocument();
+    });
+
+    it('the "offer" variant shows title/sub and a countdown timer when cdLabel is set', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', { variant: 'offer', title: 'ঈদ অফার', sub: 'সীমিত সময়ের জন্য', cdLabel: 'শেষ হবে' })])])]);
+      render(<SectionPageRenderer content={c} products={products} />);
+      expect(screen.getByText('ঈদ অফার')).toBeInTheDocument();
+      expect(screen.getByRole('timer')).toBeInTheDocument();
+    });
+
+    it('the "banner" variant shows a two-part title above the price strip', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'pricetiles', { variant: 'banner', title1: 'বিশেষ', title2: 'ছাড়' })])])]);
+      render(<SectionPageRenderer content={c} products={products} />);
+      expect(screen.getByText('ছাড়')).toBeInTheDocument();
+      expect(screen.getByText('ডেলিভারি')).toBeInTheDocument();
+    });
+  });
+
+  describe('cards', () => {
+    it('shows a placeholder message for an empty cards widget', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'cards', {})])])]);
+      render(<SectionPageRenderer content={c} />);
+      expect(screen.getByText('Add cards')).toBeInTheDocument();
+    });
+
+    it('renders each card with its title, sub, badge and text', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'cards', { items: [{ title: 'ফিচার এক', sub: 'সাবটাইটেল', badge: 'নতুন', text: 'বিস্তারিত বিবরণ' }] })])])]);
+      render(<SectionPageRenderer content={c} />);
+      expect(screen.getByText('ফিচার এক')).toBeInTheDocument();
+      expect(screen.getByText('সাবটাইটেল')).toBeInTheDocument();
+      expect(screen.getByText('নতুন')).toBeInTheDocument();
+      expect(screen.getByText('বিস্তারিত বিবরণ')).toBeInTheDocument();
+    });
+
+    it('renders a connector arrow between the first two cards when p.connector is set', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'cards', { connector: true, items: [{ title: 'এক' }, { title: 'দুই' }] })])])]);
+      const { container } = render(<SectionPageRenderer content={c} />);
+      expect(container.querySelector('.lp2-conn')).toBeTruthy();
+    });
   });
 });

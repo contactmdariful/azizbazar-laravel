@@ -11,15 +11,24 @@
 // slider, reviews (carousel/grid layout), marquee, counter, steps, tabs, popup, stockbar
 // (bar + gauge variants), matrix (comparison table), table (two-column rows), vreviews
 // (video-review carousel/grid: YouTube/Vimeo/Facebook/direct-file embeds with a click-to-play
-// poster).
-// STILL A LABELLED PLACEHOLDER: pricetiles, cards -- these need Zabely's heavy, highly decorative
-// CSS (lp-pc/pp/ob/pt/cards families in Zabely's source) plus a free-delivery-badge integration
-// decision for Aziz Bazar; deliberately left for their own slice rather than rushed. Zabely's own renderer for the full set is ~1300
+// poster), pricetiles (card/panel/offer/strip/banner price-display variants, sourced from the
+// page's attached combo-cart products) and cards (row/stack/overlay/info card layouts, with an
+// optional connector arrow between the first two cards).
+//
+// ALL 29 of Zabely's WidgetType cases are now implemented. One deliberate behavioral difference:
+// the "ফ্রি ডেলিভারি" pill on price widgets is opt-in per widget (`showFree === true`) rather than
+// Zabely's default-on gated by a per-product `free_shipping` flag + store setting that Aziz
+// Bazar's product model does not have -- this avoids showing an unsubstantiated delivery claim.
+//
+// NOT YET DONE: wiring this renderer into the live public page / admin builder (still its own,
+// separately-tested slice), and an editor UI (selection, drag/drop, inline editing) equivalent to
+// Zabely's edit-mode hooks -- this file remains public-render-only. Zabely's own renderer for the full set is ~1300
 // lines of bespoke, richly-styled components (frontend/src/components/landing/v2/Render.tsx in the
 // reference repo). This file, like sectionModel.ts/sectionOps.ts before it, is NOT wired into the
 // live public page or the admin builder yet.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import DOMPurify from 'dompurify';
+import { ArrowRight, ChevronsDown, Truck } from 'lucide-react';
 import type { Section, SectionColumn, SectionWidget, SectionTheme, SectionStyle, SectionPageContent } from './sectionModel';
 import { SECTION_FONT_STACKS, sectionFontFaces, sectionUsedFonts } from './sectionFonts';
 import { endOfDayBd, fromBdWall } from './sectionBdDate';
@@ -186,10 +195,75 @@ const CSS = `
 .lp2-gg-f{height:100%;width:100%;border-radius:999px;background:linear-gradient(90deg,#F08A4B,var(--lp-accent));transform-origin:left center}
 .lp2-gg-l{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:14px;color:var(--lp-muted)}.lp2-gg-l b{color:color-mix(in srgb,var(--lp-accent) 80%,#000)}
 @keyframes lp2-marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.lp2-pill{display:inline-flex;justify-content:center;align-items:center;gap:13px;min-height:58px;padding:0 30px;border-radius:999px;color:var(--lp-accentText);background:var(--lp-accent);font:700 19px inherit;font-family:inherit;border:0;cursor:pointer;box-shadow:0 12px 26px color-mix(in srgb,var(--lp-accent) 28%,transparent);text-decoration:none}
+@keyframes lp2-ctapulse{0%,100%{box-shadow:0 12px 26px color-mix(in srgb,var(--lp-accent) 28%,transparent)}50%{box-shadow:0 12px 30px color-mix(in srgb,var(--lp-accent) 48%,transparent)}}
+@keyframes lp2-sheen{0%{left:-60%}100%{left:120%}}
+.lp2-cta{position:relative;overflow:hidden;animation:lp2-ctapulse 2.6s ease-in-out infinite}
+.lp2-cta:after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:38%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:lp2-sheen 2.8s ease-in-out infinite;pointer-events:none}
+.lp2-fd{display:inline-flex;align-items:center;gap:7px;background:var(--lp-deep,#0f2a4a);color:#fff;border-radius:999px;padding:9px 16px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap}
+.lp2-pc{background:#fff;border:1px solid #E6E0D5;border-radius:20px;padding:26px 28px;display:flex;flex-direction:column;gap:20px;box-shadow:0 16px 40px rgba(14,34,56,.1);width:100%;max-width:560px;font-family:'Hind Siliguri',system-ui,sans-serif}
+.lp2-pc-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.lp2-pc-l{display:block;font-size:14px;color:var(--lp-muted);font-weight:500;margin-bottom:8px}
+.lp2-pc-p{display:flex;align-items:baseline;gap:14px}.lp2-pc-p b{font:800 clamp(42px,4.5cqw,58px)/1 'Baloo Da 2','Hind Siliguri',sans-serif;color:var(--lp-accent)}.lp2-pc-p s{font-size:22px;color:var(--lp-muted)}
+.lp2-pc-pills{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.lp2-pc-off{background:color-mix(in srgb,var(--lp-accent) 14%,#fff);color:color-mix(in srgb,var(--lp-accent) 80%,#000);border-radius:999px;padding:6px 15px;font-size:15px;font-weight:700}
+.lp2-pc-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;cursor:pointer;background:var(--lp-accent);color:var(--lp-accentText);border-radius:14px;padding:17px 24px;font:700 24px 'Baloo Da 2','Hind Siliguri',sans-serif;box-shadow:0 10px 22px color-mix(in srgb,var(--lp-accent) 28%,transparent)}
+.lp2-pc-note{text-align:center;font-size:15px;color:var(--lp-muted);font-weight:500}
+.lp2-pp{display:grid;grid-template-columns:.8fr 1.2fr;align-items:center;min-height:112px;background:rgba(255,255,255,.94);border:1px solid #eee8df;border-radius:22px;padding:17px 22px;box-shadow:0 12px 36px rgba(0,0,0,.08);position:relative;overflow:hidden;text-align:left;width:100%}
+.lp2-pp-r{padding-right:18px;border-right:1px solid #e9e3da}.lp2-pp-o{padding-left:22px;position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lp2-pp-l{display:block;color:#7b8491;font-size:15px;font-weight:500;margin-bottom:2px}
+.lp2-pp-rv{display:block;color:#7d8794;font-size:27px;font-weight:600;text-decoration:line-through}
+.lp2-pp-ov{display:block;color:var(--lp-accent);font-size:clamp(34px,4cqw,46px);line-height:1.05;font-weight:700;white-space:nowrap}
+.lp2-ob{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:30px;padding:38px 48px;border-radius:28px;color:#fff;background:linear-gradient(112deg,var(--ob1,var(--lp-deep)) 0%,color-mix(in srgb,var(--ob1,var(--lp-deep)) 90%,#fff) 72%,color-mix(in srgb,var(--ob1,var(--lp-deep)) 80%,#fff) 100%)}
+.lp2-ob>*{position:relative;z-index:1}
+.lp2-ob h2{margin:0 0 7px;font-size:clamp(27px,3cqw,37px);line-height:1.2;font-weight:700}
+.lp2-ob-s{margin:0;color:rgba(255,255,255,.72);font-size:17px}
+.lp2-ob-p{display:flex;align-items:center;gap:25px}
+.lp2-ob-r{color:rgba(255,255,255,.68);font-size:16px;white-space:nowrap}.lp2-ob-r s{display:block;font:21px Arial,sans-serif}
+.lp2-ob-b{color:color-mix(in srgb,var(--lp-accent) 70%,#fff);font:800 clamp(38px,4.4cqw,55px) Arial,sans-serif;white-space:nowrap}
+.lp2-ob-cd{margin-top:12px;font-size:15px;opacity:.9}
+.lp2-ob.lt{background:#fff;color:var(--lp-text);box-shadow:0 12px 36px rgba(0,0,0,.08)}.lp2-ob.lt .lp2-ob-s,.lp2-ob.lt .lp2-ob-r{color:var(--lp-muted)}.lp2-ob.lt .lp2-ob-b{color:var(--lp-accent)}
+.lp2-offer{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:28px;color:#fff;border-radius:30px;padding:26px 30px;background:linear-gradient(120deg,var(--ob1,#0b2a57),var(--ob2,#143a70))}
+.lp2-offer:after{content:'';position:absolute;right:0;bottom:0;width:130px;height:30px;background:var(--lp-accent);border-top-left-radius:130px 30px}
+.lp2-offer-t{padding-right:28px;border-right:1px solid rgba(255,255,255,.28)}
+.lp2-offer-h{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:44px;font-weight:800;line-height:1.1;margin:0}.lp2-offer-h b{color:#ff8a1f}
+.lp2-offer-s{margin:6px 0 0;font-size:18px;line-height:1.5;opacity:.95}
+.lp2-cards{display:grid;gap:var(--cg,18px);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));position:relative}
+.lp2-card{display:flex;flex-direction:row;align-items:center;gap:14px;background:var(--lp-surface);color:var(--lp-text);border-radius:22px;padding:12px;box-shadow:0 8px 24px rgba(120,60,0,.09);min-width:0}
+.lp2-ci{flex:none;width:var(--iw,40%);height:auto;aspect-ratio:var(--ratio,auto);object-fit:cover;border-radius:16px}
+.lp2-cb{min-width:0;flex:1}
+.lp2-ct-t{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-weight:800;line-height:1.15;font-size:var(--ts,22px)}.lp2-ct-s{font-weight:800;font-style:italic;font-size:calc(var(--ts,22px) * .85);margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lp2-ct-b{background:linear-gradient(135deg,#ff8a1f,var(--lp-accent));color:var(--lp-accentText);border-radius:8px;padding:1px 10px;font-style:normal}
+.lp2-ct-x{margin-top:6px;line-height:1.5;color:var(--lp-muted);font-size:var(--xs,15px)}
+.lp2-cards[data-d=stack] .lp2-card{flex-direction:column;text-align:center}.lp2-cards[data-d=stack] .lp2-ci{width:100%}
+.lp2-card.ov{position:relative;display:block;padding:0;border-radius:24px;overflow:hidden;min-height:var(--mh,300px);background:#e9e1d7;box-shadow:none}
+.lp2-card.ov .lp2-ci{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
+.lp2-card.ov:after{content:'';position:absolute;inset:35% 0 0;background:linear-gradient(transparent,var(--tint,rgba(13,27,45,.72)))}
+.lp2-card.ov .lp2-cb{position:absolute;z-index:2;left:24px;right:24px;bottom:22px;color:#fff}
+.lp2-card.ov .lp2-ct-t{font-size:var(--ts,23px);font-weight:600;line-height:1.3}
+.lp2-card.inf{display:block;border:1px solid #e9e3da;border-radius:19px;padding:25px 21px 24px;min-height:175px;box-shadow:none;background:var(--lp-surface)}
+.lp2-ck{color:var(--lp-accent);font:700 13px Arial,sans-serif;letter-spacing:.08em}
+.lp2-card.inf .lp2-ct-t{color:var(--lp-deep);font-size:var(--ts,21px);font-weight:700;margin:13px 0 7px;line-height:1.25}
+.lp2-card.inf .lp2-ct-x{margin:0;font-size:var(--xs,16px);line-height:1.55}
+.lp2-conn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:99px;background:var(--lp-accent);color:var(--lp-accentText);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,.2);z-index:2}
+.lp2-conn .dn{display:none}
 @container (max-width:719px){
  .lp2-mx-c{padding:11px 5px;font-size:.88em}.lp2-mx-c:first-child{padding-left:11px}.lp2-mx-r{grid-template-columns:1.2fr 1fr 1fr 1fr}.lp2-mx-y,.lp2-mx-n{width:22px;height:22px;font-size:13px}
  .lp2-steps-row{grid-template-columns:1fr!important}.lp2-counter{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .lp2-pc{padding:14px 18px;gap:8px;align-items:center;text-align:center;border-radius:18px}.lp2-pc-top{flex-direction:column;align-items:center;gap:8px}.lp2-pc-p{justify-content:center}.lp2-pc-p b{font-size:38px}.lp2-pc-p s{font-size:16px}.lp2-pc-pills{flex-direction:row;align-items:center}.lp2-pc-off{font-size:13px;padding:5px 12px}.lp2-pc-btn,.lp2-pc-note{display:none}
+ .lp2-pp{max-width:430px;margin:0 auto;padding:15px 14px;border-radius:18px;min-height:104px;grid-template-columns:.85fr 1.15fr}.lp2-pp-r{padding-right:10px}.lp2-pp-o{padding-left:14px}.lp2-pp-l{font-size:13px}.lp2-pp-rv{font-size:clamp(21px,6cqw,25px)}.lp2-pp-ov{font-size:clamp(31px,8.5cqw,39px)}
+ .lp2-ob{display:block;padding:27px 20px 25px;border-radius:22px;text-align:center}.lp2-ob h2{font-size:26px}.lp2-ob-s{font-size:15px}.lp2-ob-p{justify-content:center;gap:18px;margin:22px 0 20px}.lp2-ob-r{font-size:13px;text-align:left}.lp2-ob-r s{font-size:18px}.lp2-ob-b{font-size:clamp(35px,10cqw,45px)}.lp2-ob .lp2-pill{width:100%;min-height:56px;font-size:18px}
+ .lp2-offer{grid-template-columns:1fr;gap:14px;padding:20px 14px 28px;text-align:center;border-radius:26px}.lp2-offer-t{padding:0;border:0}.lp2-offer-h{font-size:30px}.lp2-offer-s{font-size:15px}
+ .lp2-cards[data-t=stack] .lp2-card{flex-direction:column;text-align:center}.lp2-cards[data-t=stack] .lp2-ci{width:100%}
+ .lp2-cards[data-t=row] .lp2-card{flex-direction:row;text-align:left}.lp2-cards[data-t=row] .lp2-ci{width:var(--iw,40%)}
+ .lp2-cards[data-m=stack] .lp2-card{flex-direction:column;text-align:center;padding:8px;gap:8px}.lp2-cards[data-m=stack] .lp2-ci{width:100%}
+ .lp2-cards[data-m=row] .lp2-card{flex-direction:row;text-align:left}.lp2-cards[data-m=row] .lp2-ci{width:var(--iw,40%)}
+ .lp2-cards[data-mt="0"] .lp2-ct-x{display:none}
+ .lp2-ct-t{font-size:var(--tsm,var(--ts,18px))}.lp2-ct-s{font-size:calc(var(--tsm,var(--ts,18px)) * .8);gap:6px}.lp2-ct-b{padding:0 8px}.lp2-ct-x{font-size:var(--xsm,var(--xs,14px))}
+ .lp2-conn{position:static;transform:none;background:none;box-shadow:none;color:var(--lp-accent);width:auto;height:34px;justify-self:center;grid-column:1/-1}
+ .lp2-conn .rt{display:none}.lp2-conn .dn{display:block}
 }
+@media (prefers-reduced-motion:reduce){.lp2-cta{animation:none}.lp2-cta:after{display:none}}
 `;
 
 /** Scrolls to the order form and fires a `lp2:order` event (for analytics code elsewhere to
@@ -415,6 +489,117 @@ function Popup({ w }: { w: SectionWidget }) {
       </div>
     </div>
   );
+}
+
+/** Offer/regular price + discount %, from the page's attached combo-cart products (ctx.products/
+ *  comboPrice) -- same source the `price` widget uses. Falls back to placeholder figures so the
+ *  widget still looks right while no product is attached yet (matches Zabely's own fallback). */
+function sectionOfferPrice(ctx: SectionRenderCtx) {
+  const products = ctx.products || [];
+  if (!products.length) return { offer: '৳2,999', reg: '৳4,500', off: 33 };
+  const sum = products.reduce((a, pr) => a + (pr.effective_price ?? pr.price) * pr.quantity, 0);
+  const sale = ctx.comboPrice ?? sum;
+  const original = products.reduce((a, pr) => a + (pr.compare_price || pr.price) * pr.quantity, 0);
+  return { offer: money(sale), reg: original > sale ? money(original) : '', off: original > sale ? Math.round((1 - sale / original) * 100) : 0 };
+}
+
+/** An opt-in "ফ্রি ডেলিভারি" pill. Zabely gates this on a per-product `free_shipping` flag and a
+ *  store-wide setting that Aziz Bazar's product model does not have, so here it shows only when
+ *  the page author explicitly turns it on for this widget (`showFree === true`), never by default
+ *  -- avoiding an unsubstantiated delivery claim on a product that may not actually qualify. */
+function SectionFreeDeliveryPill({ show, className }: { show?: boolean; className?: string }) {
+  if (!show) return null;
+  return <span className={className}><Truck size={18} aria-hidden="true" />ফ্রি ডেলিভারি</span>;
+}
+
+function PriceTiles({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
+  const p = w.props;
+  const { offer, reg, off } = sectionOfferPrice(ctx);
+  const cdOn = p.variant === 'offer' && !!p.cdLabel;
+  const cdLeft = useSectionCountdownLeft({ mode: p.cdMode || 'daily', endAt: p.cdEndAt, hours: p.cdHours }, `${w.id}-cd`, cdOn);
+  if (p.variant === 'card') {
+    return (
+      <div className="lp2-pc" aria-label="Offer price">
+        <div className="lp2-pc-top">
+          <div><span className="lp2-pc-l">{p.offerLabel ?? 'অফার মূল্য'}</span><div className="lp2-pc-p"><b>{offer}</b>{reg && <s>{reg}</s>}</div></div>
+          <div className="lp2-pc-pills">{off > 0 && <span className="lp2-pc-off">{off.toLocaleString('bn-BD')}% ছাড়</span>}{p.showFree === true && <SectionFreeDeliveryPill show className="lp2-fd lp2-sheen" />}</div>
+        </div>
+        <button type="button" className="lp2-pc-btn lp2-cta" onClick={sectionGoOrder}>{p.btnText ?? 'এখনই অর্ডার করুন'}<ArrowRight size={24} /></button>
+        {p.note && <div className="lp2-pc-note">{p.note}</div>}
+      </div>
+    );
+  }
+  if (p.variant === 'panel') return (
+    <div className="lp2-pp" aria-label="Regular and offer price">
+      {reg && <div className="lp2-pp-r"><span className="lp2-pp-l">{p.regLabel ?? 'নিয়মিত মূল্য'}</span><span className="lp2-pp-rv">{reg}</span></div>}
+      <div className="lp2-pp-o" style={reg ? undefined : { gridColumn: '1 / -1', paddingLeft: 0 }}>
+        <div><span className="lp2-pp-l">{p.offerLabel ?? 'অফার মূল্য'}</span><span className="lp2-pp-ov">{offer}</span></div>
+        {p.showFree === true && <SectionFreeDeliveryPill show className="lp2-fd" />}
+      </div>
+    </div>
+  );
+  if (p.variant === 'offer') {
+    return (
+      <div className={`lp2-ob${p.light ? ' lt' : ''}`} style={{ ['--ob1' as any]: p.bgA || undefined }}>
+        <div>
+          <h2>{p.title ?? ''}</h2>
+          <p className="lp2-ob-s">{p.sub ?? ''}</p>
+          {cdOn && cdLeft !== null && (p.cdMode !== 'fixed' || cdLeft > 0) && <div className="lp2-ob-cd" role="timer">{p.cdLabel ?? ''} <b>{bnPad(Math.floor(cdLeft / 3600))}:{bnPad(Math.floor((cdLeft % 3600) / 60))}:{bnPad(cdLeft % 60)}</b></div>}
+        </div>
+        <div className="lp2-ob-p">
+          {reg && <div className="lp2-ob-r">{p.regLabel ?? 'নিয়মিত মূল্য'}<s>{reg}</s></div>}
+          <div className="lp2-ob-b">{offer}</div>
+        </div>
+        <button type="button" className={p.light ? 'lp2-pill lp2-cta' : 'lp2-pill'} onClick={sectionGoOrder}>{p.btnText ?? 'এখনই অর্ডার করুন'}<ArrowRight size={22} /></button>
+      </div>
+    );
+  }
+  const tiles = (
+    <div className="lp2-pt" data-v={p.variant === 'banner' ? 'banner' : 'strip'}>
+      {reg && <div className="lp2-pt-c"><span className="lp2-pt-l">{p.regLabel ?? 'নিয়মিত মূল্য:'}</span><span className="lp2-pt-n r">{reg}</span></div>}
+      <div className="lp2-pt-c lp2-pt-o"><span className="lp2-pt-l">{p.offerLabel ?? 'অফার মূল্য:'}</span><span className="lp2-pt-n o">{offer}</span></div>
+      {p.showDelivery !== false && <div className="lp2-pt-c"><span className="lp2-pt-l">{p.delLabel ?? 'ডেলিভারি'}</span><span className="lp2-pt-n f">{p.delValue ?? 'FREE'}</span></div>}
+    </div>
+  );
+  if (p.variant !== 'banner') return tiles;
+  return (
+    <div className="lp2-offer" style={{ ['--ob1' as any]: p.bgA || undefined, ['--ob2' as any]: p.bgB || undefined }}>
+      <div className="lp2-offer-t">
+        <h2 className="lp2-offer-h">{p.title1 ?? 'বিশেষ'} <b>{p.title2 ?? 'অফার'}</b></h2>
+        <p className="lp2-offer-s">{p.sub ?? ''}</p>
+      </div>
+      {tiles}
+    </div>
+  );
+}
+
+function Cards({ w }: { w: SectionWidget }) {
+  const p = w.props, items: any[] = p.items || [];
+  const dir = p.dir === 'stack' ? 'stack' : 'row';
+  const kind = p.variant === 'overlay' ? (p.below ? 'ov bl' : 'ov') : p.variant === 'info' ? 'inf' : '';
+  const vars: Record<string, string> = {};
+  if (p.minH) vars['--mh'] = `${p.minH}px`;
+  if (p.imgW) vars['--iw'] = `${p.imgW}%`;
+  if (p.gap !== undefined) vars['--cg'] = `${p.gap}px`;
+  if (p.titleSize) vars['--ts'] = `${p.titleSize}px`;
+  if (p.textSize) vars['--xs'] = `${p.textSize}px`;
+  if (!items.length) return <div style={{ padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12 }}>Add cards</div>;
+  const out: ReactNode[] = [];
+  items.forEach((it, i) => {
+    if (i === 1 && p.connector) out.push(<span key="conn" className="lp2-conn" aria-hidden><ArrowRight className="rt" width={24} height={24} /><ChevronsDown className="dn" width={34} height={34} strokeWidth={2.6} /></span>);
+    out.push(
+      <div key={i} className={`lp2-card ${kind}`} style={it.tint ? ({ ['--tint' as any]: it.tint } as CSSProperties) : undefined}>
+        {it.image && <img className="lp2-ci" src={it.image} alt={it.alt || it.title || ''} loading="lazy" />}
+        <div className="lp2-cb">
+          {it.kicker && <div className="lp2-ck">{it.kicker}</div>}
+          <div className="lp2-ct-t">{it.title || ''}</div>
+          {(it.sub || it.badge) && <div className="lp2-ct-s">{it.sub}{it.badge && <span className="lp2-ct-b">{it.badge}</span>}</div>}
+          {it.text && <div className="lp2-ct-x">{it.text}</div>}
+        </div>
+      </div>,
+    );
+  });
+  return <div className="lp2-cards" data-d={dir} style={vars as CSSProperties}>{out}</div>;
 }
 
 const bnPad = (n: number) => String(n).padStart(2, '0').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
@@ -712,6 +897,8 @@ function WidgetView({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
         </div>
       );
     }
+    case 'pricetiles': return <PriceTiles w={w} ctx={ctx} />;
+    case 'cards': return <Cards w={w} />;
     case 'checkout':
       if (!ctx.checkout) return <div id="order" style={{ padding: 28, border: '2px dashed #2563eb88', borderRadius: 16, textAlign: 'center', color: t.text, background: t.surface }}><strong>Order form</strong><br /><span style={{ opacity: .7, fontSize: 14 }}>The real order form appears here on the live page.</span></div>;
       return <>{ctx.checkout(w)}</>;
