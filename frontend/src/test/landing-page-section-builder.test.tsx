@@ -168,4 +168,26 @@ describe('SectionPageBuilder', () => {
     fireEvent.click(container.querySelector('.lp2-root')!);
     expect(screen.getByText(/Page-wide colours/)).toBeTruthy();
   });
+
+  it('the device-preview toggle constrains the canvas root width without touching stored content', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'Hi' })])])]);
+    const onChange = vi.fn();
+    const { container } = render(<SectionPageBuilder initialContent={c} onChange={onChange} />);
+    const root = () => container.querySelector('.lp2-root') as HTMLElement;
+
+    // Desktop is the default: full width, no fixed px constraint.
+    expect(root().style.width).toBe('100%');
+
+    fireEvent.click(screen.getByTitle('Mobile'));
+    expect(root().style.width).toBe('375px');
+    onChange.mockClear();
+
+    fireEvent.click(screen.getByTitle('Tablet'));
+    expect(root().style.width).toBe('768px');
+    // Switching preview device is purely visual -- it must never push a history entry/onChange.
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTitle('Desktop'));
+    expect(root().style.width).toBe('100%');
+  });
 });

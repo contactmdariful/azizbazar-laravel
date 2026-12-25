@@ -19,6 +19,7 @@
 // drag/drop handling) so it already composes correctly with the full set once the real palette
 // lands.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Monitor, Smartphone, Tablet } from 'lucide-react';
 import SectionPageRenderer from './SectionPageRenderer';
 import type { SectionEditHooks } from './SectionPageRenderer';
 import { SectionLayersPanel } from './SectionLayersPanel';
@@ -47,9 +48,23 @@ export interface SectionPageBuilderProps {
 
 const DEFAULT_PALETTE: WidgetType[] = ['heading', 'text', 'image', 'button', 'spacer', 'divider'];
 
+// Preview-only canvas widths -- these never affect the stored content or the public page, they
+// just constrain SectionPageRenderer's root width so its container-query breakpoints (@container,
+// not @media -- see sectionDeviceRules) kick in exactly as they would at that real device width.
+// Mirrors LandingPageBuilder.tsx's own PREVIEW_DEVICES widths (375/768), but no iframe/viewport is
+// needed here since v2 pages carry no raw custom CSS/HTML to sandbox -- plain container width does
+// the same job natively.
+const PREVIEW_DEVICES = {
+  mobile: { width: 375, icon: Smartphone, label: 'Mobile' },
+  tablet: { width: 768, icon: Tablet, label: 'Tablet' },
+  desktop: { width: undefined, icon: Monitor, label: 'Desktop' },
+} as const;
+type PreviewDevice = keyof typeof PREVIEW_DEVICES;
+
 export default function SectionPageBuilder({ initialContent, onSave, onChange, paletteTypes = DEFAULT_PALETTE }: SectionPageBuilderProps) {
   const [hist, setHist] = useState<SectionHistory>(() => sectionHist.init(initialContent));
   const [selected, setSelected] = useState<string | null>(null);
+  const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('desktop');
   const content = hist.present;
 
   const apply = useCallback((next: SectionPageContent) => setHist((h) => sectionHist.push(h, next)), []);
@@ -173,8 +188,31 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
         </div>
         {onSave && <button type="button" onClick={() => onSave(content)}>Save</button>}
       </aside>
-      <div style={{ overflow: 'auto' }} onClick={() => setSelected(null)}>
-        <SectionPageRenderer content={content} edit={hooks} />
+      <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <div style={{ display: 'flex', gap: 4, justifyContent: 'center', padding: '8px 0', borderBottom: '1px solid #e5e7eb' }}>
+          {(Object.keys(PREVIEW_DEVICES) as PreviewDevice[]).map((d) => {
+            const Icon = PREVIEW_DEVICES[d].icon;
+            return (
+              <button
+                key={d}
+                type="button"
+                title={PREVIEW_DEVICES[d].label}
+                aria-label={PREVIEW_DEVICES[d].label}
+                aria-pressed={previewDevice === d}
+                onClick={() => setPreviewDevice(d)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', fontSize: 11, borderRadius: 6,
+                  border: '1px solid #e5e7eb', background: previewDevice === d ? '#111827' : '#fff', color: previewDevice === d ? '#fff' : '#111827', cursor: 'pointer',
+                }}
+              >
+                <Icon size={14} />
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ flex: 1, overflow: 'auto', display: 'flex', justifyContent: 'center' }} onClick={() => setSelected(null)}>
+          <SectionPageRenderer content={content} edit={hooks} width={PREVIEW_DEVICES[previewDevice].width} />
+        </div>
       </div>
       <aside style={{ borderLeft: '1px solid #e5e7eb', padding: 12, overflow: 'auto' }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 8 }}>{selected ? 'Settings' : 'Theme'}</div>
