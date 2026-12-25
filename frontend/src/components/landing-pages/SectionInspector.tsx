@@ -178,6 +178,57 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
           render={(src, onEdit) => <input style={input} placeholder="https://..." value={src} onChange={(e) => onEdit(e.target.value)} />}
         />
       );
+    case 'countdown': {
+      const mode = w.props.mode || 'visitor';
+      return (
+        <>
+          <Field label="Mode">
+            <select style={input} value={mode} onChange={set('mode')}>
+              <option value="visitor">Per-visitor (resets for each new visitor)</option>
+              <option value="daily">Daily (ends at midnight, Bangladesh time)</option>
+              <option value="fixed">Fixed date and time</option>
+            </select>
+          </Field>
+          {mode === 'visitor' && <Field label="Hours"><input type="number" style={input} value={w.props.hours ?? 24} onChange={(e) => onProp(w.id, 'hours', e.target.value === '' ? 24 : Number(e.target.value))} /></Field>}
+          {mode === 'fixed' && <Field label="Ends at (YYYY-MM-DD HH:MM)"><input style={input} placeholder="2026-01-01 00:00" value={w.props.endAt || ''} onChange={set('endAt')} /></Field>}
+          <Field label="Label"><input style={input} value={w.props.label || ''} onChange={set('label')} /></Field>
+          <Field label="Suffix (bar variant only)"><input style={input} value={w.props.suffix || ''} onChange={set('suffix')} /></Field>
+          <Field label="Style">
+            <select style={input} value={w.props.variant || 'boxes'} onChange={set('variant')}>
+              <option value="boxes">Boxes (hours / minutes / seconds)</option>
+              <option value="bar">Bar</option>
+              <option value="inline">Inline</option>
+            </select>
+          </Field>
+        </>
+      );
+    }
+    case 'compare':
+      return (
+        <>
+          <Field label="Before image URL"><input style={input} value={w.props.before || ''} onChange={set('before')} /></Field>
+          <Field label="After image URL"><input style={input} value={w.props.after || ''} onChange={set('after')} /></Field>
+          <Field label={'"Before" label'}><input style={input} value={w.props.labelBefore || ''} onChange={set('labelBefore')} /></Field>
+          <Field label={'"After" label'}><input style={input} value={w.props.labelAfter || ''} onChange={set('labelAfter')} /></Field>
+        </>
+      );
+    case 'html':
+      return <Field label="Custom HTML"><textarea style={{ ...input, fontFamily: 'monospace' }} rows={8} value={w.props.code || ''} onChange={set('code')} /></Field>;
+    case 'price':
+      return (
+        <>
+          <p style={{ ...muted, marginTop: 0 }}>The price normally comes from the product(s) attached to this page. These fields override it -- leave them blank to use the real price.</p>
+          <Field label="Sale price override">
+            <input type="number" style={input} value={w.props.salePrice ?? ''} onChange={(e) => onProp(w.id, 'salePrice', e.target.value === '' ? null : Number(e.target.value))} />
+          </Field>
+          <Field label="Original (crossed-out) price override">
+            <input type="number" style={input} value={w.props.originalPrice ?? ''} onChange={(e) => onProp(w.id, 'originalPrice', e.target.value === '' ? null : Number(e.target.value))} />
+          </Field>
+          <Field label="Savings label"><input style={input} value={w.props.savingsLabel || ''} onChange={set('savingsLabel')} /></Field>
+        </>
+      );
+    case 'checkout':
+      return <p style={muted}>The order form is wired to the page automatically -- there's nothing to configure here.</p>;
     default:
       return <p style={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;
   }

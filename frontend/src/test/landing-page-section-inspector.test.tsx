@@ -136,9 +136,59 @@ describe('SectionInspector', () => {
     expect(onProp).toHaveBeenCalledWith('w1', 'images', ['b.jpg']);
   });
 
-  it('a widget type with no inspector fields yet shows a named "not built yet" placeholder', () => {
-    const c = page([section('s1', [col('c1', 12, [widget('w1', 'compare', {})])])]);
+  it('countdown: the "ends at" field only appears in fixed mode, and the hours field only in visitor mode', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'countdown', { mode: 'visitor', hours: 24 })])])]);
+    const { rerender } = render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByDisplayValue('24')).toBeTruthy();
+    expect(screen.queryByText(/Ends at/)).toBeNull();
+
+    const c2 = page([section('s1', [col('c1', 12, [widget('w1', 'countdown', { mode: 'fixed', endAt: '2026-01-01 00:00' })])])]);
+    rerender(<SectionInspector content={c2} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByDisplayValue('2026-01-01 00:00')).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('2026-01-01 00:00'), { target: { value: '2026-02-01 00:00' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'endAt', '2026-02-01 00:00');
+  });
+
+  it('compare: editing the before/after image URLs and labels commits each independently', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'compare', { before: 'before.jpg', after: 'after.jpg' })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('before.jpg'), { target: { value: 'b2.jpg' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'before', 'b2.jpg');
+    fireEvent.change(screen.getByDisplayValue('after.jpg'), { target: { value: 'a2.jpg' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'after', 'a2.jpg');
+  });
+
+  it('html: editing the code textarea commits the raw HTML', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'html', { code: '<p>old</p>' })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('<p>old</p>'), { target: { value: '<p>new</p>' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'code', '<p>new</p>');
+  });
+
+  it('price: override fields commit numbers, and an emptied override commits null (falls back to the real price)', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'price', { salePrice: 999 })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    const salePriceInput = screen.getByDisplayValue('999');
+    fireEvent.change(salePriceInput, { target: { value: '1200' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'salePrice', 1200);
+    fireEvent.change(salePriceInput, { target: { value: '' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'salePrice', null);
+  });
+
+  it('checkout: shows an informational message instead of fields or a "not built yet" placeholder', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'checkout', {})])])]);
     render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);
-    expect(screen.getByText(/Before.*After.*aren't built yet/)).toBeTruthy();
+    expect(screen.getByText(/wired to the page automatically/)).toBeTruthy();
+    expect(screen.queryByText(/aren't built yet/)).toBeNull();
+  });
+
+  it('a widget type with no inspector fields yet shows a named "not built yet" placeholder', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'tabs', {})])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);
+    expect(screen.getByText(/Tabs.*aren't built yet/)).toBeTruthy();
   });
 });
