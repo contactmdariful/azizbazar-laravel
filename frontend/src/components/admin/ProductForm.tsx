@@ -875,7 +875,7 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
             <span className="text-sm text-muted-foreground">
               {isUploading ? 'Uploading...' : 'Click or drag images here to upload'}
             </span>
-            <span className="text-xs text-muted-foreground">Max 100KB per image • JPG, PNG, WebP</span>
+            <span className="text-xs text-muted-foreground">Max {MAX_IMAGE_SIZE_KB / 1024}MB per image • JPG, PNG, WebP</span>
           </label>
         </div>
 

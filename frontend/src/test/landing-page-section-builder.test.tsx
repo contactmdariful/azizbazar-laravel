@@ -1,7 +1,27 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SectionPageBuilder from '@/components/landing-pages/SectionPageBuilder';
 import type { Section, SectionPageContent, SectionTheme } from '@/components/landing-pages/sectionModel';
+
+// Selecting an `image` widget renders the Settings panel's ImageField -> MediaLibraryModal, which
+// always mounts (Dialog just hides it) and so always fires its own useQuery(supabase.storage...).
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {
+    storage: {
+      from: () => ({
+        list: () => Promise.resolve({ data: [], error: null }),
+        upload: () => Promise.resolve({ data: null, error: null }),
+        getPublicUrl: (name: string) => ({ data: { publicUrl: `https://cdn.test/${name}` } }),
+      }),
+    },
+  },
+}));
+
+function render(ui: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
 
 beforeAll(() => {
   vi.stubGlobal('ResizeObserver', class {

@@ -156,7 +156,7 @@ const BannerForm = ({ banner, onSuccess, onCancel }: BannerFormProps) => {
                     Click to upload banner image
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    Recommended: 1920x600px, Max 100KB
+                    Recommended: 1920x600px, Max {MAX_IMAGE_SIZE_KB / 1024}MB
                   </span>
                 </div>
               )}

@@ -1,7 +1,29 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SectionInspector from '@/components/landing-pages/SectionInspector';
 import type { Section, SectionPageContent, SectionTheme } from '@/components/landing-pages/sectionModel';
+
+// image/review/compare/gallery fields now render ImageField -> MediaLibraryModal, which always
+// mounts (Dialog just hides it visually) and so always fires its own useQuery(supabase.storage...)
+// on render -- a QueryClientProvider and a stub storage client are needed even though these tests
+// never open the library modal or upload anything.
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {
+    storage: {
+      from: () => ({
+        list: () => Promise.resolve({ data: [], error: null }),
+        upload: () => Promise.resolve({ data: null, error: null }),
+        getPublicUrl: (name: string) => ({ data: { publicUrl: `https://cdn.test/${name}` } }),
+      }),
+    },
+  },
+}));
+
+function render(ui: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
 
 afterEach(cleanup);
 
@@ -44,6 +66,26 @@ describe('SectionInspector', () => {
     expect(onProp).toHaveBeenCalledWith('w1', 'src', 'new.jpg');
     fireEvent.change(screen.getByDisplayValue('old alt'), { target: { value: 'new alt' } });
     expect(onProp).toHaveBeenCalledWith('w1', 'alt', 'new alt');
+  });
+
+  // Zabely parity + the user's own screenshot comparison: the old image field here was a plain URL
+  // box with no way to actually upload a file -- ImageField now gives it Upload (direct file ->
+  // product-images bucket) and Library (MediaLibraryModal) buttons, same as ProductForm.tsx already has.
+  it('image: has Upload and Library buttons, and uploading a file commits the uploaded URL', async () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'image', { src: '', alt: '' })])])]);
+    const { container } = render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByText('Upload')).toBeTruthy();
+    expect(screen.getByText('Library')).toBeTruthy();
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['x'], 'photo.png', { type: 'image/png' });
+    Object.defineProperty(fileInput, 'files', { value: [file] });
+    fireEvent.change(fileInput);
+
+    await vi.waitFor(() => {
+      expect(onProp).toHaveBeenCalledWith('w1', 'src', expect.stringContaining('https://cdn.test/'));
+    });
   });
 
   it('button: the destination field is hidden for the default "order" action, and appears for "call" with the right label', () => {

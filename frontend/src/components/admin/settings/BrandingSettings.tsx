@@ -308,7 +308,7 @@ const BrandingSettings = () => {
             Upload {label}
           </Button>
           <p className="text-xs text-muted-foreground">
-            PNG or SVG, max 100KB, transparent background
+            PNG or SVG, max {MAX_IMAGE_SIZE_KB / 1024}MB, transparent background
           </p>
         </div>
       </div>
@@ -422,7 +422,7 @@ const BrandingSettings = () => {
                 Upload Square Logo
               </Button>
               <p className="text-xs text-muted-foreground">
-                Recommended: 200x200 PNG or SVG, max 100KB
+                Recommended: 200x200 PNG or SVG, max {MAX_IMAGE_SIZE_KB / 1024}MB
               </p>
             </div>
           </div>
@@ -476,7 +476,7 @@ const BrandingSettings = () => {
                 Upload Favicon
               </Button>
               <p className="text-xs text-muted-foreground">
-                Recommended: 32x32 or 64x64 PNG/ICO, max 100KB
+                Recommended: 32x32 or 64x64 PNG/ICO, max {MAX_IMAGE_SIZE_KB / 1024}MB
               </p>
             </div>
           </div>

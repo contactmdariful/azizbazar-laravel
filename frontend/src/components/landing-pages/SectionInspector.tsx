@@ -5,7 +5,11 @@
 // props inline editing can't reach: heading level, image src/alt, video URL, and a button's action
 // + destination). Every other widget type gets a plain "not built yet" message instead of silently
 // showing nothing, so it's clear this is a gap to fill later, not a bug.
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
+import { isImageSizeOk } from '@/lib/file-size';
+import MediaLibraryModal from '../admin/MediaLibraryModal';
 import type { SectionPageContent } from './sectionModel';
 import { findSectionWidget, WIDGET_LABELS } from './sectionModel';
 
@@ -52,6 +56,54 @@ function ListField<T>({ label, items, render, empty, addLabel, onChange }: {
   );
 }
 
+// Zabely parity (its Inspector.tsx has a real Upload + Library picker on every image field, not
+// just a plain URL box): a single reusable image field -- thumbnail preview, direct file upload
+// (same product-images bucket/pattern ProductForm.tsx already uses), a Library button reusing the
+// existing MediaLibraryModal, and the URL box kept too (pasting an external image link still works).
+function ImageField({ label, value, onChange }: { label: string; value: string; onChange: (url: string) => void }) {
+  const [libOpen, setLibOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast.error('ছবির ফাইল দিন'); return; }
+    if (!isImageSizeOk(file)) { if (fileRef.current) fileRef.current.value = ''; return; }
+    setUploading(true);
+    try {
+      const ext = file.name.split('.').pop();
+      const name = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error } = await supabase.storage.from('product-images').upload(name, file);
+      if (error) { toast.error(error.message || 'আপলোড ব্যর্থ হয়েছে'); return; }
+      const { data } = supabase.storage.from('product-images').getPublicUrl(name);
+      onChange(data.publicUrl);
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  return (
+    <Field label={label}>
+      <div style={{ display: 'grid', gap: 6 }}>
+        {value && (
+          <img src={value} alt="" style={{ maxHeight: 96, width: 'auto', borderRadius: 6, border: '1px solid #e5e7eb', objectFit: 'cover' }} />
+        )}
+        <input style={input} placeholder="https://... (অথবা Upload/Library ব্যবহার করুন)" value={value} onChange={(e) => onChange(e.target.value)} />
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button type="button" style={{ ...input, cursor: 'pointer', width: 'auto' }} disabled={uploading} onClick={() => fileRef.current?.click()}>
+            {uploading ? 'Uploading…' : 'Upload'}
+          </button>
+          <button type="button" style={{ ...input, cursor: 'pointer', width: 'auto' }} onClick={() => setLibOpen(true)}>Library</button>
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" onChange={handleUpload} style={{ display: 'none' }} />
+      </div>
+      <MediaLibraryModal open={libOpen} onOpenChange={setLibOpen} defaultBucket="product-images" onSelect={(urls) => urls[0] && onChange(urls[0])} />
+    </Field>
+  );
+}
+
 export default function SectionInspector({ content, selectedId, onProp }: SectionInspectorProps) {
   if (!selectedId) return <p style={muted}>Select something on the canvas to edit its settings.</p>;
   const found = findSectionWidget(content, selectedId);
@@ -78,7 +130,7 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
     case 'image':
       return (
         <>
-          <Field label="Image URL"><input style={input} value={w.props.src || ''} onChange={set('src')} /></Field>
+          <ImageField label="Image" value={w.props.src || ''} onChange={(url) => onProp(w.id, 'src', url)} />
           <Field label="Alt text"><input style={input} value={w.props.alt || ''} onChange={set('alt')} /></Field>
         </>
       );
@@ -137,7 +189,7 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
           </Field>
           <Field label="Name"><input style={input} value={w.props.name || ''} onChange={set('name')} /></Field>
           <Field label="Place / title"><input style={input} value={w.props.place || ''} onChange={set('place')} /></Field>
-          <Field label="Photo URL (optional)"><input style={input} value={w.props.image || ''} onChange={set('image')} /></Field>
+          <ImageField label="Photo (optional)" value={w.props.image || ''} onChange={(url) => onProp(w.id, 'image', url)} />
         </>
       );
     case 'icon-list':
@@ -170,12 +222,12 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
     case 'gallery':
       return (
         <ListField
-          label="Images (URLs)"
+          label="Images"
           items={(w.props.images || []) as string[]}
           empty=""
           addLabel="+ Add image"
           onChange={(next) => onProp(w.id, 'images', next)}
-          render={(src, onEdit) => <input style={input} placeholder="https://..." value={src} onChange={(e) => onEdit(e.target.value)} />}
+          render={(src, onEdit) => <ImageField label="" value={src} onChange={onEdit} />}
         />
       );
     case 'countdown': {
@@ -206,8 +258,8 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
     case 'compare':
       return (
         <>
-          <Field label="Before image URL"><input style={input} value={w.props.before || ''} onChange={set('before')} /></Field>
-          <Field label="After image URL"><input style={input} value={w.props.after || ''} onChange={set('after')} /></Field>
+          <ImageField label="Before image" value={w.props.before || ''} onChange={(url) => onProp(w.id, 'before', url)} />
+          <ImageField label="After image" value={w.props.after || ''} onChange={(url) => onProp(w.id, 'after', url)} />
           <Field label={'"Before" label'}><input style={input} value={w.props.labelBefore || ''} onChange={set('labelBefore')} /></Field>
           <Field label={'"After" label'}><input style={input} value={w.props.labelAfter || ''} onChange={set('labelAfter')} /></Field>
         </>
