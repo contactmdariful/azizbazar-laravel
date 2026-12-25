@@ -1,11 +1,13 @@
-# Deploy report 2026-12-25T19:10:46Z commit 2a948f0
+# Deploy report 2026-12-25T19:16:17Z commit bcaec51
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
+
+  2026_12_26_000001_delete_landing_page_templates_v1 ............. 1.90ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -16,7 +18,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Events cached successfully.  
 
-MIGRATIONS: 109 ran
+MIGRATIONS: 110 ran
 CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
