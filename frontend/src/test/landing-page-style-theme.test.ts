@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { styleToCss } from '@/components/landing-pages/LandingPageRenderer';
-import { THEME_TOKEN_LABELS, LandingPageTheme } from '@/components/landing-pages/types';
+import { THEME_TOKEN_LABELS, THEME_COLOR_TOKEN_KEYS, LandingPageTheme } from '@/components/landing-pages/types';
 
 // Elementor-style customization audit (see claude/reseller-pos-subscription-landingpage-plan.md,
 // ধাপ ২১): the builder's per-block style was missing margin, font-family, border colour/width,
@@ -57,11 +57,24 @@ describe('landing page block style -> CSS (extended Elementor-style controls)', 
 });
 
 describe('landing page theme colour tokens', () => {
-  it('defines exactly the four tokens: primary, background, text, muted', () => {
-    expect(Object.keys(THEME_TOKEN_LABELS).sort()).toEqual(['background', 'muted', 'primary', 'text']);
+  // Phase 2 (ধাপ ২৩) extended this from 4 tokens to the spec's full theme shape
+  // (bg/surface/text/muted/accent/accentText/deep/font/radius/dark) -- purely additive, so the
+  // original 4 keys are still present (kept for backward compatibility with already-saved pages)
+  // alongside the new ones.
+  it('still defines the original four tokens, plus the Phase 2 additions', () => {
+    const keys = Object.keys(THEME_TOKEN_LABELS).sort();
+    expect(keys).toEqual(expect.arrayContaining(['background', 'muted', 'primary', 'text']));
+    expect(keys).toEqual(expect.arrayContaining(['surface', 'accent', 'accentText', 'deep', 'font', 'radius', 'dark']));
   });
 
-  it('a theme is just a plain optional hex map (page-level, not a block property)', () => {
+  it('THEME_COLOR_TOKEN_KEYS excludes the non-colour tokens (font/radius/dark)', () => {
+    expect(THEME_COLOR_TOKEN_KEYS).not.toContain('font');
+    expect(THEME_COLOR_TOKEN_KEYS).not.toContain('radius');
+    expect(THEME_COLOR_TOKEN_KEYS).not.toContain('dark');
+    expect(THEME_COLOR_TOKEN_KEYS).toEqual(expect.arrayContaining(['primary', 'background', 'text', 'muted', 'surface', 'accent', 'accentText', 'deep']));
+  });
+
+  it('a theme is just a plain optional map (page-level, not a block property)', () => {
     const theme: LandingPageTheme = { primary: '#16a34a' };
     expect(theme.primary).toBe('#16a34a');
     expect(theme.background).toBeUndefined();

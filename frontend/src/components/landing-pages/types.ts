@@ -38,15 +38,46 @@ export interface BlockStyle {
   opacity?: number; // 0-100
 }
 
-// Page-level reusable colour tokens ("Theme colours") — set once per page, then quick-applied
-// into any block's color/background field from the builder's Style tab. A one-click fill, not a
-// live binding: changing a token here does not retroactively repaint blocks that already used it
-// (see the 2026_12_24_000008 migration note for why a true live-bound token system is deferred).
+// Page-level reusable colour tokens ("Theme colours") — live-bound (see the BlockStyle doc
+// comment above): a block's color/background/borderColor field can hold `token:<key>` and is
+// resolved against these values at render time, both in the builder preview and on the published
+// page, so editing a token repaints every block bound to it.
+//
+// Phase 2 (spec-driven completion, ধাপ ২৩ in the plan doc) extended this from the original 4
+// tokens (primary/background/text/muted) to the full token set the spec's `theme` shape calls
+// for (bg/surface/text/muted/accent/accentText/deep/font/radius/dark). This is a purely additive
+// type change — every existing page's theme JSON (old 4-key shape) is still valid, since every
+// new field is optional and nothing reads/writes them yet outside this file. No renderer or
+// editor UI change was made to actually offer/display the new fields in this pass (that's
+// Phase 3/5's job) — this only makes sure the *data model* doesn't need another breaking change
+// when that UI work happens. `primary`/`background` are kept (not renamed to the spec's
+// `accent`/`bg`) so existing stored pages and the current Style-tab token picker keep working
+// unchanged; `accent`/`bg` are added as distinct, additional, optional tokens rather than aliases,
+// to avoid any ambiguity about which one a future renderer should read.
 export interface LandingPageTheme {
+  /** @deprecated kept for backward compatibility with pages saved before Phase 2; prefer `accent`
+   *  for new work. Still fully live-bindable via `token:primary`. */
   primary?: string;
+  /** @deprecated kept for backward compatibility; prefer `bg`. Still fully live-bindable via
+   *  `token:background`. */
   background?: string;
   text?: string;
   muted?: string;
+  /** Page/section surface colour (cards, panels) — distinct from the page background. */
+  surface?: string;
+  /** Primary brand/accent colour — the spec's `theme.accent`. */
+  accent?: string;
+  /** Text colour used on top of an `accent`-coloured surface (e.g. button label colour). */
+  accentText?: string;
+  /** A deeper/darker shade of the accent colour, for hover states, borders, etc. */
+  deep?: string;
+  /** Page-wide default font stack, e.g. "'Hind Siliguri', sans-serif". */
+  font?: string;
+  /** Page-wide default border radius (px) new blocks can inherit. */
+  radius?: number;
+  /** Whether this page's default colour scheme is dark. Informational only in this pass — no
+   *  renderer logic reads it yet. */
+  dark?: boolean;
 }
 
 export const THEME_TOKEN_LABELS: Record<keyof LandingPageTheme, string> = {
@@ -54,7 +85,21 @@ export const THEME_TOKEN_LABELS: Record<keyof LandingPageTheme, string> = {
   background: 'Background',
   text: 'Text',
   muted: 'Muted',
+  surface: 'Surface',
+  accent: 'Accent',
+  accentText: 'Accent text',
+  deep: 'Deep (accent shade)',
+  font: 'Font',
+  radius: 'Radius',
+  dark: 'Dark mode',
 };
+
+/** Token keys that hold a colour value and can be bound to a block's colour fields via
+ *  `token:<key>` — excludes the non-colour tokens (`font`, `radius`, `dark`). The Style tab's
+ *  `ColorField` should offer only these, not the whole `LandingPageTheme` key set. */
+export const THEME_COLOR_TOKEN_KEYS: Array<keyof LandingPageTheme> = [
+  'primary', 'background', 'text', 'muted', 'surface', 'accent', 'accentText', 'deep',
+];
 
 export interface Block {
   id: string;

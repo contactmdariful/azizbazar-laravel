@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2, Clipboard, ClipboardPaste, Sparkles } from 'lucide-react';
-import { Block, BlockType, BlockStyle, StyleBreakpoint, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS } from './types';
+import { Block, BlockType, BlockStyle, StyleBreakpoint, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS, THEME_COLOR_TOKEN_KEYS } from './types';
 import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
 import { DevicePreviewFrame } from './DevicePreviewFrame';
 import { locateBlock, findBlock, updateBlockById, removeBlockById, duplicateBlockById, moveBlockTo, insertBlockAt as treeInsertBlockAt, type Location } from './blockTree';
@@ -306,7 +306,9 @@ const FONT_STACKS: Array<[string, string]> = [
 // bound to it, in both the builder preview and the live page; a literal colour never changes on
 // its own. Only tokens the page has actually set (non-empty) are offered.
 function ColorField({ label, value, theme, onChange }: { label: string; value: string | undefined; theme: LandingPageTheme; onChange: (v: string | undefined) => void }) {
-  const tokenKeys = (Object.keys(THEME_TOKEN_LABELS) as Array<keyof LandingPageTheme>).filter((k) => theme[k]);
+  // Only colour-valued tokens are offerable here (THEME_TOKEN_LABELS also documents non-colour
+  // tokens like `radius`/`dark` added in Phase 2 — those must never reach a <input type="color">).
+  const tokenKeys = THEME_COLOR_TOKEN_KEYS.filter((k) => theme[k]);
   const isToken = typeof value === 'string' && value.startsWith('token:');
   const tokenName = isToken ? value!.slice(6) : '';
   const literal = isToken ? (theme[tokenName as keyof LandingPageTheme] || '#000000') : (value || '#000000');
@@ -651,7 +653,9 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
           <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Theme colours</p>
           <p className="px-1 text-[11px] text-muted-foreground">একবার সেট করুন, যেকোনো ব্লকের স্টাইলে এখান থেকে এক ক্লিকে প্রয়োগ করুন।</p>
           <div className="grid grid-cols-2 gap-1.5 px-1">
-            {(Object.keys(THEME_TOKEN_LABELS) as Array<keyof LandingPageTheme>).map((k) => (
+            {/* Colour-only tokens — the Phase 2 additions to LandingPageTheme (`font`/`radius`/`dark`)
+                are not colour values and have no editor here yet (Phase 3/5 UI work). */}
+            {THEME_COLOR_TOKEN_KEYS.map((k) => (
               <label key={k} className="flex items-center gap-1 text-[11px]">
                 <Input type="color" className="h-7 w-9 p-0.5" value={theme[k] || '#000000'} onChange={(e) => setTheme((t) => ({ ...t, [k]: e.target.value }))} />
                 {THEME_TOKEN_LABELS[k]}
