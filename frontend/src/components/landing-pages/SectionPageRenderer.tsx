@@ -9,11 +9,12 @@
 // badge, icon-box, icon-list, gallery, review, faq, compare, countdown, html (DOMPurify-sanitized),
 // price (adapted to Aziz Bazar's own combo-cart products, not Zabely's single-product shape),
 // slider, reviews (carousel/grid layout), marquee, counter, steps, tabs, popup, stockbar
-// (bar + gauge variants), matrix (comparison table), table (two-column rows).
-// STILL A LABELLED PLACEHOLDER: vreviews (video-review carousel), pricetiles, cards -- these need
-// either a video-review data shape or heavy, highly decorative CSS (lp2-pc/pp/ob/pt/cards families
-// in Zabely's source) plus a free-delivery-badge integration decision for Aziz Bazar; deliberately
-// left for their own slice rather than rushed. Zabely's own renderer for the full set is ~1300
+// (bar + gauge variants), matrix (comparison table), table (two-column rows), vreviews
+// (video-review carousel/grid: YouTube/Vimeo/Facebook/direct-file embeds with a click-to-play
+// poster).
+// STILL A LABELLED PLACEHOLDER: pricetiles, cards -- these need Zabely's heavy, highly decorative
+// CSS (lp-pc/pp/ob/pt/cards families in Zabely's source) plus a free-delivery-badge integration
+// decision for Aziz Bazar; deliberately left for their own slice rather than rushed. Zabely's own renderer for the full set is ~1300
 // lines of bespoke, richly-styled components (frontend/src/components/landing/v2/Render.tsx in the
 // reference repo). This file, like sectionModel.ts/sectionOps.ts before it, is NOT wired into the
 // live public page or the admin builder yet.
@@ -259,6 +260,53 @@ function ReviewCard({ it, compact }: { it: any; compact?: boolean }) {
         </figcaption>
       </div>
     </figure>
+  );
+}
+
+/** Figures out how to embed a video URL (YouTube/Vimeo/Facebook -> iframe embed, anything else -> a direct <video> file). */
+function sectionVideoEmbed(url: string): { kind: 'iframe' | 'file'; src: string } | null {
+  if (!url) return null;
+  const yt = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/);
+  if (yt) return { kind: 'iframe', src: `https://www.youtube-nocookie.com/embed/${yt[1]}?rel=0` };
+  const vm = url.match(/vimeo\.com\/(\d+)/);
+  if (vm) return { kind: 'iframe', src: `https://player.vimeo.com/video/${vm[1]}` };
+  if (/facebook\.com|fb\.watch/.test(url)) return { kind: 'iframe', src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false` };
+  return { kind: 'file', src: url };
+}
+
+/** A tappable video-review card: poster/thumbnail with a play button, swaps to the embedded
+ *  player (YouTube/Vimeo/Facebook iframe, or a plain <video>) once clicked. */
+function VideoReviewCard({ it, shape }: { it: any; shape: string }) {
+  const [play, setPlay] = useState(false);
+  const v = sectionVideoEmbed(it.url || '');
+  const yt = (it.url || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/)?.[1];
+  const poster = it.poster || (yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : '');
+  const frame: CSSProperties = { position: 'relative', width: '100%', aspectRatio: shape, borderRadius: 16, overflow: 'hidden', background: '#111' };
+  return (
+    <div style={{ background: 'var(--lp-surface)', color: 'var(--lp-text)', borderRadius: 22, padding: 10, boxShadow: SHADOWS[1], height: '100%' }}>
+      <div style={frame}>
+        {play && v ? (
+          v.kind === 'file'
+            ? <video src={v.src} controls autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            : <iframe src={`${v.src}${v.src.includes('?') ? '&' : '?'}autoplay=1`} title={it.name || 'Video review'} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
+        ) : (
+          <button type="button" aria-label={`Play video review${it.name ? ` by ${it.name}` : ''}`} onClick={() => setPlay(true)} disabled={!v}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, padding: 0, cursor: v ? 'pointer' : 'default', background: '#1f1f1f' }}>
+            {poster ? <img src={poster} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: .9 }} />
+              : v?.kind === 'file' ? <video src={`${v.src}#t=0.5`} preload="metadata" muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+            <span aria-hidden style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 62, height: 62, borderRadius: 99, background: 'var(--lp-accent)', color: 'var(--lp-accentText)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 24px rgba(0,0,0,.35)' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+            </span>
+            {!v && <span style={{ position: 'absolute', bottom: 10, left: 0, right: 0, color: '#fff', fontSize: 12, opacity: .8 }}>Add a video link</span>}
+          </button>
+        )}
+      </div>
+      {(it.name || it.text) && <div style={{ padding: '10px 6px 4px' }}>
+        <div style={{ color: '#f59e0b', fontSize: 14, letterSpacing: 2 }} aria-label="5 stars">★★★★★</div>
+        <div style={{ fontWeight: 800, marginTop: 2 }}>{it.name || ''}</div>
+        {it.text && <div style={{ marginTop: 4, opacity: .8, fontSize: 14, lineHeight: 1.5 }}>{it.text}</div>}
+      </div>}
+    </div>
   );
 }
 
@@ -553,6 +601,12 @@ function WidgetView({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
       );
     case 'compare': return <Compare w={w} />;
     case 'countdown': return <Countdown w={w} />;
+    case 'vreviews': {
+      const items: any[] = p.items || [];
+      const shape = p.shape || '9/16';
+      if (p.layout === 'grid') return <div style={{ display: 'grid', gap: p.gap ?? 16, gridTemplateColumns: 'repeat(var(--cols, 3),minmax(0,1fr))' }}>{items.map((it, i) => <VideoReviewCard key={i} it={it} shape={shape} />)}</div>;
+      return <Carousel arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 16}>{items.map((it, i) => <div key={i}><VideoReviewCard it={it} shape={shape} /></div>)}</Carousel>;
+    }
     case 'slider': {
       const items: any[] = p.items || [];
       if (!items.length) return <div style={{ padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12 }}>Add slides</div>;

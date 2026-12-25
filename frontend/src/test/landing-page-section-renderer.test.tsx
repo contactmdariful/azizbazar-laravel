@@ -351,4 +351,18 @@ describe('SectionPageRenderer -- batch 3 widgets', () => {
     expect(screen.getByText('ওজন')).toBeInTheDocument();
     expect(screen.getByText('৫০০ গ্রাম')).toBeInTheDocument();
   });
+
+  it('renders video-review cards (grid layout) with a play button that swaps in the YouTube embed', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'vreviews', { layout: 'grid', items: [{ url: 'https://youtu.be/dQw4w9WgXcQ', name: 'রাকিব' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('রাকিব')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Play video review/ }));
+    expect(screen.getByTitle('রাকিব')).toBeInTheDocument();
+  });
+
+  it('shows an "Add a video link" prompt for a video-review item with no URL', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'vreviews', { items: [{ name: 'নাম ছাড়া' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('Add a video link')).toBeInTheDocument();
+  });
 });
