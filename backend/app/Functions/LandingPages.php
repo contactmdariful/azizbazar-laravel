@@ -87,7 +87,7 @@ final class LandingPages
             'block_delete' => $isStaff ? self::blockDelete($b) : FunctionContext::fail('Not allowed', 403),
             'revisions' => self::revisions($b, $isStaff, $reseller),
             'revision' => self::revisionGet($b, $isStaff, $reseller),
-            'revision_restore' => self::revisionRestore($b, $isStaff, $reseller),
+            'revision_restore' => self::revisionRestore($b, $isStaff, $reseller, $c),
             default => FunctionContext::fail('Invalid action'),
         };
     }
@@ -774,8 +774,12 @@ final class LandingPages
         return FunctionContext::ok(['revision' => $rev]);
     }
 
-    /** Restores a past revision's content onto the live page (itself becomes a new, current revision — history is never rewritten in place). */
-    private static function revisionRestore(array $b, bool $isStaff, ?object $reseller): array
+    /** Restores a past revision's content onto the live page (itself becomes a new, current revision — history is never rewritten in place).
+     *  Fix (Phase 5): this previously wrote via Writer::update() directly without calling
+     *  saveRevisionIfChanged(), so a restore did NOT actually snapshot as a new revision despite this
+     *  doc-comment's claim -- a pre-existing bug, found while building the History UI. Now fixed to
+     *  snapshot like every other mutating path (create/update), additive-only, no schema change. */
+    private static function revisionRestore(array $b, bool $isStaff, ?object $reseller, FunctionContext $c): array
     {
         $rev = DB::table('landing_page_revisions')->where('id', self::s($b['id'] ?? null, 40))->first();
         if (! $rev) { return FunctionContext::fail('Revision not found', 404); }
@@ -787,6 +791,7 @@ final class LandingPages
             'theme' => isset($content['theme']) && $content['theme'] !== null ? json_encode($content['theme']) : null,
             'combo_price' => $content['combo_price'] ?? null,
         ]);
+        self::saveRevisionIfChanged($row, $c);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
 

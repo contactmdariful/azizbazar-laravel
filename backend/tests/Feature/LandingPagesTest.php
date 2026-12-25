@@ -1032,6 +1032,14 @@ class LandingPagesTest extends TestCase
         $this->postJson('/api/functions/landing-pages', ['action' => 'revision_restore', 'id' => $firstRevisionId], $ah)->assertOk();
         $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
         $this->assertSame([['id' => 'v1', 'type' => 'heading']], $get->json('page.tree'));
+
+        // Phase 5 fix: a restore itself snapshots as a new, current revision (was previously a no-op
+        // on the revisions table despite this behavior being documented) -- create (v1) + update (v2)
+        // + restore-to-v1 = 3 revisions, and the newest one matches the restored tree.
+        $revsAfter = $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $ah)->assertOk();
+        $this->assertCount(3, $revsAfter->json('revisions'));
+        $newest = $this->postJson('/api/functions/landing-pages', ['action' => 'revision', 'id' => $revsAfter->json('revisions.0.id')], $ah)->assertOk();
+        $this->assertSame([['id' => 'v1', 'type' => 'heading']], $newest->json('revision.content.tree'));
     }
 
     public function test_a_reseller_can_only_see_revisions_for_their_own_page(): void
