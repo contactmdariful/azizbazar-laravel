@@ -137,4 +137,18 @@ describe('SectionPageBuilder', () => {
     render(<SectionPageBuilder initialContent={c} />);
     expect(screen.queryByText('Save')).toBeNull();
   });
+
+  it('calls onChange with the live content on mount and after every edit, not just on explicit Save', () => {
+    const onChange = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} onChange={onChange} />);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].sections).toHaveLength(1);
+    onChange.mockClear();
+    fireEvent.click(container.querySelector('[data-id="c1"]')!);
+    fireEvent.click(screen.getByText('+ Heading'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const latest = onChange.mock.calls[0][0] as SectionPageContent;
+    expect(latest.sections[0].columns[0].widgets).toHaveLength(1);
+  });
 });

@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { LandingPageBuilder } from './LandingPageBuilder';
 import { LandingPageTemplatePicker } from './LandingPageTemplatePicker';
+import { SectionPageBuilderPage } from './SectionPageBuilderPage';
+import { freshSectionPage } from './sectionPresets';
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -42,11 +44,37 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const notPremium = !isAdmin && !data?.is_premium;
   const atLimit = !isAdmin && data?.landing_page_limit != null && data?.count >= data?.landing_page_limit;
 
+  // Which editor a just-created/just-opened page needs. Normally this is just looked up from the
+  // already-fetched list (both builder pages fetch the page's full content themselves via their own
+  // `get` query once `editing` is set, so no second round-trip is needed here) -- but right after
+  // `create`, `refetch()` hasn't resolved yet, so the new page isn't in `data.pages` on the very
+  // first render of the editor. This override is set explicitly at the moment we already know the
+  // mode (we just chose it), and cleared on `onBack`, so that race never shows the wrong editor.
+  const [editingModeOverride, setEditingModeOverride] = useState<'builder' | 'builder2' | null>(null);
+
   const onCreated = (pageId: string) => {
     setCreating(false);
     refetch();
+    setEditingModeOverride('builder');
     setEditing(pageId);
   };
+
+  const [creatingV2, setCreatingV2] = useState(false);
+  const createV2 = async () => {
+    setCreatingV2(true);
+    try {
+      const r = await fn('create', { title: 'নতুন পেজ', mode: 'builder2', tree: freshSectionPage() });
+      refetch();
+      setEditingModeOverride('builder2');
+      setEditing(r.page.id);
+    } catch (e: any) {
+      alert(e?.message || 'পেজ তৈরি করা যায়নি');
+    } finally {
+      setCreatingV2(false);
+    }
+  };
+
+  const editingMode = editingModeOverride ?? (editing ? (data?.pages || []).find((p: any) => p.id === editing)?.mode : null);
 
   const refreshAll = () => {
     qc.invalidateQueries({ queryKey: ['landing-pages'] });
@@ -133,7 +161,12 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   // hooks on that re-render than on the one before it -- "Rendered fewer hooks than expected",
   // which crashed the whole admin app (caught by the top-level AppCrashGuard) every time a page
   // was created or edited. Hooks must run unconditionally on every render; only the JSX may branch.
-  if (editing) return <LandingPageBuilder pageId={editing} isAdmin={isAdmin} onBack={() => { setEditing(null); refetch(); qc.invalidateQueries({ queryKey: ['landing-pages'] }); }} />;
+  if (editing) {
+    const onBack = () => { setEditing(null); setEditingModeOverride(null); refetch(); qc.invalidateQueries({ queryKey: ['landing-pages'] }); };
+    return editingMode === 'builder2'
+      ? <SectionPageBuilderPage pageId={editing} onBack={onBack} />
+      : <LandingPageBuilder pageId={editing} isAdmin={isAdmin} onBack={onBack} />;
+  }
 
   return (
     <div className="space-y-4">
@@ -146,7 +179,12 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Landing Pages</h2>
         {!notPremium && (
-          <Button size="sm" onClick={() => setCreating((v) => !v)} disabled={atLimit}><Plus className="mr-1 h-4 w-4" />New page</Button>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => setCreating((v) => !v)} disabled={atLimit}><Plus className="mr-1 h-4 w-4" />New page</Button>
+            <Button size="sm" variant="outline" onClick={createV2} disabled={atLimit || creatingV2}>
+              {creatingV2 ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}নতুন এডিটর (Beta)
+            </Button>
+          </div>
         )}
       </div>
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
@@ -216,7 +254,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
                 </button>
               )}
               {!isTrash && (
-                <Button size="sm" variant="outline" onClick={() => setEditing(p.id)}>Edit</Button>
+                <Button size="sm" variant="outline" onClick={() => { setEditingModeOverride(p.mode === 'builder2' ? 'builder2' : 'builder'); setEditing(p.id); }}>Edit</Button>
               )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

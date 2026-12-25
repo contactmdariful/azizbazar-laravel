@@ -3,8 +3,10 @@ import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
-import { LandingPageRenderer } from '@/components/landing-pages/LandingPageRenderer';
+import { LandingPageRenderer, OrderFormBlock, GlobalStickyBar, FloatingContactButtons } from '@/components/landing-pages/LandingPageRenderer';
 import { CustomHtmlPage } from '@/components/landing-pages/CustomHtmlPage';
+import SectionPageRenderer from '@/components/landing-pages/SectionPageRenderer';
+import { isSectionContent } from '@/components/landing-pages/sectionModel';
 
 type LpBootstrap = {
   slug: string;
@@ -82,6 +84,25 @@ const LandingPagePublic = () => {
         comboPrice={data.page.combo_price}
         autoPixelEvents={data.global?.auto_pixel_events}
       />
+    );
+  }
+
+  if (data.page.mode === 'builder2' && isSectionContent(data.page.tree)) {
+    const sum = (data.products || []).reduce((a: number, p: any) => a + (p.effective_price ?? p.price) * p.quantity, 0);
+    const price = data.page.combo_price ?? ((data.products || []).length ? sum : null);
+    return (
+      <>
+        <SectionPageRenderer
+          content={data.page.tree}
+          products={data.products}
+          comboPrice={data.page.combo_price}
+          checkout={() => (
+            <OrderFormBlock slug={data.page.slug} products={data.products} comboPrice={data.page.combo_price} autoPixelEvents={data.global?.auto_pixel_events} />
+          )}
+        />
+        {data.global?.sticky_bar_enabled && <GlobalStickyBar text={data.global.sticky_bar_text} price={price} />}
+        {data.global && <FloatingContactButtons g={data.global} />}
+      </>
     );
   }
 

@@ -35,6 +35,10 @@ import { newEmptySection, newSectionWidget } from './sectionPresets';
 export interface SectionPageBuilderProps {
   initialContent: SectionPageContent;
   onSave?: (content: SectionPageContent) => void | Promise<void>;
+  /** Fires on every content change (every edit, not just explicit Saves) -- lets a host page (e.g.
+   *  SectionPageBuilderPage's own top-bar Save/Publish/Unpublish buttons) keep a live ref of the
+   *  current content without this component needing to become a fully controlled one. */
+  onChange?: (content: SectionPageContent) => void;
   /** Widget types shown in the quick Add palette. Defaults to a small, representative subset --
    *  the full categorized palette (all 31 types, icons) is a later slice. */
   paletteTypes?: WidgetType[];
@@ -42,12 +46,14 @@ export interface SectionPageBuilderProps {
 
 const DEFAULT_PALETTE: WidgetType[] = ['heading', 'text', 'image', 'button', 'spacer', 'divider'];
 
-export default function SectionPageBuilder({ initialContent, onSave, paletteTypes = DEFAULT_PALETTE }: SectionPageBuilderProps) {
+export default function SectionPageBuilder({ initialContent, onSave, onChange, paletteTypes = DEFAULT_PALETTE }: SectionPageBuilderProps) {
   const [hist, setHist] = useState<SectionHistory>(() => sectionHist.init(initialContent));
   const [selected, setSelected] = useState<string | null>(null);
   const content = hist.present;
 
   const apply = useCallback((next: SectionPageContent) => setHist((h) => sectionHist.push(h, next)), []);
+
+  useEffect(() => { onChange?.(content); }, [content, onChange]);
 
   const onSelect = useCallback((id: string) => setSelected(id), []);
 

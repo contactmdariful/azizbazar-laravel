@@ -3,7 +3,7 @@
 // palette needs to insert a sensible default of any widget type, or a new empty section of a given
 // column layout). Zabely's full template *catalog* (ready-made whole-page presets) is a separate,
 // later piece of work -- not needed for the editor to function, and explicitly out of scope here.
-import type { Section, SectionColumn, SectionStyle, SectionWidget, WidgetType } from './sectionModel';
+import type { Section, SectionColumn, SectionPageContent, SectionStyle, SectionWidget, WidgetType } from './sectionModel';
 import { newSectionId } from './sectionModel';
 
 const wd = (type: WidgetType, props: Record<string, any> = {}, style: SectionStyle = {}): SectionWidget => ({ id: newSectionId(), type, props, style });
@@ -55,4 +55,16 @@ export function newSectionWidget(type: WidgetType): SectionWidget {
  *  `[6, 6]` for a two-column 50/50 layout). */
 export function newEmptySection(spans: number[] = [12]): Section {
   return sc(spans.map((s) => cl(s, [])));
+}
+
+/** A blank whole-page content object for a brand-new `builder2`-mode page -- one empty full-width
+ *  section plus Aziz Bazar's own brand accent (orange) as the starting theme. Page-level theme
+ *  editing (a Settings panel for colours/font) is a later slice; until then this is simply the
+ *  starting point every new Section-model page gets. */
+export function freshSectionPage(): SectionPageContent {
+  return {
+    v: 2,
+    theme: { bg: '#ffffff', surface: '#f8f8f7', text: '#171717', muted: '#6b7280', accent: '#f97316', accentText: '#ffffff', deep: '#c2410c', font: 'hind', radius: 12 },
+    sections: [newEmptySection([12])],
+  };
 }

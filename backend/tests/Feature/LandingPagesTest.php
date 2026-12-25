@@ -1205,4 +1205,55 @@ class LandingPagesTest extends TestCase
         $this->assertNull($get->json('page.custom_html'));
         $this->assertNull($get->json('page.custom_css'));
     }
+
+    /** The new Section-model editor (SectionPageBuilder/SectionPageRenderer) stores its content as
+     *  a `{ v: 2, theme, sections }` object in the SAME `tree` column a v1 page's Block[] tree uses
+     *  -- `mode: 'builder2'` is what tells every reader (the frontend, and nothing in this backend)
+     *  which shape to expect. The backend itself only needs to: accept 'builder2' as a valid mode,
+     *  round-trip whatever JSON shape `tree` holds without caring about it, and include `mode` in
+     *  `list` so the admin UI knows which editor to open without a second request. */
+    public function test_builder2_mode_round_trips_the_section_model_content_shape_through_create_update_get_and_list(): void
+    {
+        $ah = $this->admin();
+        $content = ['v' => 2, 'theme' => ['bg' => '#fff', 'surface' => '#f5f5f5', 'text' => '#111', 'muted' => '#666', 'accent' => '#f97316', 'accentText' => '#fff', 'deep' => '#c2410c', 'font' => 'hind', 'radius' => 12],
+            'sections' => [['id' => 's1', 'columns' => [['id' => 'c1', 'span' => 12, 'widgets' => [['id' => 'w1', 'type' => 'heading', 'props' => ['text' => 'Hi'], 'style' => []]], 'style' => []]], 'style' => []]]];
+
+        $p1 = $this->product('V2 Honey Jar', 450);
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'V2 Page', 'mode' => 'builder2', 'tree' => $content], $ah)->assertOk();
+        $id = $create->json('page.id');
+        $this->assertSame('builder2', $create->json('page.mode'));
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $id, 'products' => [['product_id' => $p1, 'quantity' => 1, 'display_price' => null]]], $ah)->assertOk();
+
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame('builder2', $get->json('page.mode'));
+        $this->assertSame(2, $get->json('page.tree.v'));
+        $this->assertSame('heading', $get->json('page.tree.sections.0.columns.0.widgets.0.type'));
+
+        // A later `update` can replace the whole content object, same as a v1 page replaces its tree.
+        $content['sections'][0]['columns'][0]['widgets'][0]['props']['text'] = 'Updated';
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'tree' => $content], $ah)->assertOk();
+        $get2 = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame('Updated', $get2->json('page.tree.sections.0.columns.0.widgets.0.props.text'));
+
+        // `list` must expose `mode` so the admin page list can route "Edit" to the right editor
+        // without a second round-trip.
+        $list = $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $ah)->assertOk();
+        $row = collect($list->json('pages'))->firstWhere('id', $id);
+        $this->assertSame('builder2', $row['mode']);
+
+        // Publishing and public_get work exactly as for a v1 page -- the backend never inspects
+        // `tree`'s shape, just passes it through.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $id], $ah)->assertOk();
+        $slug = $get2->json('page.slug');
+        $pub = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->assertSame('builder2', $pub->json('page.mode'));
+        $this->assertSame('Updated', $pub->json('page.tree.sections.0.columns.0.widgets.0.props.text'));
+    }
+
+    public function test_an_invalid_mode_value_silently_falls_back_to_builder_not_builder2(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Bad Mode', 'mode' => 'not-a-real-mode'], $ah)->assertOk();
+        $this->assertSame('builder', $create->json('page.mode'));
+    }
 }

@@ -826,7 +826,7 @@ export interface LpGlobalSettings {
 /** Site-wide sticky order bar (every page, phones only) — set once in Settings & AI rather than
  *  added block-by-block; the existing `stickycta` block type above stays available for anyone who
  *  wants a custom one on a specific page instead. */
-function GlobalStickyBar({ text, price }: { text: string; price: number | null }) {
+export function GlobalStickyBar({ text, price }: { text: string; price: number | null }) {
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t bg-background/95 p-3 shadow-[0_-2px_10px_rgba(0,0,0,0.08)] backdrop-blur sm:hidden">
       {price != null && <span className="shrink-0 text-lg font-extrabold text-primary">{money(price)}</span>}
@@ -836,7 +836,7 @@ function GlobalStickyBar({ text, price }: { text: string; price: number | null }
 }
 
 /** Floating WhatsApp/Call buttons — site-wide, configured once in Settings & AI. */
-function FloatingContactButtons({ g }: { g: LpGlobalSettings }) {
+export function FloatingContactButtons({ g }: { g: LpGlobalSettings }) {
   const wa = g.whatsapp_number ? `https://wa.me/${g.whatsapp_number}${g.whatsapp_message ? `?text=${encodeURIComponent(g.whatsapp_message)}` : ''}` : null;
   const call = g.call_number ? `tel:${g.call_number}` : null;
   if (!wa && !call) return null;

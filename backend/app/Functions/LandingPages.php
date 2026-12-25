@@ -277,7 +277,12 @@ final class LandingPages
     // mediumText, no app-level cap at all; these caps are this app's own, conservative choice).
     private const MAX_CUSTOM_HTML_BYTES = 400 * 1024;
     private const MAX_CUSTOM_CSS_BYTES = 100 * 1024;
-    private const VALID_MODES = ['builder', 'html'];
+    // 'builder2' = the newer Section-model editor (SectionPageBuilder/SectionPageRenderer on the
+    // frontend). It still stores its content in this same `tree` column -- there a `builder`-mode
+    // page's `tree` is a plain Block[] array, while a `builder2`-mode page's `tree` is always a
+    // `{ v: 2, theme, sections }` object (see sectionModel.ts's `isSectionContent()`). No new column
+    // needed: `mode` alone tells every reader which shape to expect.
+    private const VALID_MODES = ['builder', 'html', 'builder2'];
 
     private static function treeTooLarge(mixed $tree): bool
     {
@@ -312,7 +317,7 @@ final class LandingPages
         $q = DB::table('landing_pages')->orderByDesc('created_at');
         if ($trash) { $q->whereNotNull('deleted_at'); } else { $q->whereNull('deleted_at'); }
         if (! $isStaff) { $q->where('owner_type', 'reseller')->where('owner_reseller_id', $reseller->id); }
-        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at', 'views']);
+        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'mode', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at', 'views']);
         $limit = null;
         if (! $isStaff) {
             $sub = \App\Functions\ManageSubscriptions::current($reseller->id);
