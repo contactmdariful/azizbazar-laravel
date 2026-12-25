@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Block, defaultBlock } from '@/components/landing-pages/types';
-import { locateBlock, findBlock, removeBlockById, insertBlockAt, moveBlockTo, updateBlockById, duplicateBlockById, moveBlockUp, moveBlockDown, flattenTree } from '@/components/landing-pages/blockTree';
+import { locateBlock, findBlock, removeBlockById, insertBlockAt, moveBlockTo, updateBlockById, duplicateBlockById, moveBlockUp, moveBlockDown, flattenTree, cloneBlockWithNewIds } from '@/components/landing-pages/blockTree';
 
 // Advanced-builder pass (claude/reseller-pos-subscription-landingpage-plan.md ধাপ ২২): nested
 // drag-and-drop + full per-nested-block style controls needed every tree operation (select,
@@ -221,5 +221,61 @@ describe('blockTree -- flattenTree', () => {
     const cols = columnsBlockWith([order]);
     expect(flattenTree([cols]).some((b) => b.type === 'orderform')).toBe(true);
     expect(flattenTree([columnsBlockWith([])]).some((b) => b.type === 'orderform')).toBe(false);
+  });
+});
+
+// Phase 6 (ধাপ ৬ -- "My blocks" reusable-section library): a saved block can be inserted an
+// unlimited number of times, on this page or any other, so every level of its subtree (unlike
+// duplicateBlockById, which only regenerates the top id) needs a fresh id or two inserted copies
+// would collide.
+describe('blockTree -- cloneBlockWithNewIds', () => {
+  it('gives a cloned top-level block a fresh id, keeping its props', () => {
+    const a = defaultBlock('text'); a.id = 'a'; a.props = { text: 'hello' };
+    const clone = cloneBlockWithNewIds(a);
+    expect(clone.id).not.toBe('a');
+    expect(clone.props.text).toBe('hello');
+  });
+
+  it('does not mutate the original block', () => {
+    const a = defaultBlock('text'); a.id = 'a'; a.props = { text: 'hello' };
+    cloneBlockWithNewIds(a);
+    expect(a.id).toBe('a');
+    expect(a.props.text).toBe('hello');
+  });
+
+  it('regenerates ids for every nested block inside a columns container', () => {
+    const n1 = defaultBlock('text'); n1.id = 'n1';
+    const n2 = defaultBlock('text'); n2.id = 'n2';
+    const cols = columnsBlockWith([n1], [n2]);
+    const clone = cloneBlockWithNewIds(cols);
+    expect(clone.id).not.toBe('cols1');
+    const col0Ids = (clone.props.columns[0].blocks as Block[]).map((b) => b.id);
+    const col1Ids = (clone.props.columns[1].blocks as Block[]).map((b) => b.id);
+    expect(col0Ids).not.toEqual(['n1']);
+    expect(col1Ids).not.toEqual(['n2']);
+    expect(col0Ids).toHaveLength(1);
+    expect(col1Ids).toHaveLength(1);
+  });
+
+  it('regenerates ids for every nested block inside a tabs container', () => {
+    const n1 = defaultBlock('text'); n1.id = 'n1';
+    const tabs = defaultBlock('tabs'); tabs.id = 'tabs1';
+    tabs.props = { tabs: [{ label: 'A', blocks: [n1] }] };
+    const clone = cloneBlockWithNewIds(tabs);
+    expect(clone.id).not.toBe('tabs1');
+    const tabIds = (clone.props.tabs[0].blocks as Block[]).map((b) => b.id);
+    expect(tabIds).not.toEqual(['n1']);
+    expect(tabIds).toHaveLength(1);
+  });
+
+  it('produces two independently-insertable clones of the same source block with no id collisions', () => {
+    const n1 = defaultBlock('text'); n1.id = 'n1';
+    const cols = columnsBlockWith([n1]);
+    const clone1 = cloneBlockWithNewIds(cols);
+    const clone2 = cloneBlockWithNewIds(cols);
+    expect(clone1.id).not.toBe(clone2.id);
+    const id1 = (clone1.props.columns[0].blocks as Block[])[0].id;
+    const id2 = (clone2.props.columns[0].blocks as Block[])[0].id;
+    expect(id1).not.toBe(id2);
   });
 });

@@ -475,6 +475,26 @@ class LandingPagesTest extends TestCase
     }
 
     /**
+     * Phase 6 (ধাপ ৬ "page-list polish"): `views` was already tracked (incremented by public_get
+     * above) but the admin `list` action's SELECT never included it, so the lifetime view count
+     * was computed but unreachable from the list screen. Guards the one-line fix.
+     */
+    public function test_list_action_includes_the_lifetime_view_count_for_each_page(): void
+    {
+        $ah = $this->admin();
+        [$id, $slug] = $this->publishedPage($ah, 'Views In List Page', 199);
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+
+        $list = $this->postJson('/api/functions/landing-pages', ['action' => 'list'], $ah)->assertOk();
+        $row = collect($list->json('pages'))->firstWhere('id', $id);
+        $this->assertNotNull($row);
+        $this->assertArrayHasKey('views', $row);
+        $this->assertSame(2, $row['views']);
+    }
+
+    /**
      * Zabely parity (2026_12_24_000007): a genuinely blank starting point -- "Start from an empty
      * page with just the order form" -- must exist as a real, last-sorted template card in the
      * same grid as every other template, go through the identical create_from_template deep-copy

@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import {
-  Loader2, Plus, ExternalLink, Lock, Search, Copy, CopyCheck, Trash2, RotateCcw, MoreVertical,
+  Loader2, Plus, ExternalLink, Lock, Search, Copy, CopyCheck, Trash2, RotateCcw, MoreVertical, Eye,
 } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -184,9 +185,24 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
           {filtered.map((p: any) => (
             <div key={p.id} className="flex items-center gap-3 p-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{p.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {isTrash ? 'Trashed' : p.status === 'published' ? 'Published' : 'Draft'} · /lp/{p.slug}
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate font-medium">{p.title}</p>
+                  {/* Phase 6 (ধাপ ৬ "page-list polish"): a colour-coded pill is easier to scan down
+                      a list than plain text, matching Zabely's live admin list. */}
+                  {!isTrash && (
+                    <Badge variant={p.status === 'published' ? 'default' : 'secondary'} className="shrink-0 px-1.5 py-0 text-[10px]">
+                      {p.status === 'published' ? 'Published' : 'Draft'}
+                    </Badge>
+                  )}
+                </div>
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <span>{isTrash ? 'Trashed' : `/lp/${p.slug}`}</span>
+                  {/* `views` (Phase 11/ধাপ ১১'s lifetime counter) was already tracked but only ever
+                      surfaced on the separate Performance page — showing it here saves a click for
+                      the common "which pages are actually getting visits" glance. */}
+                  {!isTrash && typeof p.views === 'number' && (
+                    <span className="inline-flex items-center gap-0.5"><Eye className="h-3 w-3" />{p.views}</span>
+                  )}
                 </p>
               </div>
               {!isTrash && p.status === 'published' && (

@@ -36,7 +36,29 @@ export function DevicePreviewFrame({ width, height, children }: { width: number;
     };
     if (iframe.contentDocument?.readyState === 'complete') setup();
     iframe.addEventListener('load', setup);
-    return () => iframe.removeEventListener('load', setup);
+    // Phase 6 (ধাপ ৬ — hosted Bangla fonts): the one-time clone above only captures whatever
+    // stylesheets exist in the host document at iframe-load time. A hosted font <link> (see
+    // lpFonts.ts) is injected reactively -- whenever a page/block first references a given font,
+    // which can happen well after this iframe already loaded (e.g. the admin picks a new font
+    // mid-edit, or loads a page that references a font no earlier page in this session needed).
+    // Without this, that font would load in the host document (so it IS available) but never
+    // reach the iframe's own <head>, so the preview would keep showing the system-font fallback
+    // until a full page reload. This observer keeps every later host-head stylesheet addition
+    // mirrored into the iframe for as long as it stays mounted.
+    const headObserver = new MutationObserver((mutations) => {
+      const doc = iframe.contentDocument;
+      if (!doc) return;
+      for (const m of mutations) {
+        m.addedNodes.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          const isStylesheetLink = node.tagName === 'LINK' && node.getAttribute('rel') === 'stylesheet';
+          if ((isStylesheetLink || node.tagName === 'STYLE') && node.id && doc.getElementById(node.id)) return; // already mirrored
+          if (isStylesheetLink || node.tagName === 'STYLE') doc.head.appendChild(node.cloneNode(true));
+        });
+      }
+    });
+    headObserver.observe(document.head, { childList: true });
+    return () => { iframe.removeEventListener('load', setup); headObserver.disconnect(); };
   }, []);
 
   return (

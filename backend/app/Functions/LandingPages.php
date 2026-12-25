@@ -292,7 +292,7 @@ final class LandingPages
         $q = DB::table('landing_pages')->orderByDesc('created_at');
         if ($trash) { $q->whereNotNull('deleted_at'); } else { $q->whereNull('deleted_at'); }
         if (! $isStaff) { $q->where('owner_type', 'reseller')->where('owner_reseller_id', $reseller->id); }
-        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at']);
+        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at', 'views']);
         $limit = null;
         if (! $isStaff) {
             $sub = \App\Functions\ManageSubscriptions::current($reseller->id);

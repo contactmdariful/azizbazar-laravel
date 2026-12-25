@@ -156,6 +156,26 @@ export function duplicateBlockById(tree: Block[], id: string): Block[] {
   });
 }
 
+/** Deep-clone a block for insertion from an EXTERNAL source — currently only the Phase 6
+ *  "My blocks" reusable-section library (ধাপ ৬) — regenerating the block's own id AND, recursively,
+ *  every nested child id inside a columns/tabs container. This is deliberately a different (and
+ *  stronger) guarantee than `duplicateBlockById` above, which only regenerates the duplicated
+ *  block's own id and deep-clones its props/style as-is (nested children keep their original ids,
+ *  which is fine there since a block only has one copy on the page at a time before duplicating).
+ *  A "My block" is meant to be inserted an unlimited number of times, on this page or any other, so
+ *  every level must get a fresh id or two inserted copies (or an inserted copy alongside the
+ *  original page it was first saved from) would collide. */
+export function cloneBlockWithNewIds(block: Block): Block {
+  const cloned: Block = { ...block, id: newId(), props: JSON.parse(JSON.stringify(block.props)), style: JSON.parse(JSON.stringify(block.style)) };
+  if (cloned.type === 'columns' && Array.isArray(cloned.props.columns)) {
+    cloned.props = { ...cloned.props, columns: cloned.props.columns.map((c: { blocks?: Block[] }) => ({ ...c, blocks: (c.blocks || []).map(cloneBlockWithNewIds) })) };
+  }
+  if (cloned.type === 'tabs' && Array.isArray(cloned.props.tabs)) {
+    cloned.props = { ...cloned.props, tabs: cloned.props.tabs.map((t: { blocks?: Block[] }) => ({ ...t, blocks: (t.blocks || []).map(cloneBlockWithNewIds) })) };
+  }
+  return cloned;
+}
+
 export function newBlockId(): string {
   return newId();
 }

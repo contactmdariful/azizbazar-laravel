@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import { supabase } from '@/integrations/supabase/client';
 import { trackMetaEvent } from '@/lib/metaPixel';
 import type { Block, BlockStyle, LandingPageTheme } from './types';
+import { flattenTree } from './blockTree';
+import { ensureLpFontsLoaded } from './lpFonts';
 
 // ---- Phase 3 (spec-driven completion, ধাপ ৩ — renderer): edit-mode hooks ------------------
 //
@@ -1049,6 +1051,16 @@ export function LandingPageRenderer({ tree, products, comboPrice, slug, global, 
   const ctx: RenderCtx = { products, comboPrice, slug, theme, edit, onOpenLightbox, autoPixelEvents };
   const sum = products.reduce((a, p) => a + (p.effective_price ?? p.price) * p.quantity, 0);
   const price = comboPrice ?? (products.length ? sum : null);
+  // Phase 6 (ধাপ ৬ — hosted Bangla fonts): load whichever hosted fonts this page actually
+  // references -- the page-wide theme default plus every block's own override, at every
+  // breakpoint, wherever it lives (flattenTree covers nested columns/tabs too) -- so a visitor
+  // (and the admin builder's preview) always gets the real font instead of a silent system fallback.
+  // Runs on both the public page and the builder preview since this is the one shared renderer.
+  useEffect(() => {
+    const flat = flattenTree(blocks);
+    const stacks = [theme?.font, ...flat.flatMap((b) => [b.style?.base?.fontFamily, b.style?.tablet?.fontFamily, b.style?.desktop?.fontFamily])];
+    ensureLpFontsLoaded(stacks);
+  }, [blocks, theme?.font]);
   useEffect(() => {
     if (!autoPixelEvents || !products.length) return;
     void trackMetaEvent('ViewContent', {
@@ -1063,6 +1075,7 @@ export function LandingPageRenderer({ tree, products, comboPrice, slug, global, 
   return (
     <div
       className="lp-root mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8"
+      style={theme?.font ? { fontFamily: theme.font } : undefined}
       onClick={edit ? () => edit.onSelect(null) : undefined}
     >
       {blocks.map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}

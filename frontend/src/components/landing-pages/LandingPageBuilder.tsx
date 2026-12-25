@@ -10,7 +10,8 @@ import { Loader2, Plus, Trash2, Monitor, Smartphone, Tablet, ExternalLink, Redo2
 import { Block, BlockType, BlockStyle, StyleBreakpoint, BLOCK_LABELS, BLOCK_GROUPS, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS, THEME_COLOR_TOKEN_KEYS } from './types';
 import { LandingPageRenderer, LpProduct, type LandingPageEditHooks } from './LandingPageRenderer';
 import { DevicePreviewFrame } from './DevicePreviewFrame';
-import { locateBlock, findBlock, updateBlockById, removeBlockById, duplicateBlockById, moveBlockTo, moveBlockUp, moveBlockDown, flattenTree, insertBlockAt as treeInsertBlockAt, type Location } from './blockTree';
+import { locateBlock, findBlock, updateBlockById, removeBlockById, duplicateBlockById, moveBlockTo, moveBlockUp, moveBlockDown, flattenTree, insertBlockAt as treeInsertBlockAt, cloneBlockWithNewIds, type Location } from './blockTree';
+import { LP_FONT_OPTIONS } from './lpFonts';
 
 // Preview-only device widths. These never affect the stored tree or the public page — they just
 // change which pixel width the in-builder preview iframe renders at, so the existing mobile-base /
@@ -288,13 +289,11 @@ function ContentFields({ block, onChange }: { block: Block; onChange: (props: Re
   }
 }
 
-const FONT_STACKS: Array<[string, string]> = [
-  ["", 'Default'],
-  ["'Hind Siliguri',sans-serif", 'Hind Siliguri'],
-  ["'Noto Sans Bengali',sans-serif", 'Noto Sans Bengali'],
-  ['Georgia,serif', 'Serif'],
-  ["'Courier New',monospace", 'Monospace'],
-];
+// Phase 6 (ধাপ ৬ — hosted Bangla fonts): this used to be a locally-hardcoded, incomplete list (only
+// 2 of the lpFonts.ts module's Bangla options, and no page-wide default picker anywhere — see the
+// "Theme font" control added below). Deriving it from LP_FONT_OPTIONS keeps this per-block
+// override list and the page-wide default picker always in sync with exactly one source of truth.
+const FONT_STACKS: Array<[string, string]> = LP_FONT_OPTIONS.map((f) => [f.stack, f.label]);
 
 // A colour field that can either hold a literal hex (picked with the native colour input) or be
 // live-bound to one of the page's theme tokens (picked from the dropdown) -- see the BlockStyle
@@ -412,6 +411,25 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const [historyOpen, setHistoryOpen] = useState(false);
   const [revisions, setRevisions] = useState<Array<{ id: string; title: string; status: string; created_at: string }>>([]);
   const [historyBusy, setHistoryBusy] = useState(false);
+  // "My blocks" reusable-section library (Phase 1/ধাপ ২৩ already built the full backend —
+  // blocks_list/block_save/block_delete — this is its first frontend UI, Phase 6/ধাপ ৬).
+  const [myBlocks, setMyBlocks] = useState<Array<{ id: string; name: string; blocks: Block[] }>>([]);
+  const [myBlocksLoading, setMyBlocksLoading] = useState(true);
+  const loadMyBlocks = async () => {
+    try { const r = await fn('blocks_list'); setMyBlocks(r.blocks || []); }
+    catch { /* non-critical — the Add-panel just shows an empty library */ }
+    finally { setMyBlocksLoading(false); }
+  };
+  useEffect(() => { loadMyBlocks(); }, []);
+  // "Start over with a template" (Phase 6/ধাপ ৬ "preset helper") — Zabely's in-editor template
+  // switcher (LandingPageEditor.tsx) ported here: templates were previously only applicable when
+  // CREATING a page (LandingPageTemplatePicker / the standalone Templates admin page); there was no
+  // way to reset an EXISTING page's content to a different template's starting point.
+  const [templates, setTemplates] = useState<Array<{ id: string; name: string; tree: Block[] }>>([]);
+  useEffect(() => {
+    fn('templates_list').then((r) => setTemplates(r.templates || [])).catch(() => { /* non-critical */ });
+  }, []);
+  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
 
   useEffect(() => {
     if (!data) return;
@@ -517,6 +535,44 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     const b = defaultBlock(type);
     withHistory((t) => treeInsertBlockAt(t, loc, b, beforeId));
     setSelectedId(b.id);
+  };
+  // "My blocks" — save the currently-selected block (including its full nested subtree, if it's a
+  // columns/tabs container) as a reusable section; insert a saved one onto this (or any other) page.
+  const saveSelectedAsMyBlock = async () => {
+    if (!selected) return;
+    const name = window.prompt('এই ব্লকটি কোন নামে সংরক্ষণ করতে চান?', BLOCK_LABELS[selected.type]);
+    if (!name || !name.trim()) return;
+    try {
+      await fn('block_save', { name: name.trim(), blocks: [selected] });
+      await loadMyBlocks();
+      toast.success('My blocks লাইব্রেরিতে সংরক্ষিত হয়েছে');
+    } catch (e: any) {
+      toast.error(e?.message || 'সংরক্ষণ করা যায়নি');
+    }
+  };
+  const insertMyBlock = (item: { blocks: Block[] }) => {
+    const clones = item.blocks.map(cloneBlockWithNewIds);
+    if (!clones.length) return;
+    withHistory((t) => [...t, ...clones]);
+    setSelectedId(clones[0].id);
+  };
+  const deleteMyBlock = async (id: string) => {
+    if (!window.confirm('My blocks লাইব্রেরি থেকে এই ব্লকটি স্থায়ীভাবে মুছে ফেলতে চান?')) return;
+    try {
+      await fn('block_delete', { id });
+      setMyBlocks((bs) => bs.filter((b) => b.id !== id));
+    } catch (e: any) {
+      toast.error(e?.message || 'মুছে ফেলা যায়নি');
+    }
+  };
+  // "Start over with a template" — replaces the whole current tree (not just appends), so it's
+  // gated behind a confirm and still goes through withHistory, meaning a mistaken pick is one
+  // Undo away from being reverted, same as every other tree mutation here.
+  const applyTemplatePreset = (t: { name: string; tree: Block[] }) => {
+    if (!window.confirm(`বর্তমান পেজের সব ব্লক সরিয়ে "${t.name}" টেমপ্লেট দিয়ে শুরু করতে চান? (Undo দিয়ে ফিরিয়ে আনা যাবে)`)) return;
+    withHistory(() => t.tree.map(cloneBlockWithNewIds));
+    setSelectedId(null);
+    setPresetPickerOpen(false);
   };
   const duplicateBlock = (id: string) => withHistory((t) => duplicateBlockById(t, id));
   const removeBlock = (id: string) => { withHistory((t) => removeBlockById(t, id)[0]); if (selectedId === id) setSelectedId(null); };
@@ -698,6 +754,27 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
       <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[220px_1fr_300px]">
         {/* Add block sidebar */}
         <div className="space-y-1 rounded-lg border p-2">
+          {/* Phase 6 (ধাপ ৬ "preset helper"): reset an EXISTING page's content from a template —
+              previously templates could only be applied when creating a brand-new page. */}
+          {!!templates.length && (
+            <div className="mb-2">
+              {presetPickerOpen ? (
+                <div className="space-y-1 rounded-md border bg-muted/30 p-1.5">
+                  <p className="px-0.5 text-[11px] font-medium text-muted-foreground">একটি টেমপ্লেট বেছে নিন — বর্তমান সব ব্লক বদলে যাবে:</p>
+                  <div className="max-h-40 space-y-1 overflow-auto">
+                    {templates.map((t) => (
+                      <button key={t.id} type="button" onClick={() => applyTemplatePreset(t)} className="block w-full truncate rounded px-1.5 py-1 text-left text-xs hover:bg-muted">{t.name}</button>
+                    ))}
+                  </div>
+                  <Button type="button" size="sm" variant="ghost" className="h-6 w-full text-xs" onClick={() => setPresetPickerOpen(false)}>বাতিল</Button>
+                </div>
+              ) : (
+                <Button type="button" size="sm" variant="outline" className="w-full justify-start text-xs" onClick={() => setPresetPickerOpen(true)}>
+                  টেমপ্লেট দিয়ে আবার শুরু করুন…
+                </Button>
+              )}
+            </div>
+          )}
           <p className="mb-1 px-1 text-xs font-semibold uppercase text-muted-foreground">Add block</p>
           {BLOCK_GROUPS.map((group) => (
             <div key={group.label} className="mb-2">
@@ -717,6 +794,26 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
             </div>
           ))}
           <p className="px-1 text-[11px] text-muted-foreground">ক্লিক করলে শেষে যোগ হবে, অথবা টেনে এনে পেজের নির্দিষ্ট জায়গায় ছেড়ে দিন।</p>
+
+          {/* "My blocks" — Phase 1/ধাপ ২৩ built the backend (blocks_list/block_save/block_delete);
+              this is its first frontend surface (Phase 6/ধাপ ৬). Saving happens next to Copy/Paste
+              style in the Settings panel (below); this is where a saved one gets browsed/inserted. */}
+          <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">My blocks</p>
+          {myBlocksLoading ? (
+            <p className="px-1 text-[11px] text-muted-foreground">লোড হচ্ছে…</p>
+          ) : myBlocks.length ? (
+            <div className="space-y-1">
+              {myBlocks.map((mb) => (
+                <div key={mb.id} className="flex items-center gap-1 rounded border p-1.5">
+                  <button type="button" className="min-w-0 flex-1 truncate text-left text-xs" title="পেজে যোগ করুন" onClick={() => insertMyBlock(mb)}>{mb.name}</button>
+                  <button type="button" title="লাইব্রেরি থেকে মুছুন" onClick={() => deleteMyBlock(mb.id)}><Trash2 className="h-3 w-3 text-destructive" /></button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="px-1 text-[11px] text-muted-foreground">কোনো ব্লক সংরক্ষণ করা নেই। একটি ব্লক সিলেক্ট করে "My block হিসেবে সংরক্ষণ করুন" চাপুন।</p>
+          )}
+
           <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Products / Combo</p>
           <select className="w-full rounded-md border px-2 py-2 text-sm" onChange={(e) => {
             const id = e.target.value; if (!id) return; const prod = (catalog || []).find((c) => c.id === id);
@@ -737,11 +834,21 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
           ))}
           {products.length > 1 && <Input className="mt-2" type="number" placeholder="Combo price (optional)" value={comboPrice} onChange={(e) => setComboPrice(e.target.value)} />}
 
+          <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Theme font</p>
+          {/* Phase 6 (ধাপ ৬ — hosted Bangla fonts): `theme.font` (THEME_TOKEN_LABELS already called
+              it "Font") existed in the data model since Phase 2 but had no editor here, AND the
+              renderer never applied it to anything -- picking a page-wide default did nothing at
+              all. Both are fixed now: this picker sets it, and LandingPageRenderer's `.lp-root`
+              applies it (inherited by every block that doesn't set its own fontFamily override). */}
+          <select className="mb-3 w-full rounded-md border px-2 py-1.5 text-sm" value={theme.font || ''} onChange={(e) => setTheme((t) => ({ ...t, font: e.target.value || undefined }))}>
+            {FONT_STACKS.map(([stack, label]) => <option key={stack} value={stack}>{label}</option>)}
+          </select>
+
           <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Theme colours</p>
           <p className="px-1 text-[11px] text-muted-foreground">একবার সেট করুন, যেকোনো ব্লকের স্টাইলে এখান থেকে এক ক্লিকে প্রয়োগ করুন।</p>
           <div className="grid grid-cols-2 gap-1.5 px-1">
-            {/* Colour-only tokens — the Phase 2 additions to LandingPageTheme (`font`/`radius`/`dark`)
-                are not colour values and have no editor here yet (Phase 3/5 UI work). */}
+            {/* Colour-only tokens — `radius`/`dark` (the other Phase 2 non-colour additions) still
+                have no editor here (out of this pass's scope; `font` above is now handled). */}
             {THEME_COLOR_TOKEN_KEYS.map((k) => (
               <label key={k} className="flex items-center gap-1 text-[11px]">
                 <Input type="color" className="h-7 w-9 p-0.5" value={theme[k] || '#000000'} onChange={(e) => setTheme((t) => ({ ...t, [k]: e.target.value }))} />
@@ -851,6 +958,9 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
                 </Button>
               </div>
               <StyleFields block={selected} breakpoint={breakpoint} theme={theme} onChange={(style) => updateBlock(selected.id, { style })} />
+              <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" onClick={saveSelectedAsMyBlock}>
+                <Plus className="mr-1 h-3 w-3" />My block হিসেবে সংরক্ষণ করুন
+              </Button>
             </>
           ) : <p className="text-sm text-muted-foreground">একটি ব্লক সিলেক্ট করুন এডিট করতে।</p>}
         </div>
