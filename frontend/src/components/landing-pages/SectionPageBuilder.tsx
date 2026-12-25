@@ -19,6 +19,7 @@ import {
   ArrowLeftRight, Table2, LayoutPanelTop, Columns3, Hash, ListOrdered, PanelsTopLeft, MessageCircleWarning,
   Clapperboard, Code2, type LucideIcon,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import SectionPageRenderer from './SectionPageRenderer';
 import type { SectionEditHooks } from './SectionPageRenderer';
 import { SectionLayersPanel } from './SectionLayersPanel';
@@ -196,13 +197,13 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
   const hooks = useMemo<SectionEditHooks>(() => ({ selected, onSelect, onText, onAction, onDrop }), [selected, onSelect, onText, onAction, onDrop]);
 
   return (
-    <div className="lp2-builder" style={{ display: 'grid', gridTemplateColumns: '272px 1fr 260px', minHeight: 400 }}>
-      <aside style={{ borderRight: '1px solid #e5e7eb', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" onClick={undo} disabled={!hist.past.length}>Undo</button>
-          <button type="button" onClick={redo} disabled={!hist.future.length}>Redo</button>
+    <div className="lp2-builder grid min-h-[400px]" style={{ gridTemplateColumns: '272px 1fr 260px' }}>
+      <aside className="flex min-h-0 flex-col gap-3 border-r border-border p-3">
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={undo} disabled={!hist.past.length}>Undo</Button>
+          <Button type="button" variant="outline" size="sm" onClick={redo} disabled={!hist.future.length}>Redo</Button>
         </div>
-        <button type="button" onClick={addSectionAtEnd}>+ Section</button>
+        <Button type="button" variant="outline" size="sm" className="w-full" onClick={addSectionAtEnd}>+ Section</Button>
         <div className="min-h-0 flex-1 overflow-auto">
           {WIDGET_CATEGORIES.map(({ label: catLabel, types }) => {
             const shown = types.filter((t) => paletteTypes.includes(t));
@@ -235,40 +236,40 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
             );
           })}
         </div>
-        <div data-testid="lp2-layers" style={{ flex: '0 0 auto', maxHeight: '35%', overflow: 'auto', borderTop: '1px solid #e5e7eb', paddingTop: 8 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 4 }}>Layers</div>
+        <div data-testid="lp2-layers" className="flex-none overflow-auto border-t border-border pt-2" style={{ maxHeight: '35%' }}>
+          <div className="mb-1 text-[11px] font-bold text-muted-foreground">Layers</div>
           <SectionLayersPanel sections={content.sections} selectedId={selected} onSelect={onSelect} onRemove={(id) => onAction(id, 'del')} />
         </div>
-        {onSave && <button type="button" onClick={() => onSave(content)}>Save</button>}
+        {onSave && <Button type="button" size="sm" className="w-full" onClick={() => onSave(content)}>Save</Button>}
       </aside>
-      <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <div style={{ display: 'flex', gap: 4, justifyContent: 'center', padding: '8px 0', borderBottom: '1px solid #e5e7eb' }}>
+      <div className="flex min-h-0 flex-col">
+        <div className="flex justify-center gap-1 border-b border-border py-2">
           {(Object.keys(PREVIEW_DEVICES) as PreviewDevice[]).map((d) => {
             const Icon = PREVIEW_DEVICES[d].icon;
+            const active = previewDevice === d;
             return (
-              <button
+              <Button
                 key={d}
                 type="button"
+                variant={active ? 'default' : 'outline'}
+                size="icon"
+                className="h-8 w-8 rounded-md"
                 title={PREVIEW_DEVICES[d].label}
                 aria-label={PREVIEW_DEVICES[d].label}
-                aria-pressed={previewDevice === d}
+                aria-pressed={active}
                 onClick={() => setPreviewDevice(d)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', fontSize: 11, borderRadius: 6,
-                  border: '1px solid #e5e7eb', background: previewDevice === d ? '#111827' : '#fff', color: previewDevice === d ? '#fff' : '#111827', cursor: 'pointer',
-                }}
               >
                 <Icon size={14} />
-              </button>
+              </Button>
             );
           })}
         </div>
-        <div style={{ flex: 1, overflow: 'auto', display: 'flex', justifyContent: 'center' }} onClick={() => setSelected(null)}>
+        <div className="flex flex-1 justify-center overflow-auto" onClick={() => setSelected(null)}>
           <SectionPageRenderer content={content} edit={hooks} width={PREVIEW_DEVICES[previewDevice].width} products={products} comboPrice={comboPrice} />
         </div>
       </div>
-      <aside style={{ borderLeft: '1px solid #e5e7eb', padding: 12, overflow: 'auto' }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 8 }}>{selected ? 'Settings' : 'Theme'}</div>
+      <aside className="overflow-auto border-l border-border p-3">
+        <div className="mb-2 text-[11px] font-bold text-muted-foreground">{selected ? 'Settings' : 'Theme'}</div>
         {selected
           ? <SectionInspector content={content} selectedId={selected} onProp={setProp} />
           : <SectionThemePanel theme={content.theme} onChange={setTheme} />}
