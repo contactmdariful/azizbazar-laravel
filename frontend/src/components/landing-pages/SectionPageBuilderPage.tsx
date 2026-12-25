@@ -226,7 +226,6 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
           placeholder="Page title"
         />
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{status === 'published' ? 'Published' : 'Draft'}</span>
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">নতুন এডিটর (Beta)</span>
         <a href={`/lp/${data.page.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary"><ExternalLink className="h-3 w-3" />/lp/{data.page.slug}</a>
         <Button size="sm" variant={productsOpen ? 'secondary' : 'ghost'} className="gap-1" onClick={() => setProductsOpen((v) => !v)}><ShoppingBag className="h-3.5 w-3.5" />Products{products.length > 0 ? ` (${products.length})` : ''}</Button>
         <Button size="sm" variant={seoOpen ? 'secondary' : 'ghost'} className="gap-1" onClick={() => setSeoOpen((v) => !v)}><Search className="h-3.5 w-3.5" />SEO</Button>

@@ -1,4 +1,4 @@
-// Template grid shown when starting a new Section-model (builder2 / "নতুন এডিটর (Beta)") page --
+// Template grid shown when starting a new Section-model (builder2, the default editor) page --
 // the v2 counterpart of LandingPageTemplatePicker.tsx (v1's `templates_list`/`create_from_template`
 // backend flow). Unlike v1, this catalog is static client-side data (sectionTemplates.ts), matching
 // Zabely's own `LandingTemplates.tsx` architecture exactly -- no backend round-trip is needed to list
