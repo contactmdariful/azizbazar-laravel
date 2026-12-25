@@ -26,11 +26,11 @@ import { SectionLayersPanel } from './SectionLayersPanel';
 import SectionInspector from './SectionInspector';
 import SectionThemePanel from './SectionThemePanel';
 import { findSectionColumn, findSectionWidget, WIDGET_LABELS } from './sectionModel';
-import type { SectionPageContent, SectionTheme, WidgetType } from './sectionModel';
+import type { SectionDevice, SectionPageContent, SectionStyle, SectionTheme, WidgetType } from './sectionModel';
 import type { LpProduct } from './LandingPageRenderer';
 import {
   addSection, duplicateSectionNode, insertSectionWidget, moveSectionNode, moveSectionWidget,
-  patchPageTheme, removeSectionNode, sectionHist, setSectionProps,
+  patchPageTheme, patchSectionStyleFor, removeSectionNode, sectionHist, setSectionProps,
 } from './sectionOps';
 import type { SectionHistory } from './sectionOps';
 import { newEmptySection, newSectionWidget } from './sectionPresets';
@@ -117,6 +117,12 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
     setHist((h) => sectionHist.push(h, setSectionProps(h.present, widgetId, path, value)));
   }, []);
   const onText: SectionEditHooks['onText'] = setProp;
+
+  // Backs the Inspector's Style tab -- edits the currently-previewed device's style (desktop base,
+  // or that device's own override), matching the device switcher below exactly.
+  const setStyle = useCallback((widgetId: string, patch: Partial<SectionStyle>, device: SectionDevice) => {
+    setHist((h) => sectionHist.push(h, patchSectionStyleFor(h.present, widgetId, patch, device)));
+  }, []);
 
   const setTheme = useCallback((patch: Partial<SectionTheme>) => {
     setHist((h) => sectionHist.push(h, patchPageTheme(h.present, patch)));
@@ -271,7 +277,7 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
       <aside className="overflow-auto border-l border-border p-3">
         <div className="mb-2 text-[11px] font-bold text-muted-foreground">{selected ? 'Settings' : 'Theme'}</div>
         {selected
-          ? <SectionInspector content={content} selectedId={selected} onProp={setProp} />
+          ? <SectionInspector content={content} selectedId={selected} onProp={setProp} onStyle={setStyle} device={previewDevice} />
           : <SectionThemePanel theme={content.theme} onChange={setTheme} />}
       </aside>
     </div>

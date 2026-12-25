@@ -1,7 +1,10 @@
 // A per-widget settings panel, ported in spirit from Zabely's own Inspector.tsx (354 lines there).
-// Covers all 31 widget types' props; a Style tab and the page-level Theme tab (SectionThemePanel)
-// are separate, later pieces. Any widget type not yet matched here falls through to the default
-// case's "not built yet" message instead of silently showing nothing, so a real gap stays visible.
+// Covers all 31 widget types' props (the Content tab below) plus a Content/Style tab switcher --
+// Style edits universal visual properties (color, background, spacing, border, shadow...) common to
+// every widget type, via the already-tested patchSectionStyleFor/effectiveSectionStyle ops
+// (sectionOps.ts), applied to the currently-previewed device exactly like the device switcher above
+// this panel already drives the canvas itself. Animations, gradients and decorative presets
+// (SectionStyle's anim/loop/hover/deco/grad* fields) are deliberately not in this first Style slice.
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -9,7 +12,8 @@ import { isImageSizeOk } from '@/lib/file-size';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import MediaLibraryModal from '../admin/MediaLibraryModal';
-import type { SectionPageContent } from './sectionModel';
+import { effectiveSectionStyle } from './sectionOps';
+import type { SectionDevice, SectionPageContent, SectionStyle, SectionWidget } from './sectionModel';
 import { findSectionWidget, WIDGET_LABELS } from './sectionModel';
 
 export interface SectionInspectorProps {
@@ -18,6 +22,13 @@ export interface SectionInspectorProps {
   /** Commits a single prop of the given widget -- a thin wrapper over setSectionProps, so `value`
    *  can be a number (a spacer's height) as well as the strings every other field here uses. */
   onProp: (widgetId: string, path: string, value: unknown) => void;
+  /** Commits a Style-tab patch for the given widget, for one device -- a thin wrapper over
+   *  patchSectionStyleFor. Optional so existing callers/tests that only exercise the Content tab
+   *  need no change; the Style tab itself only renders once this is provided. */
+  onStyle?: (widgetId: string, patch: Partial<SectionStyle>, device: SectionDevice) => void;
+  /** Which device's style the Style tab edits (desktop edits the base style; tablet/mobile edit
+   *  that device's own override). Defaults to 'desktop' when omitted. */
+  device?: SectionDevice;
 }
 
 const muted = 'text-xs text-muted-foreground';
@@ -111,11 +122,10 @@ function ImageField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
-export default function SectionInspector({ content, selectedId, onProp }: SectionInspectorProps) {
-  if (!selectedId) return <p className={muted}>Select something on the canvas to edit its settings.</p>;
-  const found = findSectionWidget(content, selectedId);
-  if (!found) return <p className={muted}>Section and column settings aren't editable here yet -- coming in a later slice.</p>;
-  const w = found.widget;
+/** Every widget type's Content-tab fields (the per-type `props` editor this file has always had).
+ *  Split out from the default export so that export can add the Content/Style tab switcher around
+ *  it without re-indenting this whole switch. */
+function ContentFields({ w, onProp }: { w: SectionWidget; onProp: SectionInspectorProps['onProp'] }) {
   const set = (path: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => onProp(w.id, path, e.target.value);
 
   switch (w.type) {
@@ -668,4 +678,101 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
     default:
       return <p className={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;
   }
+}
+
+const SHADOW_OPTIONS: { value: NonNullable<SectionStyle['shadow']>; label: string }[] = [
+  { value: 0, label: 'None' }, { value: 1, label: 'Small' }, { value: 2, label: 'Medium' }, { value: 3, label: 'Large' },
+];
+
+/** Universal per-widget Style tab -- color, background, typography, spacing, border and shadow.
+ *  Reads/writes the *effective* style for the given device (base style on desktop, that device's
+ *  own override on tablet/mobile -- see effectiveSectionStyle/patchSectionStyleFor), so switching
+ *  the canvas's device-preview button while this tab is open edits that device, not always desktop. */
+function StyleTab({ w, device, onStyle }: { w: SectionWidget; device: SectionDevice; onStyle: NonNullable<SectionInspectorProps['onStyle']> }) {
+  const s = effectiveSectionStyle(w.style || {}, device);
+  const patch = (p: Partial<SectionStyle>) => onStyle(w.id, p, device);
+  const num = (key: keyof SectionStyle) => (e: React.ChangeEvent<HTMLInputElement>) => patch({ [key]: e.target.value === '' ? undefined : Number(e.target.value) } as Partial<SectionStyle>);
+  const str = (key: keyof SectionStyle) => (e: React.ChangeEvent<HTMLInputElement>) => patch({ [key]: e.target.value === '' ? undefined : e.target.value } as Partial<SectionStyle>);
+
+  return (
+    <>
+      {device !== 'desktop' && (
+        <p className={cn(muted, 'mt-0')}>Editing the {device === 'tablet' ? 'tablet' : 'mobile'} override only -- switch the preview back to Desktop (above) to edit the base style every device inherits from.</p>
+      )}
+      <div className="mb-2.5 grid grid-cols-2 gap-2">
+        <Field label="Text color"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.color || '#000000'} onChange={str('color')} /></Field>
+        <Field label="Background"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.bg || '#ffffff'} onChange={str('bg')} /></Field>
+      </div>
+      <div className="mb-2.5 grid grid-cols-2 gap-2">
+        <Field label="Font size (px)"><input type="number" className={input} value={s.size ?? ''} onChange={num('size')} /></Field>
+        <Field label="Font weight">
+          <select className={input} value={s.weight ?? ''} onChange={(e) => patch({ weight: e.target.value === '' ? undefined : Number(e.target.value) })}>
+            <option value="">Default</option>
+            {[400, 500, 600, 700, 800].map((wt) => <option key={wt} value={wt}>{wt}</option>)}
+          </select>
+        </Field>
+      </div>
+      <Field label="Alignment">
+        <select className={input} value={s.align || ''} onChange={(e) => patch({ align: (e.target.value || undefined) as SectionStyle['align'] })}>
+          <option value="">Default</option>
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+          <option value="right">Right</option>
+        </select>
+      </Field>
+      <label className={cn(checkboxLabel, 'mb-2.5')}>
+        <input type="checkbox" checked={!!s.italic} onChange={(e) => patch({ italic: e.target.checked || undefined })} />
+        Italic
+      </label>
+      <Field label="Padding (top / right / bottom / left, px)">
+        <div className="grid grid-cols-4 gap-1">
+          <input type="number" className={input} placeholder="T" value={s.padT ?? ''} onChange={num('padT')} />
+          <input type="number" className={input} placeholder="R" value={s.padR ?? ''} onChange={num('padR')} />
+          <input type="number" className={input} placeholder="B" value={s.padB ?? ''} onChange={num('padB')} />
+          <input type="number" className={input} placeholder="L" value={s.padL ?? ''} onChange={num('padL')} />
+        </div>
+      </Field>
+      <Field label="Margin (top / bottom, px)">
+        <div className="grid grid-cols-2 gap-1">
+          <input type="number" className={input} placeholder="Top" value={s.marT ?? ''} onChange={num('marT')} />
+          <input type="number" className={input} placeholder="Bottom" value={s.marB ?? ''} onChange={num('marB')} />
+        </div>
+      </Field>
+      <div className="mb-2.5 grid grid-cols-2 gap-2">
+        <Field label="Corner radius (px)"><input type="number" className={input} value={s.radius ?? ''} onChange={num('radius')} /></Field>
+        <Field label="Shadow">
+          <select className={input} value={s.shadow ?? ''} onChange={(e) => patch({ shadow: (e.target.value === '' ? undefined : Number(e.target.value)) as SectionStyle['shadow'] })}>
+            <option value="">Default</option>
+            {SHADOW_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Border width (px)"><input type="number" className={input} value={s.borderW ?? ''} onChange={num('borderW')} /></Field>
+        <Field label="Border color"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.borderColor || '#e5e7eb'} onChange={str('borderColor')} /></Field>
+      </div>
+    </>
+  );
+}
+
+export default function SectionInspector({ content, selectedId, onProp, onStyle, device = 'desktop' }: SectionInspectorProps) {
+  const [tab, setTab] = useState<'content' | 'style'>('content');
+  if (!selectedId) return <p className={muted}>Select something on the canvas to edit its settings.</p>;
+  const found = findSectionWidget(content, selectedId);
+  if (!found) return <p className={muted}>Section and column settings aren't editable here yet -- coming in a later slice.</p>;
+  const w = found.widget;
+
+  return (
+    <>
+      {onStyle && (
+        <div className="mb-3 flex gap-1 rounded-md bg-muted p-1 text-xs font-medium">
+          <button type="button" className={cn('flex-1 rounded px-2 py-1', tab === 'content' ? 'bg-background shadow-sm' : 'text-muted-foreground')} onClick={() => setTab('content')}>Content</button>
+          <button type="button" className={cn('flex-1 rounded px-2 py-1', tab === 'style' ? 'bg-background shadow-sm' : 'text-muted-foreground')} onClick={() => setTab('style')}>Style</button>
+        </div>
+      )}
+      {tab === 'style' && onStyle
+        ? <StyleTab w={w} device={device} onStyle={onStyle} />
+        : <ContentFields w={w} onProp={onProp} />}
+    </>
+  );
 }

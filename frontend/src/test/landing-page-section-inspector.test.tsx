@@ -385,4 +385,49 @@ describe('SectionInspector', () => {
     render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);
     expect(screen.getByText(/not-a-real-widget-type.*aren't built yet/)).toBeTruthy();
   });
+
+  describe('Style tab', () => {
+    it('is not shown when onStyle is not provided -- only the Content fields render', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);
+      expect(screen.queryByText('Content')).toBeNull();
+      expect(screen.queryByText('Style')).toBeNull();
+      expect(screen.getByDisplayValue('শিরোনাম')).toBeTruthy();
+    });
+
+    it('switching to Style and editing color/size/align calls onStyle with the widget id, a style patch and the device', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      fireEvent.change(screen.getByLabelText('Text color'), { target: { value: '#ff0000' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { color: '#ff0000' }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Font size (px)'), { target: { value: '24' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { size: 24 }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Alignment'), { target: { value: 'center' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { align: 'center' }, 'desktop');
+    });
+
+    it('for a non-desktop device, reads/writes that device\'s own style override and shows the override notice', () => {
+      const onStyle = vi.fn();
+      const w = widget('w1', 'heading', { text: 'শিরোনাম' });
+      w.style = { size: 20, m: { size: 14 } };
+      const c = page([section('s1', [col('c1', 12, [w])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="mobile" />);
+      fireEvent.click(screen.getByText('Style'));
+      expect(screen.getByText(/mobile override only/)).toBeTruthy();
+      expect(screen.getByLabelText('Font size (px)')).toHaveValue(14);
+      fireEvent.change(screen.getByLabelText('Font size (px)'), { target: { value: '16' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { size: 16 }, 'mobile');
+    });
+
+    it('switching back to Content shows the Content fields again', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={vi.fn()} />);
+      fireEvent.click(screen.getByText('Style'));
+      expect(screen.queryByDisplayValue('শিরোনাম')).toBeNull();
+      fireEvent.click(screen.getByText('Content'));
+      expect(screen.getByDisplayValue('শিরোনাম')).toBeTruthy();
+    });
+  });
 });
