@@ -22,6 +22,7 @@ vi.mock('@/integrations/supabase/client', () => ({
         }
         if (fnName === 'landing-pages') {
           if (body.action === 'update') return { data: { success: true }, error: null };
+          if (body.action === 'set_products') return { data: { success: true }, error: null };
           if (body.action === 'publish' || body.action === 'unpublish') {
             return { data: { page: { status: body.action === 'publish' ? 'published' : 'draft' } }, error: null };
           }
@@ -65,21 +66,31 @@ const pageData = {
       theme: { bg: '#fff', surface: '#f5f5f5', text: '#111', muted: '#666', accent: '#e11', accentText: '#fff', deep: '#000', font: 'hind', radius: 8 },
       sections: [{ id: 's1', columns: [{ id: 'c1', span: 12, widgets: [{ id: 'w1', type: 'heading', props: { text: 'মূল হেডিং' }, style: {} }], style: {} }], style: {}, maxW: 1200, gap: 16 }],
     },
-    seo_title: null, seo_description: null, og_image: null, noindex: false,
+    seo_title: null, seo_description: null, og_image: null, noindex: false, combo_price: null,
   },
   products: [],
 };
 
+const catalogData = [
+  { id: 'prod-1', name_en: 'Test Product One', price: 500 },
+  { id: 'prod-2', name_en: 'Test Product Two', price: 750 },
+];
+
+// Mutable so one test (the "has a checkout widget" publish-audit case) can swap in a page whose
+// tree already contains a `checkout` widget, without re-mocking the module.
+let currentPageData = pageData;
+
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: any) => {
-    if (queryKey[0] === 'landing-page-v2') return { data: pageData, isLoading: false, refetch: vi.fn() };
+    if (queryKey[0] === 'landing-page-v2') return { data: currentPageData, isLoading: false, refetch: vi.fn() };
+    if (queryKey[0] === 'lp-catalog') return { data: catalogData, isLoading: false, refetch: vi.fn() };
     return { data: undefined, isLoading: false, refetch: vi.fn() };
   },
 }));
 
 import { SectionPageBuilderPage } from '@/components/landing-pages/SectionPageBuilderPage';
 
-afterEach(() => { cleanup(); invokeCalls = []; });
+afterEach(() => { cleanup(); invokeCalls = []; currentPageData = pageData; });
 
 describe('SectionPageBuilderPage -- SEO panel', () => {
   it('is collapsed by default and opens to show the SEO fields on click', () => {
@@ -146,6 +157,58 @@ describe('SectionPageBuilderPage -- History panel', () => {
     await waitFor(() => expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'revisions')).toBe(true));
     fireEvent.click(screen.getAllByText('Restore')[0]);
     expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'revision_restore')).toBe(false);
+    (window.confirm as any).mockRestore();
+  });
+});
+
+describe('SectionPageBuilderPage -- Products panel + publish audit', () => {
+  it('is collapsed by default; adding a product from the catalog shows it in the list', () => {
+    render(<SectionPageBuilderPage pageId="p1" onBack={vi.fn()} />);
+    expect(screen.queryByText('+ Add product…')).toBeNull();
+    fireEvent.click(screen.getByText('Products'));
+    expect(screen.getByText('+ Add product…')).toBeTruthy();
+    fireEvent.change(screen.getByText('+ Add product…').closest('select')!, { target: { value: 'prod-1' } });
+    expect(screen.getByText('Test Product One')).toBeTruthy();
+    expect(screen.getByText('Products (1)')).toBeTruthy();
+  });
+
+  it('includes the attached products in the set_products call when saving', async () => {
+    render(<SectionPageBuilderPage pageId="p1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Products'));
+    fireEvent.change(screen.getByText('+ Add product…').closest('select')!, { target: { value: 'prod-1' } });
+    fireEvent.click(screen.getByText('Save draft'));
+    await waitFor(() => expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'set_products')).toBe(true));
+    const call = invokeCalls.find((c) => c.fn === 'landing-pages' && c.body.action === 'set_products')!;
+    expect(call.body.products).toEqual([{ product_id: 'prod-1', quantity: 1, display_price: null, sort_order: 0 }]);
+  });
+
+  it('blocks Publish with an alert when no product is attached and the page has no checkout widget', () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    render(<SectionPageBuilderPage pageId="p1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Publish'));
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('কোনো প্রোডাক্ট যুক্ত করা হয়নি'));
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('কোনো চেকআউট'));
+    expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'publish')).toBe(false);
+    alertSpy.mockRestore();
+  });
+
+  it('allows Publish once a product is attached and the page has a checkout widget (after a confirm for the empty-SEO warning)', async () => {
+    currentPageData = {
+      ...pageData,
+      page: {
+        ...pageData.page,
+        tree: {
+          ...pageData.page.tree,
+          sections: [{ id: 's1', columns: [{ id: 'c1', span: 12, widgets: [{ id: 'w2', type: 'checkout', props: {}, style: {} }], style: {} }], style: {}, maxW: 1200, gap: 16 }],
+        },
+      },
+    };
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<SectionPageBuilderPage pageId="p1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Products'));
+    fireEvent.change(screen.getByText('+ Add product…').closest('select')!, { target: { value: 'prod-1' } });
+    fireEvent.click(screen.getByText('Publish'));
+    await waitFor(() => expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'publish')).toBe(true));
     (window.confirm as any).mockRestore();
   });
 });

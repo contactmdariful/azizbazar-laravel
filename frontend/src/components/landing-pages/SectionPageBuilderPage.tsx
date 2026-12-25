@@ -3,18 +3,21 @@
 // v1 (Block[]) editor. A `builder2`-mode page stores its content in the SAME `tree` column as a
 // v1 page -- `mode` alone tells every reader (this page, LandingPagePublic.tsx, the Laravel
 // backend) which shape to expect (see LandingPages.php's VALID_MODES comment).
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Loader2, ExternalLink, Sparkles, Search, History, RotateCcw } from 'lucide-react';
+import { Loader2, ExternalLink, Sparkles, Search, History, RotateCcw, Trash2, ShoppingBag } from 'lucide-react';
 import SectionPageBuilder from './SectionPageBuilder';
 import { isSectionContent } from './sectionModel';
 import type { Section, SectionPageContent } from './sectionModel';
 import { freshSectionPage } from './sectionPresets';
+import type { LpProduct } from './LandingPageRenderer';
+
+interface SelectedProduct { product_id: string; name_en: string; price: number; quantity: number; display_price: number | null }
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -49,6 +52,31 @@ function firstTexts(sections: Section[]): { heading: string; body: string } {
   return { heading, body: bodies[0] || '' };
 }
 
+// Pre-publish audit (parity with LandingPageBuilder.tsx's own auditPage/publishWithAudit):
+// blocking issues stop a publish outright (no product attached, or no `checkout` widget anywhere
+// on the page -- a published page with neither is genuinely unsellable); warnings (empty SEO
+// title/description, an image with no alt text) don't block, just prompt a confirm. Every v2
+// widget sits directly under a column (no block nests other blocks the way v1's columns/tabs
+// containers can), so a flat sections -> columns -> widgets walk is enough -- no recursion needed.
+function auditSectionPage(sections: Section[], hasProducts: boolean): { blocking: string[]; warnings: string[] } {
+  const blocking: string[] = [];
+  const warnings: string[] = [];
+  if (!hasProducts) blocking.push('কোনো প্রোডাক্ট যুক্ত করা হয়নি');
+  let hasCheckout = false;
+  let imagesNoAlt = 0;
+  for (const s of sections) {
+    for (const c of s.columns) {
+      for (const w of c.widgets) {
+        if (w.type === 'checkout') hasCheckout = true;
+        if (w.type === 'image' && !String(w.props?.alt || '').trim()) imagesNoAlt += 1;
+      }
+    }
+  }
+  if (!hasCheckout) blocking.push('পেজে কোনো চেকআউট (Order form) উইজেট নেই');
+  if (imagesNoAlt > 0) warnings.push(`${imagesNoAlt}টি ছবিতে Alt text নেই (অ্যাক্সেসিবিলিটি/SEO-র জন্য ভালো)`);
+  return { blocking, warnings };
+}
+
 export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onBack: () => void }) {
   const { data, isLoading, refetch } = useQuery({ queryKey: ['landing-page-v2', pageId], queryFn: () => fn('get', { id: pageId }) });
   const [title, setTitle] = useState('');
@@ -60,6 +88,22 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
   const [ogImage, setOgImage] = useState('');
   const [noindex, setNoindex] = useState(false);
   const [seoAiBusy, setSeoAiBusy] = useState(false);
+  // Products / combo price -- mirrors LandingPageBuilder.tsx's own picker exactly, same
+  // `set_products` backend action (fully generic, no change needed). Without at least one product
+  // attached a builder2 page can never actually publish (setStatus()'s existing business rule), so
+  // this isn't optional polish -- without it the whole new editor would be publish-dead.
+  const [productsOpen, setProductsOpen] = useState(false);
+  const [products, setProducts] = useState<SelectedProduct[]>([]);
+  const [comboPrice, setComboPrice] = useState('');
+  const { data: catalog } = useQuery({
+    queryKey: ['lp-catalog'],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from('products').select('id, name_en, price, is_active').eq('is_active', true).order('name_en');
+      if (error) throw error;
+      return (data || []) as Array<{ id: string; name_en: string; price: number }>;
+    },
+  });
+  const previewProducts: LpProduct[] = useMemo(() => products.map((p) => ({ id: p.product_id, name_en: p.name_en, slug: '', price: p.price, quantity: p.quantity, display_price: p.display_price, effective_price: p.display_price ?? p.price })), [products]);
   // History / revisions panel -- the backend's revisions/revision_restore actions (LandingPages.php)
   // already work generically regardless of `tree` shape: they store/restore the whole row (tree,
   // theme, combo_price, mode, custom_html/css) as an opaque snapshot, so no backend change was
@@ -89,6 +133,8 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
     setSeoDescription(data.page.seo_description || '');
     setOgImage(data.page.og_image || '');
     setNoindex(!!data.page.noindex);
+    setComboPrice(data.page.combo_price != null ? String(data.page.combo_price) : '');
+    setProducts((data.products || []).map((p: any) => ({ product_id: p.id, name_en: p.name_en, price: Number(p.price), quantity: p.quantity, display_price: p.display_price != null ? Number(p.display_price) : null })));
   }
 
   const save = async (publish?: 'publish' | 'unpublish') => {
@@ -97,7 +143,9 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
       await fn('update', {
         id: pageId, title: titleRef.current, tree: contentRef.current,
         seo_title: seoTitle || null, seo_description: seoDescription || null, og_image: ogImage || null, noindex,
+        combo_price: comboPrice === '' ? null : Number(comboPrice),
       });
+      await fn('set_products', { id: pageId, products: products.map((p, i) => ({ product_id: p.product_id, quantity: p.quantity, display_price: p.display_price, sort_order: i })) });
       if (publish) { const r = await fn(publish); setStatus(r.page.status === 'published' ? 'published' : 'draft'); }
       toast.success('সেভ হয়েছে');
       refetch();
@@ -106,6 +154,15 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
     } finally {
       setSaving(false);
     }
+  };
+
+  const publishWithAudit = () => {
+    const { blocking, warnings } = auditSectionPage(contentRef.current.sections, products.length > 0);
+    if (!seoTitle.trim()) warnings.push('SEO টাইটেল খালি — ফেসবুক/গুগলে শেয়ার করলে পেজের টাইটেল দেখাবে');
+    if (!seoDescription.trim()) warnings.push('SEO বর্ণনা খালি');
+    if (blocking.length) { alert('পাবলিশ করা যাচ্ছে না:\n\n- ' + blocking.join('\n- ')); return; }
+    if (warnings.length && !window.confirm('কিছু বিষয় অসম্পূর্ণ, তবুও পাবলিশ করতে চান?\n\n- ' + warnings.join('\n- '))) return;
+    save('publish');
   };
 
   const aiFillSeo = async () => {
@@ -147,6 +204,7 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
       setSeoDescription(r.page.seo_description || '');
       setOgImage(r.page.og_image || '');
       setNoindex(!!r.page.noindex);
+      setComboPrice(r.page.combo_price != null ? String(r.page.combo_price) : '');
       setRestoreNonce((n) => n + 1);
       setHistoryOpen(false);
       toast.success('পুরনো ভার্সন ফিরিয়ে আনা হয়েছে');
@@ -170,13 +228,14 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{status === 'published' ? 'Published' : 'Draft'}</span>
         <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">নতুন এডিটর (Beta)</span>
         <a href={`/lp/${data.page.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary"><ExternalLink className="h-3 w-3" />/lp/{data.page.slug}</a>
+        <Button size="sm" variant={productsOpen ? 'secondary' : 'ghost'} className="gap-1" onClick={() => setProductsOpen((v) => !v)}><ShoppingBag className="h-3.5 w-3.5" />Products{products.length > 0 ? ` (${products.length})` : ''}</Button>
         <Button size="sm" variant={seoOpen ? 'secondary' : 'ghost'} className="gap-1" onClick={() => setSeoOpen((v) => !v)}><Search className="h-3.5 w-3.5" />SEO</Button>
         <Button size="sm" variant="ghost" className="gap-1" onClick={openHistory}><History className="h-3.5 w-3.5" />History</Button>
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="outline" disabled={saving} onClick={() => save()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save draft'}</Button>
           {status === 'published'
             ? <Button size="sm" variant="secondary" disabled={saving} onClick={() => save('unpublish')}>Unpublish</Button>
-            : <Button size="sm" disabled={saving} onClick={() => save('publish')}>Publish</Button>}
+            : <Button size="sm" disabled={saving} onClick={publishWithAudit}>Publish</Button>}
         </div>
       </div>
       {historyOpen && (
@@ -207,6 +266,37 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
           )}
         </div>
       )}
+      {productsOpen && (
+        <div className="space-y-1.5 border-b pb-3">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Products / Combo</p>
+          <select
+            className="w-full rounded-md border px-2 py-2 text-sm"
+            onChange={(e) => {
+              const id = e.target.value; if (!id) return;
+              const prod = (catalog || []).find((c) => c.id === id);
+              if (prod && !products.some((p) => p.product_id === id)) setProducts((ps) => [...ps, { product_id: id, name_en: prod.name_en, price: Number(prod.price), quantity: 1, display_price: null }]);
+              e.target.value = '';
+            }}
+          >
+            <option value="">+ Add product…</option>
+            {(catalog || []).filter((c) => !products.some((p) => p.product_id === c.id)).map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}
+          </select>
+          {products.map((p) => (
+            <div key={p.product_id} className="rounded border p-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="truncate font-medium">{p.name_en}</span>
+                <button onClick={() => setProducts((ps) => ps.filter((x) => x.product_id !== p.product_id))}><Trash2 className="h-3 w-3 text-destructive" /></button>
+              </div>
+              <div className="mt-1 flex gap-1">
+                <Input type="number" min={1} className="h-7 text-xs" value={p.quantity} onChange={(e) => setProducts((ps) => ps.map((x) => (x.product_id === p.product_id ? { ...x, quantity: Math.max(1, Number(e.target.value)) } : x)))} />
+                <Input type="number" placeholder={`৳${p.price}`} className="h-7 text-xs" value={p.display_price ?? ''} onChange={(e) => setProducts((ps) => ps.map((x) => (x.product_id === p.product_id ? { ...x, display_price: e.target.value === '' ? null : Number(e.target.value) } : x)))} />
+              </div>
+            </div>
+          ))}
+          {products.length > 1 && <Input type="number" placeholder="Combo price (optional)" value={comboPrice} onChange={(e) => setComboPrice(e.target.value)} />}
+          {!products.length && <p className="text-[11px] text-muted-foreground">পাবলিশ করার আগে অন্তত একটি প্রোডাক্ট যুক্ত করুন।</p>}
+        </div>
+      )}
       {seoOpen && (
         <div className="space-y-1.5 border-b pb-3">
           <div className="flex items-center justify-between">
@@ -225,7 +315,7 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
         </div>
       )}
       <div className="flex-1 overflow-auto">
-        <SectionPageBuilder key={`${pageId}-${restoreNonce}`} initialContent={contentRef.current} onChange={(c) => { contentRef.current = c; }} />
+        <SectionPageBuilder key={`${pageId}-${restoreNonce}`} initialContent={contentRef.current} onChange={(c) => { contentRef.current = c; }} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} />
       </div>
     </div>
   );

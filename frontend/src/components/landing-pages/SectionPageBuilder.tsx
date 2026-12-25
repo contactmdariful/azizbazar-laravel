@@ -27,6 +27,7 @@ import SectionInspector from './SectionInspector';
 import SectionThemePanel from './SectionThemePanel';
 import { findSectionColumn, findSectionWidget, WIDGET_LABELS } from './sectionModel';
 import type { SectionPageContent, SectionTheme, WidgetType } from './sectionModel';
+import type { LpProduct } from './LandingPageRenderer';
 import {
   addSection, duplicateSectionNode, insertSectionWidget, moveSectionNode, moveSectionWidget,
   patchPageTheme, removeSectionNode, sectionHist, setSectionProps,
@@ -44,6 +45,10 @@ export interface SectionPageBuilderProps {
   /** Widget types shown in the quick Add palette. Defaults to a small, representative subset --
    *  the full categorized palette (all 31 types, icons) is a later slice. */
   paletteTypes?: WidgetType[];
+  /** Attached products, for the canvas's own `price`/`checkout` widgets to preview against -- the
+   *  host page (SectionPageBuilderPage) owns the actual product-picker UI and set_products save. */
+  products?: LpProduct[];
+  comboPrice?: number | null;
 }
 
 const DEFAULT_PALETTE: WidgetType[] = ['heading', 'text', 'image', 'button', 'spacer', 'divider'];
@@ -61,7 +66,7 @@ const PREVIEW_DEVICES = {
 } as const;
 type PreviewDevice = keyof typeof PREVIEW_DEVICES;
 
-export default function SectionPageBuilder({ initialContent, onSave, onChange, paletteTypes = DEFAULT_PALETTE }: SectionPageBuilderProps) {
+export default function SectionPageBuilder({ initialContent, onSave, onChange, paletteTypes = DEFAULT_PALETTE, products, comboPrice }: SectionPageBuilderProps) {
   const [hist, setHist] = useState<SectionHistory>(() => sectionHist.init(initialContent));
   const [selected, setSelected] = useState<string | null>(null);
   const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('desktop');
@@ -211,7 +216,7 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
           })}
         </div>
         <div style={{ flex: 1, overflow: 'auto', display: 'flex', justifyContent: 'center' }} onClick={() => setSelected(null)}>
-          <SectionPageRenderer content={content} edit={hooks} width={PREVIEW_DEVICES[previewDevice].width} />
+          <SectionPageRenderer content={content} edit={hooks} width={PREVIEW_DEVICES[previewDevice].width} products={products} comboPrice={comboPrice} />
         </div>
       </div>
       <aside style={{ borderLeft: '1px solid #e5e7eb', padding: 12, overflow: 'auto' }}>
