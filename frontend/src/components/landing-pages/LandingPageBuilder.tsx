@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, Plus, Trash2, Copy, GripVertical, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2, Clipboard, ClipboardPaste, Sparkles } from 'lucide-react';
-import { Block, BlockType, BlockStyle, StyleBreakpoint, BLOCK_LABELS, BLOCK_GROUPS, CONTAINER_TYPES, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS, THEME_COLOR_TOKEN_KEYS } from './types';
-import { LandingPageRenderer, LpProduct } from './LandingPageRenderer';
+import { Loader2, Plus, Trash2, Monitor, Smartphone, Tablet, ExternalLink, Redo2, Undo2, Clipboard, ClipboardPaste, Sparkles, History, RotateCcw } from 'lucide-react';
+import { Block, BlockType, BlockStyle, StyleBreakpoint, BLOCK_LABELS, BLOCK_GROUPS, defaultBlock, defaultTree, LandingPageTheme, THEME_TOKEN_LABELS, THEME_COLOR_TOKEN_KEYS } from './types';
+import { LandingPageRenderer, LpProduct, type LandingPageEditHooks } from './LandingPageRenderer';
 import { DevicePreviewFrame } from './DevicePreviewFrame';
-import { locateBlock, findBlock, updateBlockById, removeBlockById, duplicateBlockById, moveBlockTo, insertBlockAt as treeInsertBlockAt, type Location } from './blockTree';
+import { locateBlock, findBlock, updateBlockById, removeBlockById, duplicateBlockById, moveBlockTo, moveBlockUp, moveBlockDown, flattenTree, insertBlockAt as treeInsertBlockAt, type Location } from './blockTree';
 
 // Preview-only device widths. These never affect the stored tree or the public page — they just
 // change which pixel width the in-builder preview iframe renders at, so the existing mobile-base /
@@ -31,10 +31,6 @@ async function fn(action: string, body: Record<string, any> = {}) {
   if (data?.error) throw new Error(data.error);
   return data;
 }
-
-// Simplified block types allowed INSIDE a column/tab — kept small on purpose so the nested
-// editor stays usable; order-form/product-card/columns/tabs cannot nest inside themselves.
-const NESTABLE_TYPES: BlockType[] = ['text', 'image', 'button', 'iconbox', 'price', 'testimonial'];
 
 async function aiFn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-ai', { body: { action, ...body } });
@@ -388,51 +384,6 @@ function StyleFields({ block, breakpoint, theme, onChange }: { block: Block; bre
 // (e.g. drag/drop type validation). The palette itself renders BLOCK_GROUPS directly, below.
 const BLOCK_TYPES: BlockType[] = BLOCK_GROUPS.flatMap((g) => g.types);
 
-// One column (of a 'columns' block) or one tab (of a 'tabs' block)'s own block list, rendered
-// directly on the canvas right under its parent container — real drag-and-drop in, out, and
-// between columns/tabs (via blockTree.moveBlockTo), the same selectable/duplicate/remove rows as
-// top-level blocks, and the same single Content/Style panel once selected (no second-class nested
-// editing UI). `loc` identifies this column/tab for every drag/drop target below.
-function NestedColumn({ label, blocks, loc, selectedId, dragId, dragNewType, onSelect, onDragStartBlock, onDuplicate, onRemove, onDropNew, onDropExisting, onAddType }: {
-  label: string; blocks: Block[]; loc: Location; selectedId: string | null; dragId: string | null; dragNewType: BlockType | null;
-  onSelect: (id: string) => void; onDragStartBlock: (id: string) => void; onDuplicate: (id: string) => void; onRemove: (id: string) => void;
-  onDropNew: (loc: Location, beforeId: string | null) => void; onDropExisting: (loc: Location, beforeId: string | null) => void; onAddType: (type: BlockType, loc: Location) => void;
-}) {
-  const active = dragNewType ? NESTABLE_TYPES.includes(dragNewType) : !!dragId;
-  return (
-    <div className="space-y-1 rounded border border-dashed bg-background/60 p-1.5">
-      <p className="px-0.5 text-[10px] font-semibold text-muted-foreground">{label}</p>
-      {blocks.map((nb) => (
-        <div
-          key={nb.id}
-          draggable
-          onDragStart={(e) => { e.stopPropagation(); onDragStartBlock(nb.id); }}
-          onDragOver={(e) => { if (active) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; } }}
-          onDrop={(e) => { e.stopPropagation(); if (dragNewType) onDropNew(loc, nb.id); else if (dragId) onDropExisting(loc, nb.id); }}
-          onClick={(e) => { e.stopPropagation(); onSelect(nb.id); }}
-          className={`flex cursor-pointer items-center gap-1.5 rounded border bg-card p-1.5 text-xs ${selectedId === nb.id ? 'border-primary ring-1 ring-primary' : ''}`}
-        >
-          <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground" />
-          <span className="flex-1 truncate">{BLOCK_LABELS[nb.type]}</span>
-          <button onClick={(e) => { e.stopPropagation(); onDuplicate(nb.id); }} title="Duplicate"><Copy className="h-3.5 w-3.5 text-muted-foreground" /></button>
-          <button onClick={(e) => { e.stopPropagation(); onRemove(nb.id); }}><Trash2 className="h-3.5 w-3.5 text-destructive" /></button>
-        </div>
-      ))}
-      <div
-        onDragOver={(e) => { if (active) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; } }}
-        onDrop={(e) => { e.stopPropagation(); if (dragNewType) onDropNew(loc, null); else if (dragId) onDropExisting(loc, null); }}
-        className={`rounded border border-dashed px-1.5 py-1 text-center text-[10px] text-muted-foreground ${active ? 'border-primary bg-primary/5' : ''}`}
-      >
-        + টেনে আনুন
-      </div>
-      <select className="w-full rounded border px-1.5 py-1 text-[10px]" value="" onChange={(e) => { const t = e.target.value as BlockType; if (t) onAddType(t, loc); e.target.value = ''; }}>
-        <option value="" disabled>+ ব্লক যোগ করুন</option>
-        {NESTABLE_TYPES.map((t) => <option key={t} value={t}>{BLOCK_LABELS[t]}</option>)}
-      </select>
-    </div>
-  );
-}
-
 export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string; isAdmin: boolean; onBack: () => void }) {
   const { data, isLoading } = useQuery({ queryKey: ['landing-page', pageId], queryFn: () => fn('get', { id: pageId }) });
   const [title, setTitle] = useState('');
@@ -450,6 +401,17 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   // Simple linear undo/redo stack of prior tree snapshots (bounded, in-memory only — resets on reload).
   const [history, setHistory] = useState<Block[][]>([]);
   const [future, setFuture] = useState<Block[][]>([]);
+  // SEO fields (Phase 4 already built full backend support for these — title/meta/OG image/noindex
+  // flow through SSR into real <title>/<meta> tags on the public page — this is just the first UI
+  // surfacing them for editing).
+  const [seoTitle, setSeoTitle] = useState('');
+  const [seoDescription, setSeoDescription] = useState('');
+  const [ogImage, setOgImage] = useState('');
+  const [noindex, setNoindex] = useState(false);
+  // History / revisions panel (Phase 1 already built the full backend: revisions/revision/revision_restore).
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [revisions, setRevisions] = useState<Array<{ id: string; title: string; status: string; created_at: string }>>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
 
   useEffect(() => {
     if (!data) return;
@@ -458,6 +420,10 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     setTree(data.page.tree && data.page.tree.length ? data.page.tree : defaultTree());
     setComboPrice(data.page.combo_price != null ? String(data.page.combo_price) : '');
     setTheme(data.page.theme || {});
+    setSeoTitle(data.page.seo_title || '');
+    setSeoDescription(data.page.seo_description || '');
+    setOgImage(data.page.og_image || '');
+    setNoindex(!!data.page.noindex);
     setProducts((data.products || []).map((p: any) => ({ product_id: p.id, name_en: p.name_en, price: Number(p.price), quantity: p.quantity, display_price: p.display_price != null ? Number(p.display_price) : null })));
   }, [data]);
 
@@ -562,12 +528,103 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const save = async (publish?: 'publish' | 'unpublish') => {
     setSaving(true);
     try {
-      await fn('update', { id: pageId, title, tree, theme, combo_price: comboPrice === '' ? null : Number(comboPrice) });
+      await fn('update', {
+        id: pageId, title, tree, theme, combo_price: comboPrice === '' ? null : Number(comboPrice),
+        seo_title: seoTitle || null, seo_description: seoDescription || null, og_image: ogImage || null, noindex,
+      });
       await fn('set_products', { id: pageId, products: products.map((p, i) => ({ product_id: p.product_id, quantity: p.quantity, display_price: p.display_price, sort_order: i })) });
       if (publish) { const r = await fn(publish); setStatus(r.page.status); }
     } catch (e: any) {
       alert(e?.message || 'Could not save');
     } finally { setSaving(false); }
+  };
+
+  // Pre-publish audit (ধাপ ৯-এর অডিট, এখানে প্রয়োগ করা হলো): blocking issues stop a publish outright
+  // (no product attached, or no order-form anywhere on the page — via flattenTree, so one buried
+  // inside a column/tab still counts — makes the published page genuinely unsellable); warnings
+  // (empty SEO title/description, an image with no alt text) don't block, just prompt a confirm, since
+  // they hurt discoverability/accessibility but not the page's basic function.
+  const auditPage = (): { blocking: string[]; warnings: string[] } => {
+    const blocking: string[] = [];
+    const warnings: string[] = [];
+    const flat = flattenTree(tree);
+    if (!products.length) blocking.push('কোনো প্রোডাক্ট যুক্ত করা হয়নি');
+    if (!flat.some((b) => b.type === 'orderform')) blocking.push('পেজে কোনো অর্ডার ফর্ম ব্লক নেই');
+    if (!seoTitle.trim()) warnings.push('SEO টাইটেল খালি — ফেসবুক/গুগলে শেয়ার করলে পেজের টাইটেল দেখাবে');
+    if (!seoDescription.trim()) warnings.push('SEO বর্ণনা খালি');
+    const imagesNoAlt = flat.filter((b) => b.type === 'image' && !String(b.props?.alt || '').trim()).length;
+    if (imagesNoAlt > 0) warnings.push(`${imagesNoAlt}টি ছবিতে Alt text নেই (অ্যাক্সেসিবিলিটি/SEO-র জন্য ভালো)`);
+    return { blocking, warnings };
+  };
+
+  const publishWithAudit = () => {
+    const { blocking, warnings } = auditPage();
+    if (blocking.length) { alert('পাবলিশ করা যাচ্ছে না:\n\n- ' + blocking.join('\n- ')); return; }
+    if (warnings.length && !window.confirm('কিছু বিষয় অসম্পূর্ণ, তবুও পাবলিশ করতে চান?\n\n- ' + warnings.join('\n- '))) return;
+    save('publish');
+  };
+
+  // History / revisions panel — Phase 1 already built the full backend (revisions/revision/revision_restore,
+  // hash-deduped, capped at 30/page). This wires a minimal list+restore UI to it for the first time.
+  const openHistory = async () => {
+    setHistoryOpen(true);
+    setHistoryBusy(true);
+    try { const r = await fn('revisions', { id: pageId }); setRevisions(r.revisions || []); }
+    catch (e: any) { toast.error(e?.message || 'হিস্ট্রি লোড করা যায়নি'); }
+    finally { setHistoryBusy(false); }
+  };
+  const restoreRevision = async (revisionId: string) => {
+    if (!window.confirm('এই ভার্সনে ফিরে যেতে চান? বর্তমান অবস্থাও হিস্ট্রিতে থেকে যাবে, পরে চাইলে আবার ফিরে আসা যাবে।')) return;
+    setHistoryBusy(true);
+    try {
+      const r = await fn('revision_restore', { id: revisionId });
+      withHistory(() => r.page.tree || []);
+      setTheme(r.page.theme || {});
+      setComboPrice(r.page.combo_price != null ? String(r.page.combo_price) : '');
+      setSelectedId(null);
+      setHistoryOpen(false);
+      toast.success('পুরনো ভার্সন ফিরিয়ে আনা হয়েছে — এখনো Save/Publish করা হয়নি, Undo করে বাতিলও করা যাবে');
+    } catch (e: any) {
+      toast.error(e?.message || 'রিস্টোর করা যায়নি');
+    } finally { setHistoryBusy(false); }
+  };
+
+  // Unified edit-hooks object consumed by the shared LandingPageRenderer (built in Phase 3) so the
+  // canvas below is a single live, editable instance of the exact same renderer the public page uses
+  // -- not a second, parallel block-list UI. Selection/duplicate/delete/move-up/down/inline-text-edit
+  // and drag-and-drop (including into/out of/between nested columns and tabs) all resolve through
+  // blockTree's location-agnostic helpers, so a nested block behaves identically to a top-level one.
+  const editHooks: LandingPageEditHooks = {
+    selectedId,
+    onSelect: setSelectedId,
+    onAction: (id, action) => {
+      if (action === 'duplicate') duplicateBlock(id);
+      else if (action === 'delete') removeBlock(id);
+      else if (action === 'moveUp') withHistory((t) => moveBlockUp(t, id));
+      else if (action === 'moveDown') withHistory((t) => moveBlockDown(t, id));
+    },
+    onTextChange: (id, field, value) => {
+      const b = findBlock(tree, id);
+      if (!b) return;
+      updateBlock(id, { props: { ...b.props, [field]: value } });
+    },
+    dragId,
+    dragActive: !!dragId || !!dragNewType,
+    onDragStart: setDragId,
+    onDragEnd: () => setDragId(null),
+    // Drop so the dragged block/new-type lands immediately before `targetId`, at whatever
+    // container targetId itself currently lives in (top-level or nested) -- locateBlock resolves
+    // that location generically, so this one handler covers every drop target the renderer offers.
+    onDropBefore: (targetId) => {
+      const toLoc = locateBlock(tree, targetId) ?? { level: 'top' as const };
+      if (dragNewType) { insertBlockAt(dragNewType, toLoc, targetId); setDragNewType(null); }
+      else if (dragId) { moveBlock(dragId, toLoc, targetId); setDragId(null); }
+    },
+    onDropAtEnd: (containerId, key, index) => {
+      const loc: Location = { level: 'nested', containerId, key, index };
+      if (dragNewType) { insertBlockAt(dragNewType, loc, null); setDragNewType(null); }
+      else if (dragId) { moveBlock(dragId, loc, null); setDragId(null); }
+    },
   };
 
   // Keyboard shortcuts (Ctrl/Cmd+S save, Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo, Delete
@@ -600,13 +657,43 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         <a href={`/lp/${data.page.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary"><ExternalLink className="h-3 w-3" />/lp/{data.page.slug}</a>
         <Button size="sm" variant="ghost" disabled={!history.length} onClick={undo} title="Ctrl+Z"><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button size="sm" variant="ghost" disabled={!future.length} onClick={redo} title="Ctrl+Shift+Z"><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
+        <Button size="sm" variant="ghost" onClick={openHistory}><History className="mr-1 h-3.5 w-3.5" />History</Button>
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="outline" disabled={saving} onClick={() => save()}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save draft'}</Button>
           {status === 'published'
             ? <Button size="sm" variant="secondary" disabled={saving} onClick={() => save('unpublish')}>Unpublish</Button>
-            : <Button size="sm" disabled={saving} onClick={() => save('publish')}>Publish</Button>}
+            : <Button size="sm" disabled={saving} onClick={publishWithAudit}>Publish</Button>}
         </div>
       </div>
+
+      {historyOpen && (
+        <div className="rounded-lg border bg-card p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-sm font-semibold"><History className="h-4 w-4" />ভার্সন হিস্ট্রি</p>
+            <Button size="sm" variant="ghost" onClick={() => setHistoryOpen(false)}>বন্ধ করুন</Button>
+          </div>
+          {historyBusy ? (
+            <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>
+          ) : revisions.length ? (
+            <div className="max-h-64 space-y-1 overflow-auto">
+              {revisions.map((r, i) => (
+                <div key={r.id} className="flex items-center justify-between rounded border p-2 text-xs">
+                  <div>
+                    <span className="font-medium">{i === 0 ? 'সর্বশেষ' : `${i + 1} আগের ভার্সন`}</span>
+                    <span className="ml-2 text-muted-foreground">{new Date(r.created_at).toLocaleString('bn-BD')}</span>
+                    <span className="ml-2 rounded-full bg-muted px-1.5 py-0.5">{r.status === 'published' ? 'Published' : 'Draft'}</span>
+                  </div>
+                  <Button size="sm" variant="outline" className="h-7" disabled={historyBusy} onClick={() => restoreRevision(r.id)}>
+                    <RotateCcw className="mr-1 h-3 w-3" />Restore
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">এখনো কোনো পুরনো ভার্সন সংরক্ষিত হয়নি।</p>
+          )}
+        </div>
+      )}
 
       <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[220px_1fr_300px]">
         {/* Add block sidebar */}
@@ -662,57 +749,53 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
               </label>
             ))}
           </div>
+
+          {/* SEO — Phase 4 already built full backend support (SSR <title>/<meta>/OG tags on the
+              real public page, since Facebook/WhatsApp crawlers don't run JS); this is the first UI
+              surfacing those fields for editing. */}
+          <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">SEO</p>
+          <div className="space-y-1.5 px-1">
+            <Input className="h-8 text-xs" placeholder="SEO টাইটেল (খালি রাখলে পেজ টাইটেল ব্যবহার হবে)" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={200} />
+            <Textarea className="text-xs" placeholder="SEO বর্ণনা (মেটা ডেসক্রিপশন)" value={seoDescription} onChange={(e) => setSeoDescription(e.target.value)} rows={2} maxLength={500} />
+            <Input className="h-8 text-xs" placeholder="OG image URL (শেয়ার করলে যে ছবি দেখাবে)" value={ogImage} onChange={(e) => setOgImage(e.target.value)} maxLength={500} />
+            <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <input type="checkbox" checked={noindex} onChange={(e) => setNoindex(e.target.checked)} />
+              সার্চ ইঞ্জিনে ইনডেক্স হবে না (noindex)
+            </label>
+          </div>
         </div>
 
-        {/* Canvas */}
-        <div className="min-w-0 space-y-1 overflow-auto rounded-lg border bg-muted/20 p-2">
-          {tree.map((b) => (
-            <div key={b.id}>
-              <div
-                draggable
-                onDragStart={() => setDragId(b.id)}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; }}
-                onDrop={() => {
-                  if (dragNewType) { insertBlockAt(dragNewType, { level: 'top' }, b.id); setDragNewType(null); }
-                  else if (dragId) { moveBlock(dragId, { level: 'top' }, b.id); }
-                  setDragId(null);
-                }}
-                onClick={() => setSelectedId(b.id)}
-                className={`flex cursor-pointer items-center gap-2 rounded-md border bg-card p-2 text-sm ${selectedId === b.id ? 'border-primary ring-1 ring-primary' : ''}`}
-              >
-                <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
-                <span className="flex-1 truncate">{BLOCK_LABELS[b.type]}{CONTAINER_TYPES.includes(b.type) ? ' 🧩' : ''}</span>
-                <button onClick={(e) => { e.stopPropagation(); duplicateBlock(b.id); }} title="Duplicate"><Copy className="h-4 w-4 text-muted-foreground" /></button>
-                <button onClick={(e) => { e.stopPropagation(); removeBlock(b.id); }}><Trash2 className="h-4 w-4 text-destructive" /></button>
-              </div>
-              {b.type === 'columns' && (
-                <div className="ml-4 mt-1 grid gap-2 border-l-2 pl-2" style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, (b.props.columns || []).length))},1fr)` }}>
-                  {(b.props.columns || []).map((col: { blocks: Block[] }, ci: number) => (
-                    <NestedColumn key={ci} label={`কলাম ${ci + 1}`} blocks={col.blocks || []} loc={{ level: 'nested', containerId: b.id, key: 'columns', index: ci }}
-                      selectedId={selectedId} dragId={dragId} dragNewType={dragNewType}
-                      onSelect={setSelectedId} onDragStartBlock={setDragId} onDuplicate={duplicateBlock} onRemove={removeBlock}
-                      onDropNew={(loc, beforeId) => { if (dragNewType) { insertBlockAt(dragNewType, loc, beforeId); setDragNewType(null); } }}
-                      onDropExisting={(loc, beforeId) => { if (dragId) { moveBlock(dragId, loc, beforeId); setDragId(null); } }}
-                      onAddType={(type, loc) => insertBlockAt(type, loc, null)} />
-                  ))}
-                </div>
-              )}
-              {b.type === 'tabs' && (
-                <div className="ml-4 mt-1 space-y-2 border-l-2 pl-2">
-                  {(b.props.tabs || []).map((tab: { label: string; blocks: Block[] }, ti: number) => (
-                    <NestedColumn key={ti} label={`ট্যাব: ${tab.label}`} blocks={tab.blocks || []} loc={{ level: 'nested', containerId: b.id, key: 'tabs', index: ti }}
-                      selectedId={selectedId} dragId={dragId} dragNewType={dragNewType}
-                      onSelect={setSelectedId} onDragStartBlock={setDragId} onDuplicate={duplicateBlock} onRemove={removeBlock}
-                      onDropNew={(loc, beforeId) => { if (dragNewType) { insertBlockAt(dragNewType, loc, beforeId); setDragNewType(null); } }}
-                      onDropExisting={(loc, beforeId) => { if (dragId) { moveBlock(dragId, loc, beforeId); setDragId(null); } }}
-                      onAddType={(type, loc) => insertBlockAt(type, loc, null)} />
-                  ))}
-                </div>
-              )}
+        {/* Canvas — a single live, directly-editable instance of the same LandingPageRenderer the
+            public page uses (wrapped in DevicePreviewFrame for a genuine per-breakpoint preview),
+            not a separate block-list UI plus a second read-only preview. Click a block to select it,
+            click text to edit it in place, drag to reorder (including into/out of/between nested
+            columns and tabs) -- all via the editHooks object built above. */}
+        <div className="min-w-0 space-y-2 overflow-auto rounded-lg border bg-muted/20 p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <p className="text-xs font-semibold text-muted-foreground">ক্যানভাস — ক্লিক করে সিলেক্ট করুন, টেক্সটে ক্লিক করে সরাসরি লিখুন, টেনে এনে সাজান</p>
+            <div className="flex gap-1">
+              {(Object.keys(PREVIEW_DEVICES) as PreviewDevice[]).map((d) => {
+                const Icon = PREVIEW_DEVICES[d].icon;
+                return (
+                  <Button key={d} type="button" size="sm" variant={previewDevice === d ? 'default' : 'outline'} className="h-7 px-2" title={PREVIEW_DEVICES[d].label} onClick={() => setPreviewDevice(d)}>
+                    <Icon className="h-3.5 w-3.5" />
+                  </Button>
+                );
+              })}
             </div>
-          ))}
-          {/* Drop zone for appending a new block (or promoting a nested one back out) at the very
-              end of the top-level page via drag. */}
+          </div>
+          {/* The renderer's own `.lp-root` wrapper already calls edit.onSelect(null) on an empty-canvas
+              click (see LandingPageRenderer) -- that's inside the iframe DevicePreviewFrame portals
+              into, so deselection works correctly even though iframe clicks don't bubble out to here. */}
+          <div className="mx-auto w-fit">
+            <DevicePreviewFrame width={PREVIEW_DEVICES[previewDevice].width} height={PREVIEW_DEVICES[previewDevice].height}>
+              <LandingPageRenderer tree={tree} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} slug={data.page.slug} theme={theme} edit={editHooks} />
+            </DevicePreviewFrame>
+          </div>
+          {/* Top-level "append at end" drop zone -- outside the shared renderer (which only offers
+              onDropBefore an existing block, or onDropAtEnd inside a specific nested container), so
+              this is the one place a brand-new block or a promoted-out nested block can be dropped
+              past the very last top-level block. */}
           <div
             onDragOver={(e) => { if (dragNewType || dragId) { e.preventDefault(); e.dataTransfer.dropEffect = dragNewType ? 'copy' : 'move'; } }}
             onDrop={() => {
@@ -723,24 +806,6 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
             className={`rounded-md border border-dashed p-2 text-center text-xs text-muted-foreground ${dragNewType || dragId ? 'border-primary bg-primary/5' : ''}`}
           >
             + এখানে টেনে এনে শেষে যোগ করুন
-          </div>
-          <div className="mt-4 rounded-lg border-2 border-dashed p-2">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-              <p className="text-xs font-semibold text-muted-foreground">Live preview</p>
-              <div className="flex gap-1">
-                {(Object.keys(PREVIEW_DEVICES) as PreviewDevice[]).map((d) => {
-                  const Icon = PREVIEW_DEVICES[d].icon;
-                  return (
-                    <Button key={d} type="button" size="sm" variant={previewDevice === d ? 'default' : 'outline'} className="h-7 px-2" title={PREVIEW_DEVICES[d].label} onClick={() => setPreviewDevice(d)}>
-                      <Icon className="h-3.5 w-3.5" />
-                    </Button>
-                  );
-                })}
-              </div>
-            </div>
-            <DevicePreviewFrame width={PREVIEW_DEVICES[previewDevice].width} height={PREVIEW_DEVICES[previewDevice].height}>
-              <LandingPageRenderer tree={tree} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} slug={data.page.slug} theme={theme} />
-            </DevicePreviewFrame>
           </div>
         </div>
 
