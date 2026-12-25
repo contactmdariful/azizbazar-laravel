@@ -69,10 +69,18 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   // (the sidebar's own "New Page" quick-link) used to open the old flat-block picker; it opens
   // this one instead now, since a fresh page should always start from Zabely's own template set.
   const [creatingV2Picker, setCreatingV2Picker] = useState(searchParams.get('new') === '1');
-  const createV2 = async (content?: SectionPageContent, title?: string) => {
+  const createV2 = async (content?: SectionPageContent, title?: string, productId?: string) => {
     setCreatingV2(true);
     try {
       const r = await fn('create', { title: title || 'নতুন পেজ', mode: 'builder2', tree: content || freshSectionPage() });
+      // Zabely parity: its "New landing page" dialog lets you pick a product up front, in the same
+      // screen as the name/template. This app's v2 pages support many products per page (managed in
+      // the builder's own Products panel), so rather than narrowing that to one page-level field, an
+      // optional product chosen here is simply pre-attached via the same `set_products` action the
+      // Products panel itself calls -- it shows up already attached the moment the builder opens.
+      if (productId) {
+        try { await fn('set_products', { id: r.page.id, products: [{ product_id: productId, quantity: 1 }] }); } catch { /* non-fatal: page is still created, product can be added in the builder */ }
+      }
       setCreatingV2Picker(false);
       refetch();
       setEditingModeOverride('builder2');
@@ -197,7 +205,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
       {creatingV2Picker && (
         <div className="space-y-2">
-          <SectionTemplatePicker onPick={(content, title) => createV2(content, title)} busy={creatingV2} />
+          <SectionTemplatePicker onPick={(content, title, productId) => createV2(content, title, productId)} busy={creatingV2} />
           {isAdmin && (
             <button type="button" className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => { setCreatingV2Picker(false); setCreating(true); }}>
               অথবা পুরাতন ব্লক-এডিটর থেকে শুরু করুন (AI দিয়ে পেজ তৈরি করতে)

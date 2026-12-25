@@ -25,10 +25,13 @@ export default function AdminLandingTemplates() {
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
 
-  const onPick = async (content: SectionPageContent, title: string) => {
+  const onPick = async (content: SectionPageContent, title: string, productId?: string) => {
     setBusy(true);
     try {
       const r = await fn('create', { title, mode: 'builder2', tree: content });
+      if (productId) {
+        try { await fn('set_products', { id: r.page.id, products: [{ product_id: productId, quantity: 1 }] }); } catch { /* non-fatal */ }
+      }
       nav(`/admin/landing-pages?edit=${r.page.id}`);
     } catch (e: any) {
       alert(e?.message || 'পেজ তৈরি করা যায়নি');

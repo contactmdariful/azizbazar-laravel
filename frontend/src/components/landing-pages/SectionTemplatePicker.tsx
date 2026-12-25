@@ -5,13 +5,32 @@
 // or pick one, so "Use" hands the freshly-built SectionPageContent straight back to the caller, which
 // creates the page via the existing `create` action (mode: 'builder2').
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, Monitor, Plus, Smartphone, X } from 'lucide-react';
 import { ScaledSectionPreview, MOCK_SECTION_PRODUCT } from './ScaledSectionPreview';
 import { SECTION_TEMPLATES, SECTION_BLANK_TEMPLATE, contentFromSectionTemplate, sectionTemplatePreview, type SectionTemplate } from './sectionTemplates';
 import SectionPageRenderer from './SectionPageRenderer';
 import type { SectionPageContent } from './sectionModel';
+
+// Same product list the in-editor "Products" panel (SectionPageBuilderPage) already fetches --
+// reused here so a product can be attached up front at creation time, matching Zabely's single
+// "New landing page" dialog (name + product + template all on one screen) instead of only being
+// offered after opening the builder.
+function useLpProductCatalog() {
+  return useQuery({
+    queryKey: ['lp-catalog'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('products').select('id, name_en, price, is_active').eq('is_active', true).order('name_en');
+      if (error) throw error;
+      return (data || []) as Array<{ id: string; name_en: string; price: number }>;
+    },
+  });
+}
 
 function TemplatePreviewModal({ template, onClose, onUse }: { template: SectionTemplate; onClose: () => void; onUse: (t: SectionTemplate) => void }) {
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
@@ -44,22 +63,36 @@ function TemplatePreviewModal({ template, onClose, onUse }: { template: SectionT
   );
 }
 
-export function SectionTemplatePicker({ onPick, busy }: { onPick: (content: SectionPageContent, title: string) => void; busy?: boolean }) {
+export function SectionTemplatePicker({ onPick, busy }: { onPick: (content: SectionPageContent, title: string, productId?: string) => void; busy?: boolean }) {
   const [picking, setPicking] = useState<SectionTemplate | null>(null);
   const [previewing, setPreviewing] = useState<SectionTemplate | null>(null);
   const [title, setTitle] = useState('');
+  const [productId, setProductId] = useState('');
+  const { data: products } = useLpProductCatalog();
   const all = [...SECTION_TEMPLATES, SECTION_BLANK_TEMPLATE];
 
   const confirmPick = () => {
     if (!picking) return;
-    onPick(contentFromSectionTemplate(picking.slug), title.trim() || picking.name);
+    onPick(contentFromSectionTemplate(picking.slug), title.trim() || picking.name, productId || undefined);
   };
 
   if (picking) {
     return (
       <div className="space-y-3 rounded-lg border p-4">
         <p className="text-sm text-muted-foreground">টেমপ্লেট: <span className="font-medium text-foreground">{picking.name}</span> — এটি শুধু একটি শুরুর পয়েন্ট, তৈরির পর বিল্ডারে গিয়ে প্রতিটি সেকশন সম্পূর্ণ এডিট করা যাবে।</p>
-        <Input placeholder="পেজের শিরোনাম" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <div>
+          <Label>পেজের শিরোনাম</Label>
+          <Input placeholder="পেজের শিরোনাম" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        <div>
+          <Label>প্রোডাক্ট <span className="font-normal text-muted-foreground">(ঐচ্ছিক — পরে বিল্ডার থেকেও যোগ/পরিবর্তন করা যাবে)</span></Label>
+          <Select value={productId} onValueChange={setProductId}>
+            <SelectTrigger><SelectValue placeholder="একটি প্রোডাক্ট বেছে নিন" /></SelectTrigger>
+            <SelectContent>
+              {(products || []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name_en}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="flex gap-2">
           <Button disabled={busy} onClick={confirmPick}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'তৈরি করুন'}</Button>
           <Button variant="ghost" disabled={busy} onClick={() => setPicking(null)}>ফিরে যান</Button>

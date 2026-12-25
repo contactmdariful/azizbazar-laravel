@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // The "Templates" sidebar item under Landing Pages used to open a dedicated page for the old v1
 // template catalog (templates_list / create_from_template). That catalog's rows were deleted
@@ -17,7 +18,20 @@ beforeAll(() => {
 });
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke } } }));
+// The new product selector on the "picking" confirm step (SectionTemplatePicker) fetches a plain
+// product list via supabase.from('products')... — a chainable stub that always resolves to an
+// empty list is enough here; these tests aren't about that selector's contents.
+const productsChain: any = {
+  select: () => productsChain,
+  eq: () => productsChain,
+  order: () => Promise.resolve({ data: [], error: null }),
+};
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke }, from: () => productsChain } }));
+
+const renderWithProviders = (ui: React.ReactElement) => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+};
 
 const navigate = vi.fn();
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
@@ -32,7 +46,7 @@ beforeEach(() => { invoke.mockReset(); navigate.mockReset(); });
 
 describe('Admin "Templates" page (landing pages)', () => {
   it('shows the current (v2) template catalog instead of the retired v1 one', () => {
-    render(<AdminLandingTemplates />);
+    renderWithProviders(<AdminLandingTemplates />);
     expect(screen.queryByText('এখনো কোনো টেমপ্লেট নেই।')).not.toBeInTheDocument();
     expect(screen.getByText('Clean Classic')).toBeInTheDocument();
     expect(screen.getByText('Blank', { selector: 'p' })).toBeInTheDocument();
@@ -40,7 +54,7 @@ describe('Admin "Templates" page (landing pages)', () => {
 
   it('creates a builder2 page from a picked template and navigates to its editor', async () => {
     invoke.mockResolvedValue({ data: { page: { id: 'tpl-page-1' } }, error: null });
-    render(<AdminLandingTemplates />);
+    renderWithProviders(<AdminLandingTemplates />);
     fireEvent.click(screen.getByText('Clean Classic'));
     fireEvent.click(await screen.findByRole('button', { name: 'তৈরি করুন' }));
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/admin/landing-pages?edit=tpl-page-1'));

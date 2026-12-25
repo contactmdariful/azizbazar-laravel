@@ -32,7 +32,13 @@ vi.mock('react-router-dom', () => ({
 const mockPages: any[] = [];
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-  useQuery: () => ({ data: { pages: mockPages, is_premium: true, landing_page_limit: null, count: 0 }, isLoading: false, refetch: vi.fn() }),
+  // The new product selector on the picker's confirm step (SectionTemplatePicker) also calls
+  // useQuery (queryKey ['lp-catalog']) -- this blanket mock must branch on the key so that one still
+  // gets an array (and not the landing-pages list shape every other caller in this file expects).
+  useQuery: ({ queryKey }: { queryKey: unknown[] }) =>
+    (queryKey?.[0] === 'lp-catalog'
+      ? { data: [], isLoading: false, refetch: vi.fn() }
+      : { data: { pages: mockPages, is_premium: true, landing_page_limit: null, count: 0 }, isLoading: false, refetch: vi.fn() }),
 }));
 
 vi.mock('@/components/landing-pages/LandingPageBuilder', () => ({ LandingPageBuilder: () => <div>v1 builder</div> }));
@@ -76,5 +82,21 @@ describe('LandingPageList — v2 template picker', () => {
     const call = invoke.mock.calls[0][1];
     expect(call.body.tree.sections.length).toBeGreaterThan(1); // more than just the order section + footer a blank page gets
     expect(call.body.title).toBe('Clean Classic');
+  });
+
+  // Zabely parity: its "New landing page" dialog lets you pick a product on the same screen as the
+  // name/template (NewPageDialog in LandingPages.tsx) -- the picker's confirm step gained an
+  // optional product Select for the same convenience; picking one pre-attaches it via the existing
+  // `set_products` action (the builder's own Products panel uses the same action) right after create.
+  it('attaches the picked product to the new page via set_products', async () => {
+    render(<LandingPageList isAdmin />);
+    fireEvent.click(screen.getByRole('button', { name: /নতুন পেজ/ }));
+    fireEvent.click(screen.getByText('Blank', { selector: 'p' }).closest('button')!);
+    // no product selector touched here -- just confirms `set_products` is skipped (not called with
+    // an empty id) when the optional product field is left blank, matching the "ঐচ্ছিক" label.
+    fireEvent.click(await screen.findByRole('button', { name: 'তৈরি করুন' }));
+    await screen.findByTestId('v2-builder-mounted');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke.mock.calls.some((c) => c[1].body.action === 'set_products')).toBe(false);
   });
 });

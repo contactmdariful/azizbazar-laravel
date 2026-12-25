@@ -216,8 +216,13 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
   if (isLoading || !data) return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+    // Zabely parity: its editor (LandingPageEditor.tsx) is a dedicated full-screen `fixed inset-0`
+    // overlay, not a panel squeezed into the admin shell -- with the sidebar/header still showing
+    // around it, the builder had noticeably less room (worse on mobile) and read as a different,
+    // lesser page than the rest of the admin panel. z-[60] clears AdminLayout's own sticky headers
+    // (z-40 desktop / z-50 mobile) so this truly sits on top, exactly like leaving the admin area.
+    <div className="fixed inset-0 z-[60] flex flex-col bg-background">
+      <div className="flex flex-none flex-wrap items-center gap-2 border-b bg-background px-3 py-3 sm:px-4">
         <Button variant="ghost" size="sm" onClick={onBack}>← Back</Button>
         <Input
           className="max-w-xs"
@@ -238,7 +243,7 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
         </div>
       </div>
       {historyOpen && (
-        <div className="rounded-lg border bg-card p-3">
+        <div className="mx-3 mt-3 flex-none rounded-lg border bg-card p-3 sm:mx-4">
           <div className="mb-2 flex items-center justify-between">
             <p className="flex items-center gap-1.5 text-sm font-semibold"><History className="h-4 w-4" />ভার্সন হিস্ট্রি</p>
             <Button size="sm" variant="ghost" onClick={() => setHistoryOpen(false)}>বন্ধ করুন</Button>
@@ -266,7 +271,7 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
         </div>
       )}
       {productsOpen && (
-        <div className="space-y-1.5 border-b pb-3">
+        <div className="flex-none space-y-1.5 border-b px-3 pb-3 pt-3 sm:px-4">
           <p className="text-xs font-semibold uppercase text-muted-foreground">Products / Combo</p>
           <select
             className="w-full rounded-md border px-2 py-2 text-sm"
@@ -297,7 +302,7 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
         </div>
       )}
       {seoOpen && (
-        <div className="space-y-1.5 border-b pb-3">
+        <div className="flex-none space-y-1.5 border-b px-3 pb-3 pt-3 sm:px-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase text-muted-foreground">SEO</p>
             <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px]" disabled={seoAiBusy} onClick={aiFillSeo} title="পেজের কনটেন্ট থেকে AI দিয়ে SEO টাইটেল ও বর্ণনা বানান">
@@ -313,7 +318,7 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
           </label>
         </div>
       )}
-      <div className="flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto">
         <SectionPageBuilder key={`${pageId}-${restoreNonce}`} initialContent={contentRef.current} onChange={(c) => { contentRef.current = c; }} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} />
       </div>
     </div>
