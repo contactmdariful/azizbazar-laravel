@@ -29,6 +29,29 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** A generic add/edit/remove list editor for the three array-valued widget props this slice
+ *  covers (icon-list's items, faq's items, gallery's images). Always commits the *whole* array
+ *  back in one onProp call (path is just the array's own prop name, e.g. "items") rather than a
+ *  dotted per-field path -- simpler than threading array-index paths through every keystroke, and
+ *  setSectionProps/setByPath already treats a path with no dots as a plain whole-value set. */
+function ListField<T>({ label, items, render, empty, addLabel, onChange }: {
+  label: string; items: T[]; render: (item: T, onEdit: (next: T) => void) => ReactNode; empty: T; addLabel: string; onChange: (next: T[]) => void;
+}) {
+  return (
+    <Field label={label}>
+      <div style={{ display: 'grid', gap: 8 }}>
+        {items.map((it, i) => (
+          <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+            <div style={{ flex: 1, display: 'grid', gap: 4 }}>{render(it, (next) => onChange(items.map((x, j) => (j === i ? next : x))))}</div>
+            <button type="button" title="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))} style={{ flex: 'none' }}>✕</button>
+          </div>
+        ))}
+      </div>
+      <button type="button" style={{ marginTop: 6 }} onClick={() => onChange([...items, empty])}>{addLabel}</button>
+    </Field>
+  );
+}
+
 export default function SectionInspector({ content, selectedId, onProp }: SectionInspectorProps) {
   if (!selectedId) return <p style={muted}>Select something on the canvas to edit its settings.</p>;
   const found = findSectionWidget(content, selectedId);
@@ -116,6 +139,44 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
           <Field label="Place / title"><input style={input} value={w.props.place || ''} onChange={set('place')} /></Field>
           <Field label="Photo URL (optional)"><input style={input} value={w.props.image || ''} onChange={set('image')} /></Field>
         </>
+      );
+    case 'icon-list':
+      return (
+        <ListField
+          label="Items"
+          items={(w.props.items || []) as { text?: string }[]}
+          empty={{ text: '' }}
+          addLabel="+ Add item"
+          onChange={(next) => onProp(w.id, 'items', next)}
+          render={(it, onEdit) => <input style={input} placeholder="Item text" value={it.text || ''} onChange={(e) => onEdit({ ...it, text: e.target.value })} />}
+        />
+      );
+    case 'faq':
+      return (
+        <ListField
+          label="Questions"
+          items={(w.props.items || []) as { q?: string; a?: string }[]}
+          empty={{ q: '', a: '' }}
+          addLabel="+ Add question"
+          onChange={(next) => onProp(w.id, 'items', next)}
+          render={(it, onEdit) => (
+            <>
+              <input style={input} placeholder="Question" value={it.q || ''} onChange={(e) => onEdit({ ...it, q: e.target.value })} />
+              <textarea style={input} rows={2} placeholder="Answer" value={it.a || ''} onChange={(e) => onEdit({ ...it, a: e.target.value })} />
+            </>
+          )}
+        />
+      );
+    case 'gallery':
+      return (
+        <ListField
+          label="Images (URLs)"
+          items={(w.props.images || []) as string[]}
+          empty=""
+          addLabel="+ Add image"
+          onChange={(next) => onProp(w.id, 'images', next)}
+          render={(src, onEdit) => <input style={input} placeholder="https://..." value={src} onChange={(e) => onEdit(e.target.value)} />}
+        />
       );
     default:
       return <p style={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;

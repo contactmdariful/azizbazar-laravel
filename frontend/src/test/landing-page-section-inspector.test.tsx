@@ -101,9 +101,44 @@ describe('SectionInspector', () => {
     expect(onProp).toHaveBeenCalledWith('w1', 'place', 'চট্টগ্রাম');
   });
 
+  it('icon-list: can edit an item\'s text, add a new (empty) item, and remove an item', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'icon-list', { items: [{ text: 'প্রথম' }, { text: 'দ্বিতীয়' }] })])])]);
+    const { container } = render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('প্রথম'), { target: { value: 'নতুন প্রথম' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ text: 'নতুন প্রথম' }, { text: 'দ্বিতীয়' }]);
+
+    fireEvent.click(screen.getByText('+ Add item'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ text: 'প্রথম' }, { text: 'দ্বিতীয়' }, { text: '' }]);
+
+    const removeButtons = container.querySelectorAll('[title="Remove"]');
+    fireEvent.click(removeButtons[0]);
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ text: 'দ্বিতীয়' }]);
+  });
+
+  it('faq: each item has its own question and answer fields that commit independently', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'faq', { items: [{ q: 'দাম কত?', a: '৫০০ টাকা' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('দাম কত?'), { target: { value: 'ডেলিভারি কতদিনে?' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ q: 'ডেলিভারি কতদিনে?', a: '৫০০ টাকা' }]);
+    fireEvent.change(screen.getByDisplayValue('৫০০ টাকা'), { target: { value: '৩ দিন' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ q: 'দাম কত?', a: '৩ দিন' }]);
+  });
+
+  it('gallery: adding an image appends an empty URL slot, editing one updates just that slot', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'gallery', { images: ['a.jpg'] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.click(screen.getByText('+ Add image'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'images', ['a.jpg', '']);
+    fireEvent.change(screen.getByDisplayValue('a.jpg'), { target: { value: 'b.jpg' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'images', ['b.jpg']);
+  });
+
   it('a widget type with no inspector fields yet shows a named "not built yet" placeholder', () => {
-    const c = page([section('s1', [col('c1', 12, [widget('w1', 'faq', {})])])]);
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'compare', {})])])]);
     render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);
-    expect(screen.getByText(/FAQ.*aren't built yet/)).toBeTruthy();
+    expect(screen.getByText(/Before.*After.*aren't built yet/)).toBeTruthy();
   });
 });
