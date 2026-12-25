@@ -59,6 +59,48 @@ describe('SectionInspector', () => {
     expect(onProp).toHaveBeenCalledWith('w1', 'href', '01700000000');
   });
 
+  it('spacer: editing the height field commits a number, not a string', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'spacer', { h: 32 })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('32'), { target: { value: '80' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'h', 80);
+  });
+
+  it('badge: editing the text field commits it', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'badge', { text: 'নতুন' })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('নতুন'), { target: { value: 'সীমিত সময়' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'text', 'সীমিত সময়');
+  });
+
+  it('icon-box: editing title, text and layout all commit the right props', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'icon-box', { title: 'শিরোনাম', text: 'বিবরণ', layout: 'column' })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('শিরোনাম'), { target: { value: 'নতুন শিরোনাম' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'title', 'নতুন শিরোনাম');
+    fireEvent.change(screen.getByDisplayValue('বিবরণ'), { target: { value: 'নতুন বিবরণ' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'text', 'নতুন বিবরণ');
+    fireEvent.change(screen.getByText('Stacked (icon above text)').closest('select')!, { target: { value: 'row' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'layout', 'row');
+  });
+
+  it('review: editing the quote, stars, name, place and photo URL all commit the right props', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'review', { text: 'চমৎকার সেবা', stars: 5, name: 'রাকিব', place: 'ঢাকা', image: '' })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('চমৎকার সেবা'), { target: { value: 'দুর্দান্ত পণ্য' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'text', 'দুর্দান্ত পণ্য');
+    fireEvent.change(screen.getByDisplayValue('5'), { target: { value: '4' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'stars', 4);
+    fireEvent.change(screen.getByDisplayValue('রাকিব'), { target: { value: 'করিম' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'name', 'করিম');
+    fireEvent.change(screen.getByDisplayValue('ঢাকা'), { target: { value: 'চট্টগ্রাম' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'place', 'চট্টগ্রাম');
+  });
+
   it('a widget type with no inspector fields yet shows a named "not built yet" placeholder', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'faq', {})])])]);
     render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);

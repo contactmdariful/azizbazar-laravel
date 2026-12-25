@@ -51,9 +51,15 @@ export default function SectionPageBuilder({ initialContent, onSave, paletteType
 
   const onSelect = useCallback((id: string) => setSelected(id), []);
 
-  const onText = useCallback((widgetId: string, path: string, value: string) => {
+  // Generalized prop setter -- `value` is `unknown` so the Settings panel can commit a number
+  // (spacer height), not just the plain strings the canvas's own inline text editing ever produces.
+  // SectionEditHooks.onText itself is typed to take only a string; a function whose own parameter
+  // is unknown still satisfies that narrower contract (it accepts every string too), so it's used
+  // for both without a second, separate handler.
+  const setProp = useCallback((widgetId: string, path: string, value: unknown) => {
     setHist((h) => sectionHist.push(h, setSectionProps(h.present, widgetId, path, value)));
   }, []);
+  const onText: SectionEditHooks['onText'] = setProp;
 
   const onAction = useCallback((id: string, action: 'up' | 'down' | 'dup' | 'del') => {
     setHist((h) => {
@@ -161,7 +167,7 @@ export default function SectionPageBuilder({ initialContent, onSave, paletteType
       </div>
       <aside style={{ borderLeft: '1px solid #e5e7eb', padding: 12, overflow: 'auto' }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 8 }}>Settings</div>
-        <SectionInspector content={content} selectedId={selected} onProp={onText} />
+        <SectionInspector content={content} selectedId={selected} onProp={setProp} />
       </aside>
     </div>
   );

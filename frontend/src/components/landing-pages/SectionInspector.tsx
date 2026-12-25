@@ -12,9 +12,9 @@ import { findSectionWidget, WIDGET_LABELS } from './sectionModel';
 export interface SectionInspectorProps {
   content: SectionPageContent;
   selectedId: string | null;
-  /** Commits a single prop of the given widget -- reuses the same (widgetId, path, value) shape as
-   *  SectionEditHooks.onText, since under the hood both just call setSectionProps. */
-  onProp: (widgetId: string, path: string, value: string) => void;
+  /** Commits a single prop of the given widget -- a thin wrapper over setSectionProps, so `value`
+   *  can be a number (a spacer's height) as well as the strings every other field here uses. */
+  onProp: (widgetId: string, path: string, value: unknown) => void;
 }
 
 const muted: CSSProperties = { fontSize: 12, color: '#6b7280' };
@@ -79,6 +79,44 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
         </>
       );
     }
+    case 'spacer':
+      return (
+        <Field label="Height (px)">
+          <input
+            type="number"
+            style={input}
+            value={w.props.h ?? 32}
+            onChange={(e) => onProp(w.id, 'h', e.target.value === '' ? 32 : Number(e.target.value))}
+          />
+        </Field>
+      );
+    case 'badge':
+      return <Field label="Badge text"><input style={input} value={w.props.text || ''} onChange={set('text')} /></Field>;
+    case 'icon-box':
+      return (
+        <>
+          <Field label="Title"><input style={input} value={w.props.title || ''} onChange={set('title')} /></Field>
+          <Field label="Text"><textarea style={input} rows={3} value={w.props.text || ''} onChange={set('text')} /></Field>
+          <Field label="Layout">
+            <select style={input} value={w.props.layout === 'row' ? 'row' : 'column'} onChange={set('layout')}>
+              <option value="column">Stacked (icon above text)</option>
+              <option value="row">Side by side</option>
+            </select>
+          </Field>
+        </>
+      );
+    case 'review':
+      return (
+        <>
+          <Field label="Quote"><textarea style={input} rows={4} value={w.props.text || ''} onChange={set('text')} /></Field>
+          <Field label="Stars (1-5)">
+            <input type="number" style={input} min={1} max={5} value={w.props.stars ?? 5} onChange={(e) => onProp(w.id, 'stars', e.target.value === '' ? 5 : Number(e.target.value))} />
+          </Field>
+          <Field label="Name"><input style={input} value={w.props.name || ''} onChange={set('name')} /></Field>
+          <Field label="Place / title"><input style={input} value={w.props.place || ''} onChange={set('place')} /></Field>
+          <Field label="Photo URL (optional)"><input style={input} value={w.props.image || ''} onChange={set('image')} /></Field>
+        </>
+      );
     default:
       return <p style={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;
   }
