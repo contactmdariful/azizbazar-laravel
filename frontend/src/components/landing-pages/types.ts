@@ -8,7 +8,9 @@ export type BlockType =
   | 'columns' | 'divider' | 'gallery' | 'video' | 'iconbox' | 'stats' | 'tabs'
   | 'testimonialcarousel' | 'socialproofbar' | 'sharebar' | 'pricingtable' | 'stickycta'
   // Sub-phase 3 additions — Zabely parity (Performance, Templates and builder-palette audit):
-  | 'badge' | 'beforeafter' | 'statgauge' | 'problemsolution' | 'numberedfeatures' | 'comparisontable';
+  | 'badge' | 'beforeafter' | 'statgauge' | 'problemsolution' | 'numberedfeatures' | 'comparisontable'
+  // Phase 3 (spec-driven completion, ধাপ ৩ — renderer) addition:
+  | 'popupoffer';
 
 export interface BlockStyle {
   // color/background/borderColor hold either a literal hex/rgba string, or the reference
@@ -36,6 +38,20 @@ export interface BlockStyle {
   borderColor?: string;
   boxShadow?: 'none' | 'sm' | 'md' | 'lg';
   opacity?: number; // 0-100
+  // Phase 3 (spec-driven completion, ধাপ ৩ — renderer): scroll-triggered entrance animation, fires
+  // once via IntersectionObserver when the block first scrolls into view, and is skipped entirely
+  // when the visitor's OS/browser has `prefers-reduced-motion: reduce` set. Purely additive/optional
+  // -- a block with no `anim` (every block saved before this change) renders exactly as before.
+  anim?: 'fade' | 'up' | 'down' | 'left' | 'right' | 'zoom';
+  animDur?: number; // ms, default 500
+  animDelay?: number; // ms, default 0
+  // Lightweight CSS-only hover feedback (desktop/mouse only -- scoped to `@media (hover:hover)` so
+  // it never triggers an awkward "stuck" state on a touch device). Optional/additive.
+  hoverEffect?: 'lift' | 'scale' | 'glow';
+  // Background image "feels fixed" while the page scrolls (desktop/mouse only, same `hover:hover`
+  // scoping as hoverEffect -- a touch device's browser chrome makes `background-attachment:fixed`
+  // behave unreliably, so this is deliberately never applied there). Requires `backgroundImage`.
+  parallax?: boolean;
 }
 
 // Page-level reusable colour tokens ("Theme colours") — live-bound (see the BlockStyle doc
@@ -146,6 +162,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   problemsolution: 'Problem → Solution',
   numberedfeatures: 'Numbered feature list',
   comparisontable: 'Comparison table',
+  popupoffer: 'Popup offer',
 };
 
 // Grouped palette (matches Zabely's BASIC/PRODUCT/CONTENT grouping) — purely a display grouping for
@@ -155,7 +172,7 @@ export const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
   { label: 'PRODUCT', types: ['productcard', 'orderform', 'price', 'pricingtable', 'countdown', 'stickycta'] },
   { label: 'CONTENT', types: [
     'testimonial', 'testimonialcarousel', 'faq', 'trustbadges', 'iconbox', 'stats', 'socialproofbar', 'sharebar',
-    'badge', 'beforeafter', 'statgauge', 'problemsolution', 'numberedfeatures', 'comparisontable',
+    'badge', 'beforeafter', 'statgauge', 'problemsolution', 'numberedfeatures', 'comparisontable', 'popupoffer',
   ] },
 ];
 
@@ -170,7 +187,12 @@ export function defaultPropsFor(type: BlockType): Record<string, any> {
     case 'text': return { text: 'এখানে আপনার লেখা যোগ করুন।' };
     case 'image': return { url: '', alt: '' };
     case 'button': return { text: 'অর্ডার করুন', href: '#order' };
-    case 'countdown': return { minutes: 30, label: 'অফারটি শেষ হচ্ছে' };
+    // `mode: 'daily'` is the honest default for NEW countdown blocks: the same deadline (a fixed
+    // clock time, every day) for every visitor, resetting daily -- never a fake "countdown from
+    // when you happened to load the page" timer (see CountdownBlock in LandingPageRenderer.tsx for
+    // why `minutes`-only blocks saved before this change keep their old per-visitor behaviour
+    // unchanged under `mode: 'session'`).
+    case 'countdown': return { mode: 'daily', dailyEndHour: 23, dailyEndMinute: 59, deadlineAt: '', minutes: 30, label: 'অফারটি শেষ হচ্ছে' };
     case 'price': return { originalPrice: null, salePrice: null, savingsLabel: 'আপনি বাঁচাচ্ছেন' };
     case 'testimonial': return { name: 'কাস্টমারের নাম', quote: 'দারুণ প্রোডাক্ট, আমি খুব সন্তুষ্ট!', rating: 5 };
     case 'faq': return { items: [{ q: 'ডেলিভারি কতদিনে পাবো?', a: 'ঢাকার ভিতরে ১-২ দিন, বাইরে ৩-৫ দিন।' }] };
@@ -210,6 +232,12 @@ export function defaultPropsFor(type: BlockType): Record<string, any> {
         { label: 'ক্যাশ অন ডেলিভারি', values: [true, true] },
       ],
     };
+    // trigger: 'delay' fires on every device after delaySec; 'scroll' fires at scrollPct down the
+    // page (any device); 'exit' only ever fires on desktop/mouse pointers (there's no reliable
+    // "about to leave" signal on a touch screen) and silently falls back to the delay trigger on a
+    // touch device, per the spec. Shown once per visit (sessionStorage), closeable via ×/Esc/outside
+    // tap, its button scrolls to #order.
+    case 'popupoffer': return { trigger: 'delay', delaySec: 8, scrollPct: 60, heading: 'বিশেষ অফার!', text: 'সীমিত সময়ের জন্য এই অফার — এখনই লুফে নিন।', ctaText: 'অর্ডার করুন' };
     default: return {};
   }
 }

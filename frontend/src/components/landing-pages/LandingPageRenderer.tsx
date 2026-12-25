@@ -1,6 +1,113 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Block, BlockStyle, LandingPageTheme } from './types';
+
+// ---- Phase 3 (spec-driven completion, ধাপ ৩ — renderer): edit-mode hooks ------------------
+//
+// LandingPageRenderer is -- and has been since the builder's "Live preview" panel was added --
+// the SAME component the public /lp/:slug page renders (see LandingPagePublic.tsx and
+// LandingPageBuilder.tsx's DevicePreviewFrame usage). What was missing, per the spec, was this
+// renderer itself exposing edit affordances (select / inline-edit-by-typing / duplicate-move-
+// delete / drag-and-drop) so a host component can let the admin click and type directly on the
+// rendered page instead of only on a separate side-panel form. `edit` is entirely optional and
+// additive: every prop here is undefined on the public page and on any existing caller, so public
+// rendering is byte-for-byte unchanged. Hooked up to LandingPageBuilder's admin canvas is Phase 5's
+// job (deliberately NOT done in this pass -- see the Phase 3 report for why).
+export interface LandingPageEditHooks {
+  selectedId: string | null;
+  /** Pass null to deselect (e.g. a click on empty canvas background). */
+  onSelect: (id: string | null) => void;
+  onAction: (id: string, action: 'duplicate' | 'delete' | 'moveUp' | 'moveDown') => void;
+  /** Called on blur of an inline-editable text field -- `field` is the block's props key that was edited. */
+  onTextChange: (id: string, field: string, value: string) => void;
+  dragId: string | null;
+  onDragStart: (id: string) => void;
+  onDragEnd: () => void;
+  /** Drop the currently-dragged block so it lands immediately before `targetId`, at whatever
+   *  container `targetId` itself lives in (top-level or nested) -- the host resolves this against
+   *  its own tree, this renderer only reports the gesture. */
+  onDropBefore: (targetId: string) => void;
+}
+
+/** Scroll-triggered entrance animation + prefers-reduced-motion, shared by every block. Fires once,
+ *  the first time the block's wrapper scrolls into view, then disconnects its observer. When the
+ *  visitor's OS/browser requests reduced motion, or no `anim` is set, the block is simply always
+ *  "in view" (shown immediately, no animation) -- this hook never hides content from anyone. */
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReduced(mq.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange); else mq.addListener?.(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange); else mq.removeListener?.(onChange);
+    };
+  }, []);
+  return reduced;
+}
+
+const ANIM_TRANSFORM: Record<NonNullable<BlockStyle['anim']>, string> = {
+  fade: 'none', up: 'translateY(18px)', down: 'translateY(-18px)', left: 'translateX(18px)', right: 'translateX(-18px)', zoom: 'scale(.92)',
+};
+
+/** Wraps a block's rendered content with its entrance-animation inline styles. No-op (renders
+ *  children untouched, no extra DOM wrapper needed beyond what the caller already provides via
+ *  `style`/`onRef`) when `anim` is unset. */
+function useEntranceAnim(anim: BlockStyle['anim'], dur = 500, delay = 0) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduced = usePrefersReducedMotion();
+  const [inView, setInView] = useState(!anim || reduced);
+  useEffect(() => {
+    if (!anim || reduced) { setInView(true); return; }
+    const el = ref.current; if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') { setInView(true); return; }
+    const obs = new IntersectionObserver((entries) => { if (entries[0]?.isIntersecting) { setInView(true); obs.disconnect(); } }, { threshold: 0.15 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [anim, reduced]);
+  const style: CSSProperties = anim && !reduced ? {
+    opacity: inView ? 1 : 0,
+    transform: inView ? 'none' : ANIM_TRANSFORM[anim],
+    transition: `opacity ${dur}ms ease ${delay}ms, transform ${dur}ms ease ${delay}ms`,
+  } : {};
+  return { ref, style };
+}
+
+/** True once the returned ref's element has scrolled into view at least once (stays true
+ *  afterwards). Used by the count-up widgets (Stats/StatGauge) so they animate on scroll like the
+ *  spec's "counter" widget, instead of always counting up immediately on mount regardless of
+ *  whether the visitor has scrolled anywhere near them yet. */
+function useInViewOnce<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') { setInView(true); return; }
+    const obs = new IntersectionObserver((entries) => { if (entries[0]?.isIntersecting) { setInView(true); obs.disconnect(); } }, { threshold: 0.3 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  return { ref, inView };
+}
+
+/** A span/heading/paragraph that becomes directly click-and-type editable when `onChange` is given
+ *  (editor mode) -- otherwise renders as plain, inert text (public mode). Commits on blur rather
+ *  than per-keystroke, so a value update flowing back down from the host's own state never fights
+ *  with an in-progress edit or moves the caret. */
+function EditableText({ value, onChange, as: Tag = 'span', className, placeholder }: { value: string; onChange?: (v: string) => void; as?: any; className?: string; placeholder?: string }) {
+  if (!onChange) return <Tag className={className}>{value || placeholder}</Tag>;
+  return (
+    <Tag
+      className={className}
+      contentEditable
+      suppressContentEditableWarning
+      data-lp-editable="true"
+      onClick={(e: any) => e.stopPropagation()}
+      onBlur={(e: any) => onChange(e.currentTarget.textContent ?? '')}
+    >{value || placeholder}</Tag>
+  );
+}
 
 export interface LpProduct {
   id: string;
@@ -61,11 +168,32 @@ export function styleToCss(s: BlockStyle = {}, theme?: LandingPageTheme): string
  *  is unchanged so pages saved before "tablet" existed keep rendering identically; tablet is a
  *  purely additive third level. Also accepts extra raw CSS (base/desktop) for blocks that need
  *  something styleToCss doesn't cover, e.g. grid-template-columns. */
+// Hover lift/scale/glow and background-parallax are both scoped to `(hover:hover) and
+// (pointer:fine)` -- real mouse/trackpad devices only -- so neither ever produces a "stuck" hover
+// state on a tap, and `background-attachment:fixed` (which touch browsers render unreliably) never
+// reaches a phone. Read only from the base style (not per-breakpoint) -- these are enhancement-only
+// fields, not something that needs a separate mobile/tablet/desktop value.
+function extraRulesFor(id: string, base: BlockStyle = {}): string {
+  const sel = `#lpblk-${id}`;
+  const out: string[] = [];
+  if (base.hoverEffect) {
+    const effect: Record<NonNullable<BlockStyle['hoverEffect']>, string> = {
+      lift: `${sel}:hover{transform:translateY(-4px);box-shadow:0 12px 24px rgba(0,0,0,.12)}`,
+      scale: `${sel}:hover{transform:scale(1.03)}`,
+      glow: `${sel}:hover{filter:drop-shadow(0 0 10px rgba(99,102,241,.55))}`,
+    };
+    out.push(`@media (hover:hover) and (pointer:fine){${sel}{transition:transform .25s ease,box-shadow .25s ease,filter .25s ease}${effect[base.hoverEffect]}}`);
+  }
+  if (base.parallax && base.backgroundImage) out.push(`@media (hover:hover) and (pointer:fine){${sel}{background-attachment:fixed}}`);
+  return out.join(' ');
+}
+
 function BlockStyleTag({ id, style, theme, extraBase, extraDesktop }: { id: string; style: Block['style']; theme?: LandingPageTheme; extraBase?: string; extraDesktop?: string }) {
   const css = [
     `#lpblk-${id}{${styleToCss(style.base, theme)}${extraBase ? ';' + extraBase : ''}}`,
     style.tablet ? `@media(min-width:640px) and (max-width:859px){#lpblk-${id}{${styleToCss(style.tablet, theme)}}}` : '',
     (style.desktop || extraDesktop) ? `@media(min-width:860px){#lpblk-${id}{${styleToCss(style.desktop, theme)}${extraDesktop ? ';' + extraDesktop : ''}}}` : '',
+    extraRulesFor(id, style.base),
   ].join(' ');
   return <style>{css}</style>;
 }
@@ -74,34 +202,73 @@ function money(n: number) {
   return `৳${Math.round(n).toLocaleString()}`;
 }
 
-function HeroBlock({ props }: { props: any }) {
+type OnEdit = (field: string, value: string) => void;
+
+function HeroBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
   return (
     <div className="flex flex-col items-center gap-3 py-2">
-      {props.eyebrow && <span className="text-xs font-semibold uppercase tracking-wide text-primary">{props.eyebrow}</span>}
+      {(props.eyebrow || onEdit) && <EditableText as="span" className="text-xs font-semibold uppercase tracking-wide text-primary" value={props.eyebrow} placeholder="Eyebrow" onChange={onEdit && ((v) => onEdit('eyebrow', v))} />}
       {props.imageUrl && <img src={props.imageUrl} alt="" className="max-h-72 w-auto rounded-lg object-contain" />}
-      <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{props.heading}</h1>
-      {props.subheading && <p className="max-w-xl text-base text-muted-foreground">{props.subheading}</p>}
-      {props.ctaText && <a href={props.ctaHref || '#order'} className="mt-2 inline-block rounded-md bg-primary px-6 py-3 font-semibold text-primary-foreground">{props.ctaText}</a>}
+      <EditableText as="h1" className="text-2xl font-bold leading-tight sm:text-3xl" value={props.heading} placeholder="Heading" onChange={onEdit && ((v) => onEdit('heading', v))} />
+      {(props.subheading || onEdit) && <EditableText as="p" className="max-w-xl text-base text-muted-foreground" value={props.subheading} placeholder="Subheading" onChange={onEdit && ((v) => onEdit('subheading', v))} />}
+      {(props.ctaText || onEdit) && <a href={props.ctaHref || '#order'} className="mt-2 inline-block rounded-md bg-primary px-6 py-3 font-semibold text-primary-foreground">
+        <EditableText value={props.ctaText} placeholder="CTA text" onChange={onEdit && ((v) => onEdit('ctaText', v))} />
+      </a>}
     </div>
   );
 }
 
-function TextBlock({ props }: { props: any }) {
+function TextBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
+  if (onEdit) return <EditableText as="div" className="whitespace-pre-wrap text-base leading-relaxed" value={props.text} placeholder="এখানে আপনার লেখা যোগ করুন।" onChange={(v) => onEdit('text', v)} />;
   return <div className="space-y-2 text-base leading-relaxed">{String(props.text || '').split('\n').filter(Boolean).map((line: string, i: number) => <p key={i}>{line}</p>)}</div>;
 }
 
-function ImageBlock({ props }: { props: any }) {
+function ImageBlock({ props, onOpenLightbox }: { props: any; onOpenLightbox?: (images: string[], index: number) => void }) {
   if (!props.url) return null;
-  return <img src={props.url} alt={props.alt || ''} className="mx-auto max-w-full rounded-lg" />;
+  return <img src={props.url} alt={props.alt || ''} loading="lazy" className={`mx-auto max-w-full rounded-lg ${onOpenLightbox ? 'cursor-zoom-in' : ''}`} onClick={onOpenLightbox ? (e) => { e.stopPropagation(); onOpenLightbox([props.url], 0); } : undefined} />;
 }
 
-function ButtonBlock({ props }: { props: any }) {
-  return <a href={props.href || '#order'} className="inline-block rounded-md bg-primary px-6 py-3 font-semibold text-primary-foreground">{props.text}</a>;
+function ButtonBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
+  return <a href={props.href || '#order'} className="inline-block rounded-md bg-primary px-6 py-3 font-semibold text-primary-foreground">
+    <EditableText value={props.text} placeholder="Button text" onChange={onEdit && ((v) => onEdit('text', v))} />
+  </a>;
+}
+
+/** Resolves the countdown's deadline. `mode: 'session'` (or no `mode` at all -- every countdown
+ *  block saved before this change) keeps the original per-visitor "minutes from page load" timer
+ *  unchanged, so an existing published page never visibly changes. New blocks default to `mode:
+ *  'daily'` (same clock-time deadline for every visitor, resets every day) or can be set to `mode:
+ *  'deadline'` (one fixed absolute date/time for everyone) -- neither is a fake per-visitor timer. */
+function countdownSecondsLeft(props: any): number {
+  const now = Date.now();
+  if (props.mode === 'deadline' && props.deadlineAt) {
+    const end = new Date(props.deadlineAt).getTime();
+    return Number.isFinite(end) ? Math.max(0, Math.round((end - now) / 1000)) : 0;
+  }
+  if (props.mode === 'daily') {
+    const d = new Date(now);
+    d.setHours(Number(props.dailyEndHour ?? 23), Number(props.dailyEndMinute ?? 59), 59, 0);
+    if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+    return Math.max(0, Math.round((d.getTime() - now) / 1000));
+  }
+  // mode: 'session' (or unset) -- legacy per-visitor behaviour, unchanged.
+  return (Number(props.minutes) || 30) * 60;
 }
 
 function CountdownBlock({ props }: { props: any }) {
-  const [left, setLeft] = useState(() => (Number(props.minutes) || 30) * 60);
-  useEffect(() => { const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000); return () => clearInterval(t); }, []);
+  const [left, setLeft] = useState(() => countdownSecondsLeft(props));
+  useEffect(() => {
+    const isWallClock = props.mode === 'daily' || props.mode === 'deadline';
+    if (isWallClock) {
+      // Re-derive from the real clock every tick rather than just decrementing a local counter, so
+      // the same deadline is correct for every visitor regardless of when their tab happened to load.
+      const t = setInterval(() => setLeft(countdownSecondsLeft(props)), 1000);
+      return () => clearInterval(t);
+    }
+    const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.mode, props.deadlineAt, props.dailyEndHour, props.dailyEndMinute]);
   const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = left % 60;
   const toBn = (n: number) => n.toString().padStart(2, '0').replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
   return (
@@ -114,7 +281,7 @@ function CountdownBlock({ props }: { props: any }) {
   );
 }
 
-function PriceBlock({ props, products, comboPrice }: { props: any; products: LpProduct[]; comboPrice?: number | null }) {
+function PriceBlock({ props, products, comboPrice, onEdit }: { props: any; products: LpProduct[]; comboPrice?: number | null; onEdit?: OnEdit }) {
   const sum = products.reduce((a, p) => a + (p.effective_price ?? p.price) * p.quantity, 0);
   const sale = props.salePrice ?? comboPrice ?? sum;
   const original = props.originalPrice ?? (products.length ? products.reduce((a, p) => a + (p.compare_price || p.price) * p.quantity, 0) : null);
@@ -125,17 +292,19 @@ function PriceBlock({ props, products, comboPrice }: { props: any; products: LpP
         {original && original > sale && <span className="text-lg text-muted-foreground line-through">{money(original)}</span>}
         <span className="text-3xl font-extrabold text-primary">{money(sale)}</span>
       </div>
-      {savings > 0 && <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-700">{props.savingsLabel || 'আপনি বাঁচাচ্ছেন'} {money(savings)}</span>}
+      {(savings > 0 || onEdit) && <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-700">
+        <EditableText value={props.savingsLabel} placeholder="আপনি বাঁচাচ্ছেন" onChange={onEdit && ((v) => onEdit('savingsLabel', v))} /> {money(savings)}
+      </span>}
     </div>
   );
 }
 
-function TestimonialBlock({ props }: { props: any }) {
+function TestimonialBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
   return (
     <div className="mx-auto max-w-sm rounded-lg border bg-card p-4 text-center shadow-sm">
       <div className="mb-1 text-amber-500">{'★'.repeat(Math.min(5, Number(props.rating) || 5))}</div>
-      <p className="italic text-muted-foreground">"{props.quote}"</p>
-      <p className="mt-2 text-sm font-semibold">— {props.name}</p>
+      <p className="italic text-muted-foreground">"<EditableText value={props.quote} placeholder="Quote" onChange={onEdit && ((v) => onEdit('quote', v))} />"</p>
+      <p className="mt-2 text-sm font-semibold">— <EditableText value={props.name} placeholder="Name" onChange={onEdit && ((v) => onEdit('name', v))} /></p>
     </div>
   );
 }
@@ -246,18 +415,22 @@ function DividerBlock({ props }: { props: any }) {
   return <hr style={{ width: `${widthPct}%`, borderTopWidth: Number(props.thickness) || 1 }} className="mx-auto border-border" />;
 }
 
-function GalleryBlock({ props }: { props: any }) {
+function GalleryBlock({ props, onOpenLightbox }: { props: any; onOpenLightbox?: (images: string[], index: number) => void }) {
   const images: string[] = Array.isArray(props.images) ? props.images.filter(Boolean) : [];
   const [active, setActive] = useState(0);
   if (!images.length) return null;
   return (
     <div className="mx-auto w-full max-w-md">
-      <img src={images[active]} alt="" className="aspect-square w-full rounded-lg object-cover" />
+      <img
+        src={images[active]} alt="" loading="lazy"
+        className={`aspect-square w-full rounded-lg object-cover ${onOpenLightbox ? 'cursor-zoom-in' : ''}`}
+        onClick={onOpenLightbox ? (e) => { e.stopPropagation(); onOpenLightbox(images, active); } : undefined}
+      />
       {images.length > 1 && (
         <div className="mt-2 flex justify-center gap-2">
           {images.map((img, i) => (
-            <button key={i} type="button" onClick={() => setActive(i)} className={`h-14 w-14 shrink-0 overflow-hidden rounded border-2 ${active === i ? 'border-primary' : 'border-transparent'}`}>
-              <img src={img} alt="" className="h-full w-full object-cover" />
+            <button key={i} type="button" onClick={(e) => { e.stopPropagation(); setActive(i); }} className={`h-14 w-14 shrink-0 overflow-hidden rounded border-2 ${active === i ? 'border-primary' : 'border-transparent'}`}>
+              <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" />
             </button>
           ))}
         </div>
@@ -269,31 +442,50 @@ function GalleryBlock({ props }: { props: any }) {
 function videoEmbedUrl(url: string): string | null {
   if (!url) return null;
   const yt = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{6,})/);
-  if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
+  // youtube-nocookie.com -- the privacy-enhanced embed domain -- per the spec, so the embed itself
+  // doesn't set a YouTube cookie until the visitor actually presses play inside the iframe.
+  if (yt) return `https://www.youtube-nocookie.com/embed/${yt[1]}`;
   const fb = url.includes('facebook.com');
   if (fb) return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=0`;
   return url; // direct mp4 or already-embeddable URL
 }
 
+function youtubeThumb(url: string): string | null {
+  const yt = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{6,})/);
+  return yt ? `https://img.youtube.com/vi/${yt[1]}/hqdefault.jpg` : null;
+}
+
+/** Deferred video: shows a poster + play button (the spec's "vreviews" pattern, applied to every
+ *  video embed rather than a separate widget type) and only mounts the real <video>/<iframe> -- the
+ *  thing that actually costs bytes and a network round-trip -- after the visitor taps play. */
 function VideoBlock({ props }: { props: any }) {
   const embed = videoEmbedUrl(props.url);
+  const [playing, setPlaying] = useState(false);
   if (!embed) return null;
   const isDirect = /\.(mp4|webm|ogg)(\?.*)?$/i.test(props.url || '');
+  const poster = youtubeThumb(props.url || '');
   return (
-    <div className="mx-auto w-full max-w-xl overflow-hidden rounded-lg" style={{ aspectRatio: (props.ratio || '16:9').replace(':', '/') }}>
-      {isDirect
-        ? <video src={embed} controls className="h-full w-full object-cover" />
-        : <iframe src={embed} className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen title="video" />}
+    <div className="relative mx-auto w-full max-w-xl overflow-hidden rounded-lg bg-black/5" style={{ aspectRatio: (props.ratio || '16:9').replace(':', '/') }}>
+      {playing ? (
+        isDirect
+          ? <video src={embed} controls autoPlay preload="metadata" className="h-full w-full object-cover" />
+          : <iframe src={`${embed}${embed.includes('?') ? '&' : '?'}autoplay=1`} className="h-full w-full" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen title="video" />
+      ) : (
+        <button type="button" onClick={(e) => { e.stopPropagation(); setPlaying(true); }} className="group absolute inset-0 flex items-center justify-center" aria-label="ভিডিও চালান">
+          {poster && <img src={poster} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
+          <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-2xl shadow-lg transition group-hover:scale-105">▶</span>
+        </button>
+      )}
     </div>
   );
 }
 
-function IconBoxBlock({ props }: { props: any }) {
+function IconBoxBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
   return (
     <div className="flex flex-col items-center gap-2 text-center">
       <span className="text-3xl">{props.icon || '✓'}</span>
-      <p className="font-bold">{props.heading}</p>
-      {props.text && <p className="text-sm text-muted-foreground">{props.text}</p>}
+      <p className="font-bold"><EditableText value={props.heading} placeholder="Heading" onChange={onEdit && ((v) => onEdit('heading', v))} /></p>
+      {(props.text || onEdit) && <p className="text-sm text-muted-foreground"><EditableText value={props.text} placeholder="Text" onChange={onEdit && ((v) => onEdit('text', v))} /></p>}
     </div>
   );
 }
@@ -301,7 +493,9 @@ function IconBoxBlock({ props }: { props: any }) {
 function StatsBlock({ props }: { props: any }) {
   const items: Array<{ label: string; value: number; suffix?: string }> = Array.isArray(props.items) ? props.items : [];
   const [shown, setShown] = useState(() => items.map(() => 0));
+  const { ref, inView } = useInViewOnce<HTMLDivElement>();
   useEffect(() => {
+    if (!inView) return;
     const targets = items.map((it) => Number(it.value) || 0);
     const steps = 30; let i = 0;
     const t = setInterval(() => {
@@ -311,9 +505,9 @@ function StatsBlock({ props }: { props: any }) {
     }, 30);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(items)]);
+  }, [inView, JSON.stringify(items)]);
   return (
-    <div className="flex flex-wrap justify-center gap-6">
+    <div ref={ref} className="flex flex-wrap justify-center gap-6">
       {items.map((it, i) => (
         <div key={i} className="text-center">
           <p className="text-2xl font-extrabold text-primary tabular-nums">{(shown[i] ?? 0).toLocaleString()}{it.suffix || ''}</p>
@@ -350,11 +544,11 @@ function TestimonialCarouselBlock({ props }: { props: any }) {
   );
 }
 
-function SocialProofBarBlock({ props }: { props: any }) {
+function SocialProofBarBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
   const items: string[] = Array.isArray(props.items) ? props.items : [];
   return (
     <div className="text-center">
-      {props.label && <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{props.label}</p>}
+      {(props.label || onEdit) && <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground"><EditableText value={props.label} placeholder="Label" onChange={onEdit && ((v) => onEdit('label', v))} /></p>}
       <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-semibold text-muted-foreground/80">
         {items.map((t, i) => <span key={i}>{t}</span>)}
       </div>
@@ -393,19 +587,21 @@ function PricingTableBlock({ props }: { props: any }) {
   );
 }
 
-function StickyCtaBlock({ props }: { props: any }) {
+function StickyCtaBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 p-3 shadow-[0_-2px_10px_rgba(0,0,0,0.08)] backdrop-blur sm:hidden">
-      <a href={props.href || '#order'} className="block w-full rounded-md bg-primary py-3 text-center font-bold text-primary-foreground">{props.text || 'এখনই অর্ডার করুন'}</a>
+      <a href={props.href || '#order'} className="block w-full rounded-md bg-primary py-3 text-center font-bold text-primary-foreground">
+        <EditableText value={props.text} placeholder="এখনই অর্ডার করুন" onChange={onEdit && ((v) => onEdit('text', v))} />
+      </a>
     </div>
   );
 }
 
-function BadgeBlock({ props }: { props: any }) {
+function BadgeBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-sm font-bold text-primary">
       {props.icon && <span>{props.icon}</span>}
-      {props.text || 'ব্যাজ'}
+      <EditableText value={props.text} placeholder="ব্যাজ" onChange={onEdit && ((v) => onEdit('text', v))} />
     </span>
   );
 }
@@ -433,23 +629,77 @@ function BeforeAfterBlock({ props }: { props: any }) {
   );
 }
 
-function StatGaugeBlock({ props }: { props: any }) {
+function StatGaugeBlock({ props, onEdit }: { props: any; onEdit?: OnEdit }) {
   const target = Math.max(0, Math.min(100, Number(props.value) || 0));
   const [shown, setShown] = useState(0);
+  const { ref, inView } = useInViewOnce<HTMLDivElement>();
   useEffect(() => {
+    if (!inView) return;
     const steps = 30; let i = 0;
     const t = setInterval(() => { i += 1; setShown(Math.round((target * i) / steps)); if (i >= steps) clearInterval(t); }, 25);
     return () => clearInterval(t);
-  }, [target]);
+  }, [inView, target]);
   const deg = Math.round((shown / 100) * 360);
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div ref={ref} className="flex flex-col items-center gap-2">
       <div className="relative flex h-32 w-32 items-center justify-center rounded-full" style={{ background: `conic-gradient(hsl(var(--primary)) ${deg}deg, hsl(var(--muted)) ${deg}deg)` }}>
         <div className="flex h-24 w-24 items-center justify-center rounded-full bg-background">
           <span className="text-2xl font-extrabold tabular-nums">{shown}{props.suffix ?? '%'}</span>
         </div>
       </div>
-      {props.label && <p className="text-sm font-medium text-muted-foreground">{props.label}</p>}
+      <EditableText as="p" className="text-sm font-medium text-muted-foreground" value={props.label || ''} onChange={onEdit && ((v) => onEdit('label', v))} />
+    </div>
+  );
+}
+
+function PopupOfferBlock({ props }: { props: any }) {
+  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const trigger = props.trigger || 'delay';
+  useEffect(() => {
+    try {
+      const key = 'lp_popup_seen';
+      if (sessionStorage.getItem(key)) { setDismissed(true); return; }
+    } catch { /* storage unavailable — fall back to showing once per mount */ }
+    if (trigger === 'delay') {
+      const t = setTimeout(() => setOpen(true), Math.max(1, Number(props.delaySec) || 8) * 1000);
+      return () => clearTimeout(t);
+    }
+    if (trigger === 'scroll') {
+      const pct = Math.max(1, Math.min(100, Number(props.scrollPct) || 60));
+      const onScroll = () => {
+        const h = document.documentElement;
+        const scrolled = ((h.scrollTop || document.body.scrollTop) / ((h.scrollHeight || document.body.scrollHeight) - h.clientHeight || 1)) * 100;
+        if (scrolled >= pct) { setOpen(true); window.removeEventListener('scroll', onScroll); }
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => window.removeEventListener('scroll', onScroll);
+    }
+    if (trigger === 'exit') {
+      const onLeave = (e: MouseEvent) => { if (e.clientY <= 0) { setOpen(true); document.removeEventListener('mouseleave', onLeave); } };
+      document.addEventListener('mouseleave', onLeave);
+      return () => document.removeEventListener('mouseleave', onLeave);
+    }
+  }, [trigger, props.delaySec, props.scrollPct]);
+  const close = () => {
+    setOpen(false);
+    try { sessionStorage.setItem('lp_popup_seen', '1'); } catch { /* ignore */ }
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+  if (dismissed || !open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={close} role="dialog" aria-modal="true">
+      <div className="relative w-full max-w-sm rounded-xl bg-background p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <button type="button" onClick={close} aria-label="Close" className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">✕</button>
+        <h3 className="text-xl font-extrabold">{props.heading || 'বিশেষ অফার!'}</h3>
+        {props.text && <p className="mt-2 text-sm text-muted-foreground">{props.text}</p>}
+        <a href="#order" onClick={close} className="mt-4 inline-block w-full rounded-md bg-primary py-2.5 font-bold text-primary-foreground">{props.ctaText || 'অর্ডার করুন'}</a>
+      </div>
     </div>
   );
 }
@@ -551,9 +801,59 @@ function FloatingContactButtons({ g }: { g: LpGlobalSettings }) {
   );
 }
 
+/** Full-screen image lightbox — arrows, swipe (via drag), Esc, "1/N" counter. Opened by any
+ *  ImageBlock/GalleryBlock via ctx.onOpenLightbox; shared by both admin preview and public page. */
+function Lightbox({ images, index, onClose }: { images: string[]; index: number; onClose: () => void }) {
+  const [i, setI] = useState(index);
+  const touchX = useRef<number | null>(null);
+  useEffect(() => setI(index), [index]);
+  const prev = () => setI((v) => (v - 1 + images.length) % images.length);
+  const next = () => setI((v) => (v + 1) % images.length);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') prev();
+      else if (e.key === 'ArrowRight') next();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [images.length]);
+  if (!images.length) return null;
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+      role="dialog" aria-modal="true" onClick={onClose}
+      onTouchStart={(e) => { touchX.current = e.touches[0]?.clientX ?? null; }}
+      onTouchEnd={(e) => {
+        if (touchX.current == null) return;
+        const dx = (e.changedTouches[0]?.clientX ?? touchX.current) - touchX.current;
+        if (dx > 40) prev(); else if (dx < -40) next();
+        touchX.current = null;
+      }}
+    >
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20">✕</button>
+      {images.length > 1 && (
+        <button type="button" aria-label="Previous" onClick={(e) => { e.stopPropagation(); prev(); }} className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20 sm:left-4">‹</button>
+      )}
+      <img src={images[i]} alt="" className="max-h-[85vh] max-w-full select-none rounded object-contain" onClick={(e) => e.stopPropagation()} draggable={false} />
+      {images.length > 1 && (
+        <button type="button" aria-label="Next" onClick={(e) => { e.stopPropagation(); next(); }} className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20 sm:right-4">›</button>
+      )}
+      {images.length > 1 && (
+        <span className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-xs text-white">{i + 1}/{images.length}</span>
+      )}
+    </div>
+  );
+}
+
 // ---- Tree rendering (recursive — columns/tabs nest child blocks) ---------
 
-interface RenderCtx { products: LpProduct[]; comboPrice?: number | null; slug: string; theme?: LandingPageTheme }
+interface RenderCtx {
+  products: LpProduct[]; comboPrice?: number | null; slug: string; theme?: LandingPageTheme;
+  edit?: LandingPageEditHooks;
+  onOpenLightbox?: (images: string[], index: number) => void;
+}
 
 function ColumnsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
   const cols: Array<{ blocks: Block[] }> = Array.isArray(props.columns) ? props.columns : [];
@@ -589,54 +889,118 @@ function TabsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
   );
 }
 
-function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
+/** Floating action toolbar shown on the selected block when edit hooks are present (admin canvas only). */
+function BlockToolbar({ id, edit }: { id: string; edit: LandingPageEditHooks }) {
   return (
-    <div id={`lpblk-${b.id}`}>
+    <div
+      className="absolute -top-3 right-1 z-10 flex items-center gap-0.5 rounded-md border bg-background px-1 py-0.5 shadow-sm"
+      onClick={(e) => e.stopPropagation()}
+      contentEditable={false}
+    >
+      <button type="button" title="Move up" onClick={() => edit.onAction(id, 'moveUp')} className="flex h-6 w-6 items-center justify-center rounded text-xs hover:bg-muted">↑</button>
+      <button type="button" title="Move down" onClick={() => edit.onAction(id, 'moveDown')} className="flex h-6 w-6 items-center justify-center rounded text-xs hover:bg-muted">↓</button>
+      <button type="button" title="Duplicate" onClick={() => edit.onAction(id, 'duplicate')} className="flex h-6 w-6 items-center justify-center rounded text-xs hover:bg-muted">⧉</button>
+      <button type="button" title="Delete" onClick={() => edit.onAction(id, 'delete')} className="flex h-6 w-6 items-center justify-center rounded text-xs text-destructive hover:bg-destructive/10">🗑</button>
+    </div>
+  );
+}
+
+function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
+  const edit = ctx.edit;
+  const selected = edit?.selectedId === b.id;
+  const dragging = edit?.dragId === b.id;
+  const onEdit: OnEdit | undefined = edit ? (field, value) => edit.onTextChange(b.id, field, value) : undefined;
+  const onOpenLightbox = ctx.onOpenLightbox;
+  const { ref: animRef, style: animStyle } = useEntranceAnim(b.style?.base?.anim, b.style?.base?.animDur, b.style?.base?.animDelay);
+
+  const wrapperProps = edit
+    ? {
+        onClick: (e: ReactMouseEvent) => { e.stopPropagation(); edit.onSelect(b.id); },
+        draggable: true,
+        onDragStart: (e: ReactDragEvent) => { e.stopPropagation(); edit.onDragStart(b.id); },
+        onDragEnd: (e: ReactDragEvent) => { e.stopPropagation(); edit.onDragEnd(); },
+        onDragOver: (e: ReactDragEvent) => { if (edit.dragId && edit.dragId !== b.id) e.preventDefault(); },
+        onDrop: (e: ReactDragEvent) => { e.preventDefault(); e.stopPropagation(); edit.onDropBefore(b.id); },
+      }
+    : {};
+
+  return (
+    <div
+      id={`lpblk-${b.id}`}
+      ref={animRef}
+      style={animStyle}
+      className={[
+        'relative',
+        edit ? 'cursor-pointer rounded-sm' : '',
+        selected ? 'outline outline-2 outline-offset-2 outline-primary' : '',
+        dragging ? 'opacity-40' : '',
+      ].filter(Boolean).join(' ')}
+      {...wrapperProps}
+    >
       <BlockStyleTag id={b.id} style={b.style} theme={ctx.theme} />
-      {b.type === 'hero' && <HeroBlock props={b.props} />}
-      {b.type === 'text' && <TextBlock props={b.props} />}
-      {b.type === 'image' && <ImageBlock props={b.props} />}
-      {b.type === 'button' && <ButtonBlock props={b.props} />}
+      {selected && edit && <BlockToolbar id={b.id} edit={edit} />}
+      {b.type === 'hero' && <HeroBlock props={b.props} onEdit={onEdit} />}
+      {b.type === 'text' && <TextBlock props={b.props} onEdit={onEdit} />}
+      {b.type === 'image' && <ImageBlock props={b.props} onOpenLightbox={onOpenLightbox} />}
+      {b.type === 'button' && <ButtonBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'countdown' && <CountdownBlock props={b.props} />}
-      {b.type === 'price' && <PriceBlock props={b.props} products={ctx.products} comboPrice={ctx.comboPrice} />}
-      {b.type === 'testimonial' && <TestimonialBlock props={b.props} />}
+      {b.type === 'price' && <PriceBlock props={b.props} products={ctx.products} comboPrice={ctx.comboPrice} onEdit={onEdit} />}
+      {b.type === 'testimonial' && <TestimonialBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'faq' && <FaqBlock props={b.props} />}
       {b.type === 'trustbadges' && <TrustBadgesBlock props={b.props} />}
       {b.type === 'productcard' && <ProductCardBlock products={ctx.products} />}
       {b.type === 'orderform' && <OrderFormBlock slug={ctx.slug} products={ctx.products} comboPrice={ctx.comboPrice} />}
       {b.type === 'spacer' && <div style={{ height: Number(b.props.height) || 24 }} />}
       {b.type === 'divider' && <DividerBlock props={b.props} />}
-      {b.type === 'gallery' && <GalleryBlock props={b.props} />}
+      {b.type === 'gallery' && <GalleryBlock props={b.props} onOpenLightbox={onOpenLightbox} />}
       {b.type === 'video' && <VideoBlock props={b.props} />}
-      {b.type === 'iconbox' && <IconBoxBlock props={b.props} />}
+      {b.type === 'iconbox' && <IconBoxBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'stats' && <StatsBlock props={b.props} />}
       {b.type === 'testimonialcarousel' && <TestimonialCarouselBlock props={b.props} />}
-      {b.type === 'socialproofbar' && <SocialProofBarBlock props={b.props} />}
+      {b.type === 'socialproofbar' && <SocialProofBarBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'sharebar' && <ShareBarBlock props={b.props} />}
       {b.type === 'pricingtable' && <PricingTableBlock props={b.props} />}
-      {b.type === 'stickycta' && <StickyCtaBlock props={b.props} />}
+      {b.type === 'stickycta' && <StickyCtaBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'columns' && <ColumnsBlock props={b.props} ctx={ctx} />}
       {b.type === 'tabs' && <TabsBlock props={b.props} ctx={ctx} />}
-      {b.type === 'badge' && <BadgeBlock props={b.props} />}
+      {b.type === 'badge' && <BadgeBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'beforeafter' && <BeforeAfterBlock props={b.props} />}
-      {b.type === 'statgauge' && <StatGaugeBlock props={b.props} />}
+      {b.type === 'statgauge' && <StatGaugeBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'problemsolution' && <ProblemSolutionBlock props={b.props} />}
       {b.type === 'numberedfeatures' && <NumberedFeaturesBlock props={b.props} />}
       {b.type === 'comparisontable' && <ComparisonTableBlock props={b.props} />}
+      {b.type === 'popupoffer' && !edit && <PopupOfferBlock props={b.props} />}
+      {b.type === 'popupoffer' && edit && (
+        <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">
+          পপ-আপ অফার (এডিটরে দেখা যায় না — পাবলিক পেজে {props_trigger_label(b.props)} ট্রিগার হবে)
+        </div>
+      )}
     </div>
   );
 }
 
-export function LandingPageRenderer({ tree, products, comboPrice, slug, global, theme }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string; global?: LpGlobalSettings; theme?: LandingPageTheme }) {
+function props_trigger_label(props: any): string {
+  if (props.trigger === 'scroll') return `স্ক্রল ${props.scrollPct || 60}%`;
+  if (props.trigger === 'exit') return 'এক্সিট-ইনটেন্ট';
+  return `${props.delaySec || 8} সেকেন্ড পর`;
+}
+
+export function LandingPageRenderer({ tree, products, comboPrice, slug, global, theme, edit }: { tree: Block[]; products: LpProduct[]; comboPrice?: number | null; slug: string; global?: LpGlobalSettings; theme?: LandingPageTheme; edit?: LandingPageEditHooks }) {
   const blocks = useMemo(() => tree || [], [tree]);
-  const ctx: RenderCtx = { products, comboPrice, slug, theme };
+  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const onOpenLightbox = (images: string[], index: number) => setLightbox({ images, index });
+  const ctx: RenderCtx = { products, comboPrice, slug, theme, edit, onOpenLightbox };
   const sum = products.reduce((a, p) => a + (p.effective_price ?? p.price) * p.quantity, 0);
   const price = comboPrice ?? (products.length ? sum : null);
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
+    <div
+      className="lp-root mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8"
+      onClick={edit ? () => edit.onSelect(null) : undefined}
+    >
       {blocks.map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}
       {global?.sticky_bar_enabled && <GlobalStickyBar text={global.sticky_bar_text} price={price} />}
       {global && <FloatingContactButtons g={global} />}
+      {lightbox && <Lightbox images={lightbox.images} index={lightbox.index} onClose={() => setLightbox(null)} />}
     </div>
   );
 }
