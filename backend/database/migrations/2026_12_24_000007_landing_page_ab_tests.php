@@ -15,33 +15,56 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('landing_page_ab_tests', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('page_a_id');
-            $table->uuid('page_b_id');
-            $table->unsignedTinyInteger('split_percent')->default(50); // % of visitors shown page B
-            $table->string('status', 10)->default('draft'); // draft | running | stopped
-            $table->dateTime('started_at', 6)->nullable();
-            $table->dateTime('stopped_at', 6)->nullable();
-            $table->dateTime('created_at', 6)->useCurrent();
-            $table->dateTime('updated_at', 6)->useCurrent();
+        // Phase 4 fix (2026-12-25): this migration was found to be silently blocking every single
+        // deploy's `artisan migrate --force` since it first shipped -- `landing_page_ab_tests`
+        // existed in production (almost certainly created out-of-band at some point, outside the
+        // normal migrate flow) without a matching `migrations` table row, so `Schema::create()`
+        // below threw "table already exists" on every run and Laravel aborted the ENTIRE migrate
+        // batch right there -- meaning every migration dated after this one (theme tokens,
+        // permission keys, landing_blocks, revisions, and Phase 4's SEO fields) never actually
+        // applied to production across Phases 1-4, despite every deploy reporting green (the smoke
+        // test only checks HTTP status codes, not schema state). Guarding every statement here with
+        // an existence check lets this migration finally complete (and record itself as run)
+        // regardless of which pieces already exist, unblocking everything queued behind it.
+        if (! Schema::hasTable('landing_page_ab_tests')) {
+            Schema::create('landing_page_ab_tests', function (Blueprint $table) {
+                $table->uuid('id')->primary();
+                $table->uuid('page_a_id');
+                $table->uuid('page_b_id');
+                $table->unsignedTinyInteger('split_percent')->default(50); // % of visitors shown page B
+                $table->string('status', 10)->default('draft'); // draft | running | stopped
+                $table->dateTime('started_at', 6)->nullable();
+                $table->dateTime('stopped_at', 6)->nullable();
+                $table->dateTime('created_at', 6)->useCurrent();
+                $table->dateTime('updated_at', 6)->useCurrent();
 
-            $table->unique('page_a_id');
-            $table->foreign('page_a_id')->references('id')->on('landing_pages')->cascadeOnDelete();
-            $table->foreign('page_b_id')->references('id')->on('landing_pages')->cascadeOnDelete();
-        });
+                $table->unique('page_a_id');
+                $table->foreign('page_a_id')->references('id')->on('landing_pages')->cascadeOnDelete();
+                $table->foreign('page_b_id')->references('id')->on('landing_pages')->cascadeOnDelete();
+            });
+        }
 
-        Schema::table('landing_page_views', function (Blueprint $table) {
-            $table->char('variant', 1)->default('a')->after('day');
-        });
-        Schema::table('landing_page_views', function (Blueprint $table) {
-            $table->dropUnique(['page_id', 'day']);
-            $table->unique(['page_id', 'day', 'variant']);
-        });
+        if (! Schema::hasColumn('landing_page_views', 'variant')) {
+            Schema::table('landing_page_views', function (Blueprint $table) {
+                $table->char('variant', 1)->default('a')->after('day');
+            });
+        }
+        $hasVariantUnique = collect(Schema::getIndexes('landing_page_views'))
+            ->contains(fn ($idx) => $idx['columns'] === ['page_id', 'day', 'variant'] && $idx['unique']);
+        if (! $hasVariantUnique) {
+            $hasOldUnique = collect(Schema::getIndexes('landing_page_views'))
+                ->contains(fn ($idx) => $idx['columns'] === ['page_id', 'day'] && $idx['unique']);
+            Schema::table('landing_page_views', function (Blueprint $table) use ($hasOldUnique) {
+                if ($hasOldUnique) { $table->dropUnique(['page_id', 'day']); }
+                $table->unique(['page_id', 'day', 'variant']);
+            });
+        }
 
-        Schema::table('orders', function (Blueprint $table) {
-            $table->char('ab_variant', 1)->nullable()->after('landing_page_id');
-        });
+        if (! Schema::hasColumn('orders', 'ab_variant')) {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->char('ab_variant', 1)->nullable()->after('landing_page_id');
+            });
+        }
     }
 
     public function down(): void

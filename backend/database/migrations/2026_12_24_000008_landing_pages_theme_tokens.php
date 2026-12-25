@@ -17,9 +17,13 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('landing_pages', function (Blueprint $table) {
-            $table->json('theme')->nullable()->after('tree');
-        });
+        // Guarded per the 2026_12_24_000007 fix note: cheap insurance against this column also
+        // already existing out-of-band, so this migration can complete and record itself as run.
+        if (! Schema::hasColumn('landing_pages', 'theme')) {
+            Schema::table('landing_pages', function (Blueprint $table) {
+                $table->json('theme')->nullable()->after('tree');
+            });
+        }
     }
 
     public function down(): void

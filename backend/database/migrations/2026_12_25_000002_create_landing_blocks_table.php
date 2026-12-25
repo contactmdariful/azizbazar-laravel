@@ -15,15 +15,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('landing_blocks', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->string('name', 150);
-            $table->json('blocks');
-            $table->uuid('created_by')->nullable();
-            $table->dateTime('created_at', 6)->useCurrent();
+        // Guarded per the 2026_12_24_000007 fix note: cheap insurance against this table also
+        // already existing out-of-band, so this migration can complete and record itself as run.
+        if (! Schema::hasTable('landing_blocks')) {
+            Schema::create('landing_blocks', function (Blueprint $table) {
+                $table->uuid('id')->primary();
+                $table->string('name', 150);
+                $table->json('blocks');
+                $table->uuid('created_by')->nullable();
+                $table->dateTime('created_at', 6)->useCurrent();
 
-            $table->foreign('created_by')->references('id')->on('users')->nullOnDelete();
-        });
+                $table->foreign('created_by')->references('id')->on('users')->nullOnDelete();
+            });
+        }
     }
 
     public function down(): void

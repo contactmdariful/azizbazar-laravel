@@ -18,11 +18,15 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Guarded per the 2026_12_24_000007 fix note (migrate was silently aborting on an earlier
+        // migration in the batch, so this one never actually ran in production before that fix) --
+        // added column-by-column so a partial prior application of any of these four still lets
+        // the rest apply cleanly instead of the whole migration throwing again.
         Schema::table('landing_pages', function (Blueprint $table) {
-            $table->string('seo_title', 200)->nullable()->after('title');
-            $table->string('seo_description', 500)->nullable()->after('seo_title');
-            $table->string('og_image', 500)->nullable()->after('seo_description');
-            $table->boolean('noindex')->default(false)->after('og_image');
+            if (! Schema::hasColumn('landing_pages', 'seo_title')) { $table->string('seo_title', 200)->nullable()->after('title'); }
+            if (! Schema::hasColumn('landing_pages', 'seo_description')) { $table->string('seo_description', 500)->nullable()->after('seo_title'); }
+            if (! Schema::hasColumn('landing_pages', 'og_image')) { $table->string('og_image', 500)->nullable()->after('seo_description'); }
+            if (! Schema::hasColumn('landing_pages', 'noindex')) { $table->boolean('noindex')->default(false)->after('og_image'); }
         });
     }
 

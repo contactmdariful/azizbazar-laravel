@@ -15,22 +15,26 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('landing_page_revisions', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('page_id');
-            $table->string('title', 200);
-            $table->string('status', 10);
-            $table->char('hash', 64);
-            $table->json('content');
-            $table->text('custom_html')->nullable();
-            $table->text('custom_css')->nullable();
-            $table->uuid('created_by')->nullable();
-            $table->dateTime('created_at', 6)->useCurrent();
+        // Guarded per the 2026_12_24_000007 fix note: cheap insurance against this table also
+        // already existing out-of-band, so this migration can complete and record itself as run.
+        if (! Schema::hasTable('landing_page_revisions')) {
+            Schema::create('landing_page_revisions', function (Blueprint $table) {
+                $table->uuid('id')->primary();
+                $table->uuid('page_id');
+                $table->string('title', 200);
+                $table->string('status', 10);
+                $table->char('hash', 64);
+                $table->json('content');
+                $table->text('custom_html')->nullable();
+                $table->text('custom_css')->nullable();
+                $table->uuid('created_by')->nullable();
+                $table->dateTime('created_at', 6)->useCurrent();
 
-            $table->index(['page_id', 'created_at']);
-            $table->foreign('page_id')->references('id')->on('landing_pages')->cascadeOnDelete();
-            $table->foreign('created_by')->references('id')->on('users')->nullOnDelete();
-        });
+                $table->index(['page_id', 'created_at']);
+                $table->foreign('page_id')->references('id')->on('landing_pages')->cascadeOnDelete();
+                $table->foreign('created_by')->references('id')->on('users')->nullOnDelete();
+            });
+        }
     }
 
     public function down(): void
