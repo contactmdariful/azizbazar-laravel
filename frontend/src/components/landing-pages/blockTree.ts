@@ -159,3 +159,49 @@ export function duplicateBlockById(tree: Block[], id: string): Block[] {
 export function newBlockId(): string {
   return newId();
 }
+
+/** The sibling array a block currently lives in (top-level tree, or a specific column's/tab's
+ *  own block list) -- used by moveBlockUp/Down to swap a block with its immediate neighbour
+ *  without the caller needing to know which level it's at. */
+function siblingsAt(tree: Block[], loc: Location): Block[] {
+  if (loc.level === 'top') return tree;
+  const container = tree.find((b) => b.id === loc.containerId);
+  return container ? getNestedArray(container, loc.key, loc.index) : [];
+}
+
+/** Swap a block with the sibling immediately before/after it, wherever it lives (top-level or
+ *  nested in a column/tab). A no-op at either end of its sibling list. */
+function moveWithinSiblings(tree: Block[], id: string, direction: -1 | 1): Block[] {
+  const loc = locateBlock(tree, id);
+  if (!loc) return tree;
+  const siblings = siblingsAt(tree, loc);
+  const i = siblings.findIndex((b) => b.id === id);
+  if (i < 0) return tree;
+  const targetIndex = i + direction;
+  if (targetIndex < 0 || targetIndex >= siblings.length) return tree; // already at an end
+  // Moving "down" (direction +1) must land just after the next sibling, i.e. before the one
+  // after that (or appended, if the next sibling is last) -- moveBlockTo always inserts BEFORE
+  // beforeId, so swapping with the very next item means targeting two slots ahead.
+  const beforeId = direction === -1 ? siblings[targetIndex].id : (siblings[targetIndex + 1]?.id ?? null);
+  return moveBlockTo(tree, id, loc, beforeId);
+}
+
+export function moveBlockUp(tree: Block[], id: string): Block[] {
+  return moveWithinSiblings(tree, id, -1);
+}
+
+export function moveBlockDown(tree: Block[], id: string): Block[] {
+  return moveWithinSiblings(tree, id, 1);
+}
+
+/** Every block in the tree, top-level and nested, flattened -- used by the pre-publish audit to
+ *  check for the presence of a type (e.g. 'orderform') anywhere on the page regardless of nesting. */
+export function flattenTree(tree: Block[]): Block[] {
+  const out: Block[] = [];
+  for (const b of tree) {
+    out.push(b);
+    if (b.type === 'columns') for (const c of b.props.columns || []) out.push(...flattenTree((c as { blocks?: Block[] }).blocks || []));
+    if (b.type === 'tabs') for (const t of b.props.tabs || []) out.push(...flattenTree((t as { blocks?: Block[] }).blocks || []));
+  }
+  return out;
+}

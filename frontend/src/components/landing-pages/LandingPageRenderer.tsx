@@ -24,10 +24,20 @@ export interface LandingPageEditHooks {
   dragId: string | null;
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
+  /** Phase 5: true while ANY drag is in progress, including a new block type dragged in from the
+   *  Add-block palette (which has no block id yet, so isn't reflected by `dragId` alone) -- used
+   *  only to decide whether to visually highlight drop targets like ContainerDropEnd below. */
+  dragActive?: boolean;
   /** Drop the currently-dragged block so it lands immediately before `targetId`, at whatever
    *  container `targetId` itself lives in (top-level or nested) -- the host resolves this against
    *  its own tree, this renderer only reports the gesture. */
   onDropBefore: (targetId: string) => void;
+  /** Phase 5: drop the currently-dragged block (or dragged-in new type) at the END of a specific
+   *  column/tab's own block list -- needed because an empty column, or a drop past its last block,
+   *  has no existing block id for onDropBefore to target. Optional/additive: columns and tabs
+   *  render no end-of-list drop target at all when this is omitted, so any other host of this
+   *  renderer (there is currently only the one) keeps working unchanged. */
+  onDropAtEnd?: (containerId: string, key: 'columns' | 'tabs', index: number) => void;
 }
 
 /** Scroll-triggered entrance animation + prefers-reduced-motion, shared by every block. Fires once,
@@ -878,7 +888,25 @@ interface RenderCtx {
   autoPixelEvents?: boolean;
 }
 
-function ColumnsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
+/** Shown only in edit mode, at the end of a column's/tab's own block list (and as the sole drop
+ *  target when that list is empty) -- lets the admin drag a new or existing block to the end of
+ *  that specific container without needing an existing block there to drop "before". */
+function ContainerDropEnd({ containerId, dropKey, index, edit }: { containerId: string; dropKey: 'columns' | 'tabs'; index: number; edit: LandingPageEditHooks }) {
+  if (!edit.onDropAtEnd) return null;
+  const active = !!edit.dragId || !!edit.dragActive;
+  return (
+    <div
+      data-lp-drop-end="true"
+      onDragOver={(e) => { if (active) e.preventDefault(); }}
+      onDrop={(e) => { e.preventDefault(); e.stopPropagation(); edit.onDropAtEnd!(containerId, dropKey, index); }}
+      className={`rounded border border-dashed px-2 py-1.5 text-center text-[11px] text-muted-foreground ${active ? 'border-primary bg-primary/5' : ''}`}
+    >
+      + এখানে টেনে আনুন
+    </div>
+  );
+}
+
+function ColumnsBlock({ id, props, ctx }: { id: string; props: any; ctx: RenderCtx }) {
   const cols: Array<{ blocks: Block[] }> = Array.isArray(props.columns) ? props.columns : [];
   const count = Number(props.count) || cols.length || 2;
   const gridId = `cols-${Math.random().toString(36).slice(2, 8)}`;
@@ -888,13 +916,14 @@ function ColumnsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
       {cols.map((c, i) => (
         <div key={i} className="flex flex-col gap-3">
           {(c.blocks || []).map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}
+          {ctx.edit && <ContainerDropEnd containerId={id} dropKey="columns" index={i} edit={ctx.edit} />}
         </div>
       ))}
     </div>
   );
 }
 
-function TabsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
+function TabsBlock({ id, props, ctx }: { id: string; props: any; ctx: RenderCtx }) {
   const tabs: Array<{ label: string; blocks: Block[] }> = Array.isArray(props.tabs) ? props.tabs : [];
   const [active, setActive] = useState(0);
   if (!tabs.length) return null;
@@ -907,6 +936,7 @@ function TabsBlock({ props, ctx }: { props: any; ctx: RenderCtx }) {
       </div>
       <div className="flex flex-col gap-3">
         {(tabs[active]?.blocks || []).map((b) => <BlockNode key={b.id} block={b} ctx={ctx} />)}
+        {ctx.edit && <ContainerDropEnd containerId={id} dropKey="tabs" index={active} edit={ctx.edit} />}
       </div>
     </div>
   );
@@ -942,7 +972,7 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
         draggable: true,
         onDragStart: (e: ReactDragEvent) => { e.stopPropagation(); edit.onDragStart(b.id); },
         onDragEnd: (e: ReactDragEvent) => { e.stopPropagation(); edit.onDragEnd(); },
-        onDragOver: (e: ReactDragEvent) => { if (edit.dragId && edit.dragId !== b.id) e.preventDefault(); },
+        onDragOver: (e: ReactDragEvent) => { if ((edit.dragId && edit.dragId !== b.id) || edit.dragActive) e.preventDefault(); },
         onDrop: (e: ReactDragEvent) => { e.preventDefault(); e.stopPropagation(); edit.onDropBefore(b.id); },
       }
     : {};
@@ -984,8 +1014,8 @@ function BlockNode({ block: b, ctx }: { block: Block; ctx: RenderCtx }) {
       {b.type === 'sharebar' && <ShareBarBlock props={b.props} />}
       {b.type === 'pricingtable' && <PricingTableBlock props={b.props} />}
       {b.type === 'stickycta' && <StickyCtaBlock props={b.props} onEdit={onEdit} />}
-      {b.type === 'columns' && <ColumnsBlock props={b.props} ctx={ctx} />}
-      {b.type === 'tabs' && <TabsBlock props={b.props} ctx={ctx} />}
+      {b.type === 'columns' && <ColumnsBlock id={b.id} props={b.props} ctx={ctx} />}
+      {b.type === 'tabs' && <TabsBlock id={b.id} props={b.props} ctx={ctx} />}
       {b.type === 'badge' && <BadgeBlock props={b.props} onEdit={onEdit} />}
       {b.type === 'beforeafter' && <BeforeAfterBlock props={b.props} />}
       {b.type === 'statgauge' && <StatGaugeBlock props={b.props} onEdit={onEdit} />}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Block, defaultBlock } from '@/components/landing-pages/types';
-import { locateBlock, findBlock, removeBlockById, insertBlockAt, moveBlockTo, updateBlockById, duplicateBlockById } from '@/components/landing-pages/blockTree';
+import { locateBlock, findBlock, removeBlockById, insertBlockAt, moveBlockTo, updateBlockById, duplicateBlockById, moveBlockUp, moveBlockDown, flattenTree } from '@/components/landing-pages/blockTree';
 
 // Advanced-builder pass (claude/reseller-pos-subscription-landingpage-plan.md ধাপ ২২): nested
 // drag-and-drop + full per-nested-block style controls needed every tree operation (select,
@@ -148,5 +148,78 @@ describe('blockTree -- moving blocks (reorder, promote, demote, cross-container)
     const a = defaultBlock('text'); a.id = 'a';
     const tree = [a];
     expect(moveBlockTo(tree, 'ghost', { level: 'top' }, null)).toBe(tree);
+  });
+});
+
+// Phase 5 (admin editor canvas rewrite): the toolbar's ↑/↓ buttons use these to swap a block with
+// its immediate sibling wherever it lives, and the pre-publish audit uses flattenTree to check for
+// a required block type (e.g. an order form) anywhere on the page regardless of nesting.
+describe('blockTree -- moveBlockUp / moveBlockDown', () => {
+  it('swaps a top-level block with the one before it', () => {
+    const a = defaultBlock('text'); a.id = 'a';
+    const b = defaultBlock('text'); b.id = 'b';
+    const c = defaultBlock('text'); c.id = 'c';
+    expect(moveBlockUp([a, b, c], 'b').map((x) => x.id)).toEqual(['b', 'a', 'c']);
+  });
+
+  it('swaps a top-level block with the one after it', () => {
+    const a = defaultBlock('text'); a.id = 'a';
+    const b = defaultBlock('text'); b.id = 'b';
+    const c = defaultBlock('text'); c.id = 'c';
+    expect(moveBlockDown([a, b, c], 'b').map((x) => x.id)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('is a no-op moving the first block up, or the last block down', () => {
+    const a = defaultBlock('text'); a.id = 'a';
+    const b = defaultBlock('text'); b.id = 'b';
+    const tree = [a, b];
+    expect(moveBlockUp(tree, 'a').map((x) => x.id)).toEqual(['a', 'b']);
+    expect(moveBlockDown(tree, 'b').map((x) => x.id)).toEqual(['a', 'b']);
+  });
+
+  it('swaps siblings inside the same column without affecting top-level order', () => {
+    const n1 = defaultBlock('text'); n1.id = 'n1';
+    const n2 = defaultBlock('text'); n2.id = 'n2';
+    const cols = columnsBlockWith([n1, n2]);
+    const other = defaultBlock('text'); other.id = 'top2';
+    const next = moveBlockDown([cols, other], 'n1');
+    expect(next.map((b) => b.id)).toEqual(['cols1', 'top2']);
+    expect((next[0].props.columns[0].blocks as Block[]).map((b) => b.id)).toEqual(['n2', 'n1']);
+  });
+
+  it('is a no-op for an id that does not exist', () => {
+    const a = defaultBlock('text'); a.id = 'a';
+    const tree = [a];
+    expect(moveBlockUp(tree, 'ghost')).toBe(tree);
+    expect(moveBlockDown(tree, 'ghost')).toBe(tree);
+  });
+});
+
+describe('blockTree -- flattenTree', () => {
+  it('flattens top-level blocks only, in order', () => {
+    const a = defaultBlock('text'); a.id = 'a';
+    const b = defaultBlock('orderform'); b.id = 'b';
+    expect(flattenTree([a, b]).map((x) => x.id)).toEqual(['a', 'b']);
+  });
+
+  it('includes blocks nested inside every column of a columns block', () => {
+    const n1 = defaultBlock('text'); n1.id = 'n1';
+    const n2 = defaultBlock('orderform'); n2.id = 'n2';
+    const cols = columnsBlockWith([n1], [n2]);
+    expect(flattenTree([cols]).map((x) => x.id)).toEqual(['cols1', 'n1', 'n2']);
+  });
+
+  it('includes blocks nested inside every tab of a tabs block', () => {
+    const n1 = defaultBlock('text'); n1.id = 'n1';
+    const tabs = defaultBlock('tabs'); tabs.id = 'tabs1';
+    tabs.props = { tabs: [{ label: 'A', blocks: [n1] }, { label: 'B', blocks: [] }] };
+    expect(flattenTree([tabs]).map((x) => x.id)).toEqual(['tabs1', 'n1']);
+  });
+
+  it('can find a deeply-nested required type (e.g. for the publish audit)', () => {
+    const order = defaultBlock('orderform'); order.id = 'ord1';
+    const cols = columnsBlockWith([order]);
+    expect(flattenTree([cols]).some((b) => b.type === 'orderform')).toBe(true);
+    expect(flattenTree([columnsBlockWith([])]).some((b) => b.type === 'orderform')).toBe(false);
   });
 });

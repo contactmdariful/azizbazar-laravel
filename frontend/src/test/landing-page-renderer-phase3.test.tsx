@@ -119,6 +119,49 @@ describe('Edit-mode hooks — selection, inline text edit, drag', () => {
   });
 });
 
+// Phase 5 (admin editor canvas rewrite): extends the edit hooks with `dragActive` (true for ANY
+// drag in progress, including a new block type dragged in from the Add-block palette, which has no
+// block id yet) and `onDropAtEnd` (drop target at the end of a specific column/tab's own block
+// list -- needed because an empty column, or a drop past its last block, has no existing block id
+// for onDropBefore to target). Both are additive/optional; every Phase 3 behaviour above still
+// passes unchanged with neither set.
+describe('Edit-mode hooks — Phase 5 nested drop-at-end + palette-drag highlighting', () => {
+  it('renders an onDropAtEnd drop zone inside each column of a columns block, and reports drops through it', () => {
+    const inner = { ...defaultBlock('text'), id: 'inner-1' };
+    const cols = { ...defaultBlock('columns'), id: 'cols-1', props: { count: 2, columns: [{ blocks: [inner] }, { blocks: [] }] } };
+    const edit = makeEditHooks({ onDropAtEnd: vi.fn() });
+    const { container } = render(
+      <LandingPageRenderer tree={[cols]} products={[]} comboPrice={null} slug="preview" edit={edit} />,
+    );
+    const dropZones = container.querySelectorAll('[data-lp-drop-end="true"]');
+    // One drop-at-end zone per column (2 columns here).
+    expect(dropZones.length).toBe(2);
+    fireEvent.drop(dropZones[1]);
+    expect(edit.onDropAtEnd).toHaveBeenCalledWith('cols-1', 'columns', 1);
+  });
+
+  it('renders no drop-at-end zone when onDropAtEnd is not provided (back-compat)', () => {
+    const cols = { ...defaultBlock('columns'), id: 'cols-1', props: { count: 2, columns: [{ blocks: [] }, { blocks: [] }] } };
+    const edit = makeEditHooks(); // no onDropAtEnd
+    const { container } = render(
+      <LandingPageRenderer tree={[cols]} products={[]} comboPrice={null} slug="preview" edit={edit} />,
+    );
+    expect(container.querySelectorAll('[data-lp-drop-end="true"]').length).toBe(0);
+  });
+
+  it('accepts a drop on an existing block when dragActive is true even with no dragId yet (palette drag)', () => {
+    const a: Block = { ...defaultBlock('text'), id: 'blk-a' };
+    const edit = makeEditHooks({ dragActive: true }); // simulates dragging a new type in, before any drop
+    const { container } = render(
+      <LandingPageRenderer tree={[a]} products={[]} comboPrice={null} slug="preview" edit={edit} />,
+    );
+    const wrapA = container.querySelector('#lpblk-blk-a')!;
+    const evt = fireEvent.dragOver(wrapA);
+    // jsdom's fireEvent returns false when preventDefault() was called -- confirms the drop target accepted it.
+    expect(evt).toBe(false);
+  });
+});
+
 describe('Countdown — honest wall-clock modes vs legacy per-visitor mode', () => {
   function readClock(container: HTMLElement) {
     const bnToAscii = (s: string) => s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
