@@ -52,12 +52,29 @@ return new class extends Migration
         $hasVariantUnique = collect(Schema::getIndexes('landing_page_views'))
             ->contains(fn ($idx) => $idx['columns'] === ['page_id', 'day', 'variant'] && $idx['unique']);
         if (! $hasVariantUnique) {
-            $hasOldUnique = collect(Schema::getIndexes('landing_page_views'))
-                ->contains(fn ($idx) => $idx['columns'] === ['page_id', 'day'] && $idx['unique']);
+            $indexes = collect(Schema::getIndexes('landing_page_views'));
+            $hasOldUnique = $indexes->contains(fn ($idx) => $idx['columns'] === ['page_id', 'day'] && $idx['unique']);
+            // MariaDB refuses to drop an index that's the only one backing page_id's foreign key
+            // (found live: "Cannot drop index ... needed in a foreign key constraint") -- the old
+            // unique(page_id, day) is exactly that index here, since `day` isn't itself indexed
+            // separately. Add a plain supporting index on page_id first so the FK survives the swap,
+            // then drop it again afterwards once the new unique(page_id, day, variant) -- which also
+            // starts with page_id -- can take over that job.
+            $hasPlainPageIdIndex = $indexes->contains(fn ($idx) => $idx['columns'][0] === 'page_id' && ! $idx['unique'] && ! $idx['primary']);
+            if ($hasOldUnique && ! $hasPlainPageIdIndex) {
+                Schema::table('landing_page_views', function (Blueprint $table) {
+                    $table->index('page_id', 'landing_page_views_page_id_fk_tmp');
+                });
+            }
             Schema::table('landing_page_views', function (Blueprint $table) use ($hasOldUnique) {
                 if ($hasOldUnique) { $table->dropUnique(['page_id', 'day']); }
                 $table->unique(['page_id', 'day', 'variant']);
             });
+            if (collect(Schema::getIndexes('landing_page_views'))->contains('name', 'landing_page_views_page_id_fk_tmp')) {
+                Schema::table('landing_page_views', function (Blueprint $table) {
+                    $table->dropIndex('landing_page_views_page_id_fk_tmp');
+                });
+            }
         }
 
         if (! Schema::hasColumn('orders', 'ab_variant')) {
