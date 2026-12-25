@@ -17,9 +17,10 @@ describe('defaultTree (blank-page fallback)', () => {
 
   it('every block type remains reachable from the Add-block palette regardless of starting point', () => {
     const allTypes = BLOCK_GROUPS.flatMap((g) => g.types);
-    // 30 block types: 24 original + the 6 Zabely-parity additions (badge/beforeafter/statgauge/
-    // problemsolution/numberedfeatures/comparisontable) -- none restricted to template-sourced pages.
-    expect(allTypes).toHaveLength(30);
+    // 31 block types: 24 original + the 6 Zabely-parity additions (badge/beforeafter/statgauge/
+    // problemsolution/numberedfeatures/comparisontable) + Phase 3's popupoffer -- none restricted
+    // to template-sourced pages.
+    expect(allTypes).toHaveLength(31);
     expect(allTypes).toContain('orderform');
     expect(allTypes).toContain('comparisontable');
   });

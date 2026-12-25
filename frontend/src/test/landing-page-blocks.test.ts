@@ -7,6 +7,7 @@ const ALL_TYPES: BlockType[] = [
   'columns', 'divider', 'gallery', 'video', 'iconbox', 'stats', 'tabs',
   'testimonialcarousel', 'socialproofbar', 'sharebar', 'pricingtable', 'stickycta',
   'badge', 'beforeafter', 'statgauge', 'problemsolution', 'numberedfeatures', 'comparisontable',
+  'popupoffer',
 ];
 
 describe('landing page block defaults', () => {
