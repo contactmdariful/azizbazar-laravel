@@ -57,6 +57,7 @@ import ShippingLabelButton from './ShippingLabelButton';
 import AddOrderItemModal from './AddOrderItemModal';
 import EditDiscountModal from './EditDiscountModal';
 import CustomerCourierRating from './CustomerCourierRating';
+import OrderGeoPanel from './orders/OrderGeoPanel';
 import OrderLifecyclePanel from './lifecycle/OrderLifecyclePanel';
 import { useOrderLock } from '@/hooks/useOrderLock';
 import OrderLockBanner from './orders/OrderLockBanner';
@@ -1109,6 +1110,8 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
           )}
         </CardContent>
       </Card>
+
+      <OrderGeoPanel order={order} />
 
       {/* Customer Courier Rating */}
       <CustomerCourierRating phone={order.customer_phone} />

@@ -150,6 +150,12 @@ export interface Order {
   payment_transaction_id: string | null;
   discount_amount: number | null;
   discount_note: string | null;
+  geo_division?: string | null;
+  geo_district?: string | null;
+  geo_upazila?: string | null;
+  geo_postcode?: string | null;
+  geo_confidence?: number | null;
+  geo_source?: string | null;
   created_at: string;
   updated_at: string;
 }
