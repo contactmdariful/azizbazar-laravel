@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SectionPageBuilder from '@/components/landing-pages/SectionPageBuilder';
@@ -52,7 +52,7 @@ describe('SectionPageBuilder', () => {
     const c = page([section('s1', [col('c1', 12, [])])]);
     const { container } = render(<SectionPageBuilder initialContent={c} />);
     fireEvent.click(container.querySelector('[data-id="c1"]')!); // select the (empty) column
-    fireEvent.click(screen.getByText('+ Heading'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Heading' }));
     const added = container.querySelectorAll('h2[contenteditable]');
     expect(added.length).toBe(1);
   });
@@ -60,7 +60,7 @@ describe('SectionPageBuilder', () => {
   it('with nothing selected, an Add-palette click falls back to the last column of the last section', () => {
     const c = page([section('s1', [col('c1', 12, [])]), section('s2', [col('c2', 12, [])])]);
     const { container } = render(<SectionPageBuilder initialContent={c} />);
-    fireEvent.click(screen.getByText('+ Heading'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Heading' }));
     expect(container.querySelector('[data-id="c1"] h2[contenteditable]')).toBeNull();
     expect(container.querySelector('[data-id="c2"] h2[contenteditable]')).toBeTruthy();
   });
@@ -121,18 +121,21 @@ describe('SectionPageBuilder', () => {
   it('the Layers panel lists the page structure, and clicking a row selects it on the canvas', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
     const { container } = render(<SectionPageBuilder initialContent={c} />);
-    expect(screen.getByText('Heading')).toBeTruthy(); // the Layers row (distinct from the Add-palette's "+ Heading")
-    fireEvent.click(screen.getByText('Heading'));
+    // Scoped to the Layers panel -- the Add-palette also has a card labelled "Heading".
+    const layers = within(container.querySelector('[data-testid="lp2-layers"]')!);
+    expect(layers.getByText('Heading')).toBeTruthy();
+    fireEvent.click(layers.getByText('Heading'));
     expect(container.querySelector('[data-id="w1"]')!.className).toContain('lp2-sel');
   });
 
   it('deleting a widget from the Layers panel removes it from the canvas too', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
     const { container } = render(<SectionPageBuilder initialContent={c} />);
-    const row = screen.getByText('Heading').closest('div')!;
+    const layers = within(container.querySelector('[data-testid="lp2-layers"]')!);
+    const row = layers.getByText('Heading').closest('div')!;
     fireEvent.click(row.querySelector('[title="মুছে ফেলুন"]')!);
     expect(container.querySelector('[data-id="w1"]')).toBeNull();
-    expect(screen.queryByText('Heading')).toBeNull();
+    expect(layers.queryByText('Heading')).toBeNull();
   });
 
   it('the Settings panel edits the selected widget\'s props, and the canvas reflects the change immediately', () => {
@@ -166,7 +169,7 @@ describe('SectionPageBuilder', () => {
     expect(onChange.mock.calls[0][0].sections).toHaveLength(1);
     onChange.mockClear();
     fireEvent.click(container.querySelector('[data-id="c1"]')!);
-    fireEvent.click(screen.getByText('+ Heading'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Heading' }));
     expect(onChange).toHaveBeenCalledTimes(1);
     const latest = onChange.mock.calls[0][0] as SectionPageContent;
     expect(latest.sections[0].columns[0].widgets).toHaveLength(1);

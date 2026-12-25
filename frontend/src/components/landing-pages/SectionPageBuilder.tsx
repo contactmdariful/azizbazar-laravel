@@ -1,25 +1,24 @@
 // The editor page component that wires SectionPageRenderer's edit hooks to real state mutations --
 // undo/redo history, selection, and the already-tested pure ops in sectionOps.ts. Ported in spirit
-// from Zabely's LandingPageEditor.tsx (322 lines), but intentionally much smaller for this first
-// slice: a left-hand Undo/Redo + Add-section + Add-widget palette, keyboard shortcuts (Ctrl+Z /
-// Ctrl+Shift+Z / Ctrl+Y for undo/redo, Delete/Backspace to remove the selected node when not
-// typing), and the canvas itself.
+// from Zabely's LandingPageEditor.tsx (322 lines): a left-hand Undo/Redo + Add-section + categorized
+// Add-widget palette + Layers tree, keyboard shortcuts (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for undo/redo,
+// Delete/Backspace to remove the selected node when not typing), a device-width preview canvas, and
+// a right-hand Settings/Theme panel (SectionInspector / SectionThemePanel).
 //
-// Deliberately NOT in this slice (each is its own, later piece, same as the widget porting):
-//  - A Layers tree panel (can likely adapt the existing v1 LayersPanel.tsx pattern).
-//  - A Settings/Inspector panel per widget type -- Zabely's own equivalent is 354 lines on its own.
-//  - Page-level settings (theme colours, font, SEO, custom CSS), device-width preview, Publish and
-//    History (version-restore) dialogs, and the AI tab.
-//  - Wiring this into Aziz Bazar's actual admin routes/pages and the live public page -- that is
-//    its own, separate, more carefully isolated slice once this editor itself is solid.
+// Page-level settings (SEO, custom CSS, Publish/History dialogs, the AI tab) and routing this into
+// the admin shell live in SectionPageBuilderPage.tsx, which wraps this component.
 //
-// The Add-"palette" here is a plain button list covering a representative subset of widget types,
-// not yet every one of the 31 with icons and categories (also a later slice); each button both
-// click-inserts into the current target column and is drag-droppable (matching the renderer's own
-// drag/drop handling) so it already composes correctly with the full set once the real palette
-// lands.
+// The Add-palette is a categorized icon-card grid (BASIC / PRODUCT / CONTENT), matching Zabely's own
+// grouping, and covers the full 31-type WidgetType union. Each card both click-inserts into the
+// current target column and is drag-droppable (matching the renderer's own drag/drop handling).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Monitor, Smartphone, Tablet } from 'lucide-react';
+import {
+  Monitor, Smartphone, Tablet, Heading as HeadingIcon, Type, Image as ImageIcon, MousePointerClick, Tag,
+  MoveVertical, Minus, DollarSign, Clock, ShoppingCart, SplitSquareHorizontal, BarChart3, LayoutGrid,
+  Video, Box, ListChecks, Images, MessageSquareQuote, MessagesSquare, HelpCircle, GalleryHorizontal,
+  ArrowLeftRight, Table2, LayoutPanelTop, Columns3, Hash, ListOrdered, PanelsTopLeft, MessageCircleWarning,
+  Clapperboard, Code2, type LucideIcon,
+} from 'lucide-react';
 import SectionPageRenderer from './SectionPageRenderer';
 import type { SectionEditHooks } from './SectionPageRenderer';
 import { SectionLayersPanel } from './SectionLayersPanel';
@@ -42,8 +41,8 @@ export interface SectionPageBuilderProps {
    *  SectionPageBuilderPage's own top-bar Save/Publish/Unpublish buttons) keep a live ref of the
    *  current content without this component needing to become a fully controlled one. */
   onChange?: (content: SectionPageContent) => void;
-  /** Widget types shown in the quick Add palette. Defaults to a small, representative subset --
-   *  the full categorized palette (all 31 types, icons) is a later slice. */
+  /** Widget types shown in the Add palette, grouped into BASIC/PRODUCT/CONTENT. Defaults to the
+   *  full 31-type set (every WidgetType) -- pass a subset to show fewer. */
   paletteTypes?: WidgetType[];
   /** Attached products, for the canvas's own `price`/`checkout` widgets to preview against -- the
    *  host page (SectionPageBuilderPage) owns the actual product-picker UI and set_products save. */
@@ -51,7 +50,37 @@ export interface SectionPageBuilderProps {
   comboPrice?: number | null;
 }
 
-const DEFAULT_PALETTE: WidgetType[] = ['heading', 'text', 'image', 'button', 'spacer', 'divider'];
+const DEFAULT_PALETTE: WidgetType[] = [
+  'heading', 'text', 'image', 'button', 'badge', 'spacer', 'divider',
+  'price', 'countdown', 'checkout', 'compare', 'stockbar', 'pricetiles',
+  'video', 'icon-box', 'icon-list', 'gallery', 'review', 'reviews', 'faq', 'slider', 'marquee',
+  'table', 'cards', 'matrix', 'counter', 'steps', 'tabs', 'popup', 'vreviews', 'html',
+];
+
+// Grouped the same way Zabely's own Add panel groups its widgets -- BASIC / PRODUCT / CONTENT --
+// so the palette reads as the same three sections instead of one long flat list.
+const WIDGET_CATEGORIES: { label: string; types: WidgetType[] }[] = [
+  { label: 'BASIC', types: ['heading', 'text', 'image', 'button', 'badge', 'spacer', 'divider'] },
+  { label: 'PRODUCT', types: ['price', 'countdown', 'checkout', 'compare', 'stockbar', 'pricetiles'] },
+  {
+    label: 'CONTENT',
+    types: [
+      'video', 'icon-box', 'icon-list', 'gallery', 'review', 'reviews', 'faq', 'slider', 'marquee',
+      'table', 'cards', 'matrix', 'counter', 'steps', 'tabs', 'popup', 'vreviews', 'html',
+    ],
+  },
+];
+
+const WIDGET_ICONS: Partial<Record<WidgetType, LucideIcon>> = {
+  heading: HeadingIcon, text: Type, image: ImageIcon, button: MousePointerClick, badge: Tag,
+  spacer: MoveVertical, divider: Minus,
+  price: DollarSign, countdown: Clock, checkout: ShoppingCart, compare: SplitSquareHorizontal,
+  stockbar: BarChart3, pricetiles: LayoutGrid,
+  video: Video, 'icon-box': Box, 'icon-list': ListChecks, gallery: Images, review: MessageSquareQuote,
+  reviews: MessagesSquare, faq: HelpCircle, slider: GalleryHorizontal, marquee: ArrowLeftRight,
+  table: Table2, cards: LayoutPanelTop, matrix: Columns3, counter: Hash, steps: ListOrdered,
+  tabs: PanelsTopLeft, popup: MessageCircleWarning, vreviews: Clapperboard, html: Code2,
+};
 
 // Preview-only canvas widths -- these never affect the stored content or the public page, they
 // just constrain SectionPageRenderer's root width so its container-query breakpoints (@container,
@@ -167,27 +196,46 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
   const hooks = useMemo<SectionEditHooks>(() => ({ selected, onSelect, onText, onAction, onDrop }), [selected, onSelect, onText, onAction, onDrop]);
 
   return (
-    <div className="lp2-builder" style={{ display: 'grid', gridTemplateColumns: '220px 1fr 260px', minHeight: 400 }}>
-      <aside style={{ borderRight: '1px solid #e5e7eb', padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="lp2-builder" style={{ display: 'grid', gridTemplateColumns: '272px 1fr 260px', minHeight: 400 }}>
+      <aside style={{ borderRight: '1px solid #e5e7eb', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" onClick={undo} disabled={!hist.past.length}>Undo</button>
           <button type="button" onClick={redo} disabled={!hist.future.length}>Redo</button>
         </div>
         <button type="button" onClick={addSectionAtEnd}>+ Section</button>
-        <div style={{ display: 'grid', gap: 6 }}>
-          {paletteTypes.map((type) => (
-            <button
-              key={type}
-              type="button"
-              draggable
-              onDragStart={(e) => { e.dataTransfer.setData('text/lp2', JSON.stringify({ kind: 'new', type })); e.dataTransfer.effectAllowed = 'copy'; }}
-              onClick={() => addWidget(type)}
-            >
-              + {WIDGET_LABELS[type] || type}
-            </button>
-          ))}
+        <div className="min-h-0 flex-1 overflow-auto">
+          {WIDGET_CATEGORIES.map(({ label: catLabel, types }) => {
+            const shown = types.filter((t) => paletteTypes.includes(t));
+            if (!shown.length) return null;
+            return (
+              <div key={catLabel} className="mb-3">
+                <div className="mb-1.5 text-[10px] font-bold tracking-wide text-muted-foreground">{catLabel}</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {shown.map((type) => {
+                    const label = WIDGET_LABELS[type] || type;
+                    const Icon = WIDGET_ICONS[type];
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        draggable
+                        title={label}
+                        aria-label={`Add ${label}`}
+                        onDragStart={(e) => { e.dataTransfer.setData('text/lp2', JSON.stringify({ kind: 'new', type })); e.dataTransfer.effectAllowed = 'copy'; }}
+                        onClick={() => addWidget(type)}
+                        className="flex flex-col items-center gap-1 rounded-md border border-border bg-background p-2 text-[10px] leading-tight text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+                      >
+                        {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                        <span className="w-full truncate text-center">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
-        <div style={{ flex: 1, overflow: 'auto', borderTop: '1px solid #e5e7eb', paddingTop: 8 }}>
+        <div data-testid="lp2-layers" style={{ flex: '0 0 auto', maxHeight: '35%', overflow: 'auto', borderTop: '1px solid #e5e7eb', paddingTop: 8 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 4 }}>Layers</div>
           <SectionLayersPanel sections={content.sections} selectedId={selected} onSelect={onSelect} onRemove={(id) => onAction(id, 'del')} />
         </div>
