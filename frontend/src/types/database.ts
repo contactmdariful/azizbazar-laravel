@@ -156,6 +156,7 @@ export interface Order {
   geo_postcode?: string | null;
   geo_confidence?: number | null;
   geo_source?: string | null;
+  cancel_reason?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -1101,7 +1101,10 @@
     "columns": {
       "combo_price": "float",
       "created_at": "datetime",
+      "custom_css": "text",
+      "custom_html": "text",
       "id": "uuid",
+      "mode": "text",
       "owner_reseller_id": "uuid",
       "owner_type": "text",
       "published_at": "datetime",
@@ -1140,7 +1143,9 @@
       "tree",
       "combo_price",
       "published_at",
-      "template_id"
+      "template_id",
+      "custom_html",
+      "custom_css"
     ],
     "pk": [
       "id"
@@ -1760,6 +1765,7 @@
       "advance_payment_amount": "float",
       "advance_payment_status": "text",
       "advance_payment_zone": "text",
+      "cancel_reason": "text",
       "consignment_id": "text",
       "coupon_counted": "bool",
       "coupon_id": "uuid",
@@ -1872,6 +1878,7 @@
       "admin_notes",
       "advance_payment_amount",
       "advance_payment_zone",
+      "cancel_reason",
       "consignment_id",
       "coupon_id",
       "courier_charge_source",

@@ -382,7 +382,10 @@ function ProductCardBlock({ products }: { products: LpProduct[] }) {
 
 const ZONES: Record<string, number> = { inside_dhaka: 60, outside_dhaka: 120 };
 
-function OrderFormBlock({ slug, products, comboPrice, autoPixelEvents }: { slug: string; products: LpProduct[]; comboPrice?: number | null; autoPixelEvents?: boolean }) {
+// Exported (Zabely parity, ধাপ ৩২+ custom-HTML mode): the public custom-HTML page renders this
+// same, fully-functional order form below the admin's pasted HTML -- same checkout/pixel/pricing
+// logic the normal block-tree 'orderform' block uses, never a second, divergent implementation.
+export function OrderFormBlock({ slug, products, comboPrice, autoPixelEvents }: { slug: string; products: LpProduct[]; comboPrice?: number | null; autoPixelEvents?: boolean }) {
   const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [address, setAddress] = useState('');
   const [zone, setZone] = useState<'inside_dhaka' | 'outside_dhaka'>('inside_dhaka');
   const [submitting, setSubmitting] = useState(false);

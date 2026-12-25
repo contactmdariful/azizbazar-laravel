@@ -407,6 +407,14 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const [seoDescription, setSeoDescription] = useState('');
   const [ogImage, setOgImage] = useState('');
   const [noindex, setNoindex] = useState(false);
+  // Zabely parity (ধাপ ৩২+): page-scoped Custom CSS + "Paste your own HTML instead" full
+  // custom-HTML mode -- the two real builder-UX gaps left from the earlier Zabely comparison.
+  // `mode: 'html'` switches the whole page to raw `customHtml` (rendered sandboxed, order-form
+  // auto-injected below); `customCss` applies only on the published page, scoped to that page's
+  // own root id (see LandingPageRenderer.tsx) so it can never leak into another page.
+  const [mode, setMode] = useState<'builder' | 'html'>('builder');
+  const [customHtml, setCustomHtml] = useState('');
+  const [customCss, setCustomCss] = useState('');
   // History / revisions panel (Phase 1 already built the full backend: revisions/revision/revision_restore).
   const [historyOpen, setHistoryOpen] = useState(false);
   const [revisions, setRevisions] = useState<Array<{ id: string; title: string; status: string; created_at: string }>>([]);
@@ -442,6 +450,9 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     setSeoDescription(data.page.seo_description || '');
     setOgImage(data.page.og_image || '');
     setNoindex(!!data.page.noindex);
+    setMode(data.page.mode === 'html' ? 'html' : 'builder');
+    setCustomHtml(data.page.custom_html || '');
+    setCustomCss(data.page.custom_css || '');
     setProducts((data.products || []).map((p: any) => ({ product_id: p.id, name_en: p.name_en, price: Number(p.price), quantity: p.quantity, display_price: p.display_price != null ? Number(p.display_price) : null })));
   }, [data]);
 
@@ -615,6 +626,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
       await fn('update', {
         id: pageId, title, tree, theme, combo_price: comboPrice === '' ? null : Number(comboPrice),
         seo_title: seoTitle || null, seo_description: seoDescription || null, og_image: ogImage || null, noindex,
+        mode, custom_html: customHtml || null, custom_css: customCss || null,
       });
       await fn('set_products', { id: pageId, products: products.map((p, i) => ({ product_id: p.product_id, quantity: p.quantity, display_price: p.display_price, sort_order: i })) });
       if (publish) { const r = await fn(publish); setStatus(r.page.status); }
@@ -633,7 +645,10 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
     const warnings: string[] = [];
     const flat = flattenTree(tree);
     if (!products.length) blocking.push('কোনো প্রোডাক্ট যুক্ত করা হয়নি');
-    if (!flat.some((b) => b.type === 'orderform')) blocking.push('পেজে কোনো অর্ডার ফর্ম ব্লক নেই');
+    // In custom-HTML mode the order form is auto-injected below the pasted HTML on the public
+    // page (see LandingPageRenderer's html-mode branch) -- there's no tree block to check for.
+    if (mode === 'builder' && !flat.some((b) => b.type === 'orderform')) blocking.push('পেজে কোনো অর্ডার ফর্ম ব্লক নেই');
+    if (mode === 'html' && !customHtml.trim()) blocking.push('কোনো কাস্টম HTML লেখা হয়নি');
     if (!seoTitle.trim()) warnings.push('SEO টাইটেল খালি — ফেসবুক/গুগলে শেয়ার করলে পেজের টাইটেল দেখাবে');
     if (!seoDescription.trim()) warnings.push('SEO বর্ণনা খালি');
     const imagesNoAlt = flat.filter((b) => b.type === 'image' && !String(b.props?.alt || '').trim()).length;
@@ -665,6 +680,9 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
       withHistory(() => r.page.tree || []);
       setTheme(r.page.theme || {});
       setComboPrice(r.page.combo_price != null ? String(r.page.combo_price) : '');
+      setMode(r.page.mode === 'html' ? 'html' : 'builder');
+      setCustomHtml(r.page.custom_html || '');
+      setCustomCss(r.page.custom_css || '');
       setSelectedId(null);
       setHistoryOpen(false);
       toast.success('পুরনো ভার্সন ফিরিয়ে আনা হয়েছে — এখনো Save/Publish করা হয়নি, Undo করে বাতিলও করা যাবে');
@@ -903,6 +921,63 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
               সার্চ ইঞ্জিনে ইনডেক্স হবে না (noindex)
             </label>
           </div>
+
+        {/* Advanced stays INSIDE the "Add block sidebar" column (closed below, together with that
+            column's own outer div), stacked under Theme/SEO like every other panel here -- the
+            grid below is only 3 columns wide (220px_1fr_300px), so this must not become a stray
+            4th sibling of that column. */}
+        {/* Advanced — Zabely parity (ধাপ ৩২+): page-scoped Custom CSS + full custom-HTML mode.
+            Both were real, previously-flagged gaps (Zabely's "Page" tab has a Custom CSS textarea
+            and a "Paste your own HTML instead" toggle; Aziz Bazar's builder had neither). Kept
+            purely additive -- a page with mode left at 'builder' (every existing page) renders
+            exactly as before; only flipping the toggle below changes anything. */}
+        <div className="mb-1 mt-4 space-y-2 rounded-lg border p-2">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Advanced</p>
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium">Custom CSS (advanced)</p>
+            <Textarea
+              className="font-mono text-[11px]"
+              placeholder=".lp h1 { letter-spacing: -1px }"
+              rows={4}
+              spellCheck={false}
+              value={customCss}
+              onChange={(e) => setCustomCss(e.target.value)}
+            />
+            <p className="text-[10px] text-muted-foreground">শুধু এই পেজেই প্রযোজ্য। স্ক্রিপ্ট/ইমপোর্ট সেভ করার সময় বাদ দেওয়া হয়।</p>
+          </div>
+          <div className="space-y-1 border-t pt-2">
+            <label className="flex items-center justify-between text-[11px] font-medium">
+              নিজের HTML পেস্ট করুন (বিল্ডারের বদলে)
+              <input
+                type="checkbox"
+                checked={mode === 'html'}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setMode(on ? 'html' : 'builder');
+                  if (on && !customHtml) {
+                    setCustomHtml('<section style="font-family:sans-serif;padding:48px 20px;text-align:center"><h1>আপনার হেডলাইন</h1><p>যেকোনো AI টুল দিয়ে বানানো পেজের HTML এখানে পেস্ট করুন।</p><a href="#order" data-order style="display:inline-block;background:#16a34a;color:#fff;padding:14px 28px;border-radius:12px;text-decoration:none">অর্ডার করুন</a></section>');
+                  }
+                }}
+              />
+            </label>
+            {mode === 'html' && (
+              <>
+                <Textarea
+                  className="font-mono text-[11px]"
+                  rows={14}
+                  spellCheck={false}
+                  value={customHtml}
+                  onChange={(e) => setCustomHtml(e.target.value)}
+                />
+                <p className="text-[10px] text-muted-foreground">
+                  যেকোনো AI টুল দিয়ে বানানো পুরো পেজ পেস্ট করুন। এটা একটা সেফ ফ্রেমে চলে; নিচে অর্ডার ফর্ম
+                  স্বয়ংক্রিয়ভাবে যুক্ত হয়ে যাবে। <code>data-order</code> অ্যাট্রিবিউট বা <code>#order</code>
+                  লিংকযুক্ত বাটন ক্লিক করলে সরাসরি অর্ডার ফর্মে স্ক্রল হবে।
+                </p>
+              </>
+            )}
+          </div>
+        </div>
         </div>
 
         {/* Canvas — a single live, directly-editable instance of the same LandingPageRenderer the
@@ -910,6 +985,17 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
             not a separate block-list UI plus a second read-only preview. Click a block to select it,
             click text to edit it in place, drag to reorder (including into/out of/between nested
             columns and tabs) -- all via the editHooks object built above. */}
+        {mode === 'html' ? (
+          // Zabely parity: in custom-HTML mode the canvas becomes the raw-HTML editor itself --
+          // there is no live block canvas to show (the block tree underneath is simply unused
+          // while this mode is on), matching Zabely's own editor exactly ("Save, then press View
+          // to see it live with the order form under it").
+          <div className="min-w-0 space-y-2 overflow-auto rounded-lg border bg-background p-3">
+            <p className="text-sm font-semibold">Custom HTML page</p>
+            <Textarea value={customHtml} onChange={(e) => setCustomHtml(e.target.value)} rows={26} className="font-mono text-xs" spellCheck={false} />
+            <p className="text-xs text-muted-foreground">Save করুন, তারপর View চাপলে নিচে অর্ডার ফর্মসহ লাইভ দেখতে পাবেন। বিল্ডারে ফিরতে বাম পাশের "Advanced" সেকশনে "নিজের HTML পেস্ট করুন" বন্ধ করে দিন।</p>
+          </div>
+        ) : (
         <div className="min-w-0 space-y-2 overflow-auto rounded-lg border bg-muted/20 p-2">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <p className="text-xs font-semibold text-muted-foreground">ক্যানভাস — ক্লিক করে সিলেক্ট করুন, টেক্সটে ক্লিক করে সরাসরি লিখুন, টেনে এনে সাজান</p>
@@ -948,6 +1034,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
             + এখানে টেনে এনে শেষে যোগ করুন
           </div>
         </div>
+        )}
 
         {/* Settings panel */}
         <div className="space-y-3 overflow-auto rounded-lg border p-3">

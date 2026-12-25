@@ -1097,4 +1097,112 @@ class LandingPagesTest extends TestCase
         $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $create->json('page.id'), 'tree' => $huge], $ah)
             ->assertStatus(400)->assertJsonFragment(['error' => 'Page content is too large']);
     }
+
+    // ------------------------------------------------- ধাপ ৩২+: custom-HTML mode + page Custom CSS
+
+    public function test_a_page_defaults_to_builder_mode_with_no_custom_html_or_css(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Default Mode Page'], $ah)->assertOk();
+        $this->assertSame('builder', $create->json('page.mode'));
+        $this->assertNull($create->json('page.custom_html'));
+        $this->assertNull($create->json('page.custom_css'));
+    }
+
+    public function test_create_accepts_html_mode_with_custom_html_and_css_and_strips_scripts_and_imports(): void
+    {
+        $ah = $this->admin();
+        $html = '<section><h1>Headline</h1><script>alert(1)</script><a href="#order" data-order>Order</a></section>';
+        $css = '@import url("evil.css"); .lp h1 { color: red } <script>alert(2)</script>';
+        $create = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'create', 'title' => 'Custom HTML Page', 'mode' => 'html', 'custom_html' => $html, 'custom_css' => $css,
+        ], $ah)->assertOk();
+
+        $this->assertSame('html', $create->json('page.mode'));
+        $this->assertStringNotContainsString('<script>', $create->json('page.custom_html'));
+        $this->assertStringContainsString('data-order', $create->json('page.custom_html'));
+        $this->assertStringNotContainsString('@import', $create->json('page.custom_css'));
+        $this->assertStringNotContainsString('<script>', $create->json('page.custom_css'));
+        $this->assertStringContainsString('color: red', $create->json('page.custom_css'));
+
+        // An unrecognized mode value silently falls back to 'builder' rather than being stored verbatim.
+        $create2 = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Bad Mode', 'mode' => 'weird'], $ah)->assertOk();
+        $this->assertSame('builder', $create2->json('page.mode'));
+    }
+
+    public function test_update_can_switch_a_page_into_html_mode_and_back_and_public_get_reflects_it(): void
+    {
+        $ah = $this->admin();
+        $p1 = $this->product('HTML Mode Product', 500);
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Switchable Page'], $ah)->assertOk();
+        $id = $create->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $id, 'products' => [['product_id' => $p1, 'quantity' => 1]]], $ah)->assertOk();
+
+        $this->postJson('/api/functions/landing-pages', [
+            'action' => 'update', 'id' => $id, 'mode' => 'html', 'custom_html' => '<h1>Hi</h1>', 'custom_css' => '.lp{color:blue}',
+        ], $ah)->assertOk();
+
+        $pub = $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $id], $ah)->assertOk();
+        $slug = $pub->json('page.slug');
+        $public = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->assertSame('html', $public->json('page.mode'));
+        $this->assertSame('<h1>Hi</h1>', $public->json('page.custom_html'));
+        $this->assertSame('.lp{color:blue}', $public->json('page.custom_css'));
+
+        // Switching a single field (custom_css only) must not clobber custom_html that wasn't sent.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'custom_css' => '.lp{color:green}'], $ah)->assertOk();
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame('<h1>Hi</h1>', $get->json('page.custom_html'));
+        $this->assertSame('.lp{color:green}', $get->json('page.custom_css'));
+
+        // Switching back to builder mode keeps the stored custom_html/css around (so toggling the
+        // checkbox off and back on in the builder doesn't lose what was pasted).
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $id, 'mode' => 'builder'], $ah)->assertOk();
+        $get2 = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame('builder', $get2->json('page.mode'));
+        $this->assertSame('<h1>Hi</h1>', $get2->json('page.custom_html'));
+    }
+
+    public function test_an_oversized_custom_html_or_css_is_rejected(): void
+    {
+        $ah = $this->admin();
+        $hugeHtml = str_repeat('x', 500 * 1024);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Huge HTML', 'mode' => 'html', 'custom_html' => $hugeHtml], $ah)
+            ->assertStatus(400);
+
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Then Huge CSS'], $ah)->assertOk();
+        $hugeCss = str_repeat('y', 200 * 1024);
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $create->json('page.id'), 'custom_css' => $hugeCss], $ah)
+            ->assertStatus(400);
+    }
+
+    public function test_duplicating_an_html_mode_page_copies_mode_and_custom_html_css(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'create', 'title' => 'Original HTML Page', 'mode' => 'html', 'custom_html' => '<p>Original</p>', 'custom_css' => '.x{}',
+        ], $ah)->assertOk();
+        $dup = $this->postJson('/api/functions/landing-pages', ['action' => 'duplicate', 'id' => $create->json('page.id')], $ah)->assertOk();
+        $this->assertSame('html', $dup->json('page.mode'));
+        $this->assertSame('<p>Original</p>', $dup->json('page.custom_html'));
+        $this->assertSame('.x{}', $dup->json('page.custom_css'));
+    }
+
+    public function test_restoring_a_revision_also_restores_mode_and_custom_html_css(): void
+    {
+        $ah = $this->admin();
+        $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Revision Mode Page'], $ah)->assertOk();
+        $id = $create->json('page.id');
+        $firstRevisionId = $this->postJson('/api/functions/landing-pages', ['action' => 'revisions', 'id' => $id], $ah)->json('revisions.0.id');
+
+        $this->postJson('/api/functions/landing-pages', [
+            'action' => 'update', 'id' => $id, 'mode' => 'html', 'custom_html' => '<h1>v2</h1>', 'custom_css' => '.v2{}',
+        ], $ah)->assertOk();
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'revision_restore', 'id' => $firstRevisionId], $ah)->assertOk();
+        $get = $this->postJson('/api/functions/landing-pages', ['action' => 'get', 'id' => $id], $ah)->assertOk();
+        $this->assertSame('builder', $get->json('page.mode'));
+        $this->assertNull($get->json('page.custom_html'));
+        $this->assertNull($get->json('page.custom_css'));
+    }
 }

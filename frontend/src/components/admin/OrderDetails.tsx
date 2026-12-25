@@ -58,6 +58,7 @@ import AddOrderItemModal from './AddOrderItemModal';
 import EditDiscountModal from './EditDiscountModal';
 import CustomerCourierRating from './CustomerCourierRating';
 import OrderGeoPanel from './orders/OrderGeoPanel';
+import { cancelReasonLabel } from './orders/CancelReasonDialog';
 import OrderLifecyclePanel from './lifecycle/OrderLifecyclePanel';
 import { useOrderLock } from '@/hooks/useOrderLock';
 import OrderLockBanner from './orders/OrderLockBanner';
@@ -754,6 +755,11 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
             <Badge variant="destructive" className="flex items-center gap-1">
               <AlertTriangle className="h-3 w-3" />
               Flagged (Risk: {order.risk_score})
+            </Badge>
+          )}
+          {order.status === 'cancelled' && order.cancel_reason && (
+            <Badge variant="outline" className="text-xs">
+              বাতিলের কারণ: {cancelReasonLabel(order.cancel_reason) ?? order.cancel_reason}
             </Badge>
           )}
         </div>

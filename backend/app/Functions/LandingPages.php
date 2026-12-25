@@ -191,6 +191,7 @@ final class LandingPages
             'owner_type' => $page->owner_type, 'owner_reseller_id' => $page->owner_reseller_id,
             'slug' => self::slugify($title), 'title' => $title, 'status' => 'draft',
             'tree' => $page->tree, 'combo_price' => $page->combo_price, 'template_id' => $page->template_id,
+            'mode' => $page->mode ?? 'builder', 'custom_html' => $page->custom_html, 'custom_css' => $page->custom_css,
         ]);
         self::saveRevisionIfChanged($row, $c);
         $links = DB::table('landing_page_products')->where('landing_page_id', $page->id)->orderBy('sort_order')->get();
@@ -271,9 +272,28 @@ final class LandingPages
     /** Server-side JSON size cap on a page's block tree, independent of/in addition to any client-side limit. */
     private const MAX_TREE_BYTES = 600 * 1024;
 
+    // Zabely parity (ধাপ ৩২+): full custom-HTML mode + page-scoped Custom CSS size guards --
+    // generous enough for a whole pasted AI-generated page (Zabely's own custom_html column is
+    // mediumText, no app-level cap at all; these caps are this app's own, conservative choice).
+    private const MAX_CUSTOM_HTML_BYTES = 400 * 1024;
+    private const MAX_CUSTOM_CSS_BYTES = 100 * 1024;
+    private const VALID_MODES = ['builder', 'html'];
+
     private static function treeTooLarge(mixed $tree): bool
     {
         return strlen(json_encode($tree ?? [])) > self::MAX_TREE_BYTES;
+    }
+
+    /** Strips <script> tags and import/@import rules from pasted custom HTML/CSS -- the custom-HTML
+     *  mode renders in a sandboxed iframe (sandbox="allow-same-origin" only, no allow-scripts) so
+     *  scripts would be inert anyway, but stripping them here keeps the stored content itself inert
+     *  even if a future render path were less strict, and matches Zabely's own documented behaviour
+     *  ("Imports and scripts are removed when saved"). */
+    private static function sanitizeCustomCode(?string $html, ?string $css): array
+    {
+        $cleanHtml = $html === null ? null : preg_replace('#<script\b[^>]*>.*?</script>#is', '', $html);
+        $cleanCss = $css === null ? null : preg_replace(['#@import\s+[^;]+;#i', '#<script\b[^>]*>.*?</script>#is'], '', $css);
+        return [$cleanHtml, $cleanCss];
     }
 
     private static function ownsPage(object $page, bool $isStaff, ?object $reseller): bool
@@ -329,6 +349,11 @@ final class LandingPages
             $limitCheck = self::enforceLimit($reseller);
             if ($limitCheck) { return $limitCheck; }
         }
+        $modeIn = $b['mode'] ?? 'builder';
+        $mode = in_array($modeIn, self::VALID_MODES, true) ? $modeIn : 'builder';
+        [$customHtml, $customCss] = self::sanitizeCustomCode($b['custom_html'] ?? null, $b['custom_css'] ?? null);
+        if ($customHtml !== null && strlen($customHtml) > self::MAX_CUSTOM_HTML_BYTES) { return FunctionContext::fail('Custom HTML is too large'); }
+        if ($customCss !== null && strlen($customCss) > self::MAX_CUSTOM_CSS_BYTES) { return FunctionContext::fail('Custom CSS is too large'); }
         $row = Writer::insert('landing_pages', [
             'owner_type' => $isStaff ? 'admin' : 'reseller',
             'owner_reseller_id' => $isStaff ? null : $reseller->id,
@@ -342,6 +367,9 @@ final class LandingPages
             'seo_description' => self::s($b['seo_description'] ?? null, 500) ?: null,
             'og_image' => self::s($b['og_image'] ?? null, 500) ?: null,
             'noindex' => ! empty($b['noindex']),
+            'mode' => $mode,
+            'custom_html' => $customHtml,
+            'custom_css' => $customCss,
         ]);
         self::saveRevisionIfChanged($row, $c);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
@@ -385,6 +413,16 @@ final class LandingPages
         if (array_key_exists('seo_description', $b)) { $changes['seo_description'] = self::s($b['seo_description'], 500) ?: null; }
         if (array_key_exists('og_image', $b)) { $changes['og_image'] = self::s($b['og_image'], 500) ?: null; }
         if (array_key_exists('noindex', $b)) { $changes['noindex'] = ! empty($b['noindex']); }
+        if (array_key_exists('mode', $b)) {
+            $changes['mode'] = in_array($b['mode'], self::VALID_MODES, true) ? $b['mode'] : 'builder';
+        }
+        if (array_key_exists('custom_html', $b) || array_key_exists('custom_css', $b)) {
+            [$cleanHtml, $cleanCss] = self::sanitizeCustomCode($b['custom_html'] ?? null, $b['custom_css'] ?? null);
+            if ($cleanHtml !== null && strlen($cleanHtml) > self::MAX_CUSTOM_HTML_BYTES) { return FunctionContext::fail('Custom HTML is too large'); }
+            if ($cleanCss !== null && strlen($cleanCss) > self::MAX_CUSTOM_CSS_BYTES) { return FunctionContext::fail('Custom CSS is too large'); }
+            if (array_key_exists('custom_html', $b)) { $changes['custom_html'] = $cleanHtml; }
+            if (array_key_exists('custom_css', $b)) { $changes['custom_css'] = $cleanCss; }
+        }
         if (! $changes) { return FunctionContext::ok(['success' => true, 'page' => $page]); }
         $row = Writer::update('landing_pages', ['id' => $page->id], $changes);
         self::saveRevisionIfChanged($row, $c);
@@ -489,6 +527,8 @@ final class LandingPages
                 'theme' => json_decode($render->theme ?? 'null', true),
                 'seo_title' => $render->seo_title, 'seo_description' => $render->seo_description,
                 'og_image' => $render->og_image, 'noindex' => (bool) $render->noindex,
+                'mode' => $render->mode ?? 'builder', 'custom_html' => $render->custom_html,
+                'custom_css' => $render->custom_css,
             ],
             'products' => $products->values()->all(),
             // Site-wide defaults (sticky order bar, floating WhatsApp/Call buttons, auto pixel events,
@@ -743,12 +783,18 @@ final class LandingPages
         $tree = $row['tree'] ?? '[]';
         $theme = $row['theme'] ?? '';
         $combo = $row['combo_price'] ?? '';
-        $hash = hash('sha256', $tree.'|'.$theme.'|'.$combo);
+        $mode = $row['mode'] ?? 'builder';
+        $customHtml = $row['custom_html'] ?? '';
+        $customCss = $row['custom_css'] ?? '';
+        $hash = hash('sha256', $tree.'|'.$theme.'|'.$combo.'|'.$mode.'|'.$customHtml.'|'.$customCss);
         $last = DB::table('landing_page_revisions')->where('page_id', $row['id'])->orderByDesc('created_at')->first();
         if ($last && $last->hash === $hash) { return; }
         Writer::insert('landing_page_revisions', [
             'page_id' => $row['id'], 'title' => $row['title'], 'status' => $row['status'], 'hash' => $hash,
-            'content' => json_encode(['tree' => json_decode($tree, true) ?: [], 'theme' => $theme !== '' ? json_decode($theme, true) : null, 'combo_price' => $row['combo_price'] ?? null]),
+            'content' => json_encode([
+                'tree' => json_decode($tree, true) ?: [], 'theme' => $theme !== '' ? json_decode($theme, true) : null, 'combo_price' => $row['combo_price'] ?? null,
+                'mode' => $mode, 'custom_html' => $row['custom_html'] ?? null, 'custom_css' => $row['custom_css'] ?? null,
+            ]),
             'created_by' => $c->user?->getKey(),
         ]);
         $keepIds = DB::table('landing_page_revisions')->where('page_id', $row['id'])->orderByDesc('created_at')->limit(self::MAX_REVISIONS_PER_PAGE)->pluck('id');
@@ -790,6 +836,9 @@ final class LandingPages
             'tree' => json_encode($content['tree'] ?? []),
             'theme' => isset($content['theme']) && $content['theme'] !== null ? json_encode($content['theme']) : null,
             'combo_price' => $content['combo_price'] ?? null,
+            'mode' => in_array($content['mode'] ?? 'builder', self::VALID_MODES, true) ? $content['mode'] : 'builder',
+            'custom_html' => $content['custom_html'] ?? null,
+            'custom_css' => $content['custom_css'] ?? null,
         ]);
         self::saveRevisionIfChanged($row, $c);
         return FunctionContext::ok(['success' => true, 'page' => $row]);

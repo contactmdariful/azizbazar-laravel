@@ -4,8 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
 import { LandingPageRenderer } from '@/components/landing-pages/LandingPageRenderer';
+import { CustomHtmlPage } from '@/components/landing-pages/CustomHtmlPage';
 
-type LpBootstrap = { slug: string; page: { id: string; title: string; slug: string; tree: any[]; combo_price: number | null; theme?: any }; products: any[]; global?: any };
+type LpBootstrap = {
+  slug: string;
+  page: { id: string; title: string; slug: string; tree: any[]; combo_price: number | null; theme?: any; mode?: 'builder' | 'html'; custom_html?: string | null; custom_css?: string | null };
+  products: any[];
+  global?: any;
+};
 
 /**
  * Phase 4 (spec-driven completion): consume `window.__LP_BOOTSTRAP__`, embedded by
@@ -65,6 +71,19 @@ const LandingPagePublic = () => {
 
   if (isLoading) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   if (error || !data) return <div className="flex min-h-screen items-center justify-center text-center p-6"><p className="text-muted-foreground">এই পেজটি খুঁজে পাওয়া যায়নি।</p></div>;
+
+  if (data.page.mode === 'html') {
+    return (
+      <CustomHtmlPage
+        html={data.page.custom_html || ''}
+        css={data.page.custom_css}
+        slug={data.page.slug}
+        products={data.products}
+        comboPrice={data.page.combo_price}
+        autoPixelEvents={data.global?.auto_pixel_events}
+      />
+    );
+  }
 
   return <LandingPageRenderer tree={data.page.tree || []} products={data.products} comboPrice={data.page.combo_price} slug={data.page.slug} global={data.global} theme={data.page.theme || undefined} />;
 };

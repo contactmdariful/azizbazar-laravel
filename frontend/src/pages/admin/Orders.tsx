@@ -2,6 +2,7 @@ import { useAdminCourierRatings, courierRatingBadgeLabel } from '@/hooks/useAdmi
 import { courierPhoneKey } from '@/lib/courierRating';
 import type { TablesUpdate } from '@/integrations/supabase/types';
 import MetaEventHistoryDialog from '@/components/admin/MetaEventHistoryDialog';
+import CancelReasonDialog, { CancelReason } from '@/components/admin/orders/CancelReasonDialog';
 import { customerOrderNote } from '@/lib/orderNotes';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -163,6 +164,8 @@ const Orders = () => {
   const [ratingDetailPhone, setRatingDetailPhone] = useState<string | null>(null);
   const [confirmingAbandonedId, setConfirmingAbandonedId] = useState<string | null>(null);
   const [shippingConfirmOrder, setShippingConfirmOrder] = useState<Order | null>(null);
+  // Every general-dropdown cancellation records why (see CancelReasonDialog). Zabely parity.
+  const [cancelReasonOrderId, setCancelReasonOrderId] = useState<string | null>(null);
   const [bucket, setBucket] = useState<BucketKey>('all');
   const [courierFilter, setCourierFilter] = useState('all');
   const [zoneFilter, setZoneFilter] = useState('all');
@@ -510,10 +513,12 @@ const Orders = () => {
   });
 
   const updateStatusMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: OrderStatus }) => {
+    mutationFn: async ({ id, status, reason }: { id: string; status: OrderStatus; reason?: string }) => {
+      const patch: Record<string, unknown> = { status };
+      if (status === 'cancelled' && reason) patch.cancel_reason = reason;
       const { error } = await supabase
         .from('orders')
-        .update({ status })
+        .update(patch as TablesUpdate<'orders'>)
         .eq('id', id);
       if (error) throw error;
       return { id, status };
@@ -1135,7 +1140,10 @@ const Orders = () => {
               onView={(order) => setSelectedOrder(order)}
               onPrintInvoice={(order) => { setAutoPrintOrder(true); setSelectedOrder(order); }}
               onDelete={(id) => setDeleteOrderId(id)}
-              onStatusChange={(id, status) => updateStatusMutation.mutate({ id, status })}
+              onStatusChange={(id, status) => {
+                if (status === 'cancelled') { setCancelReasonOrderId(id); return; }
+                updateStatusMutation.mutate({ id, status });
+              }}
               onShippingNeedsConfirm={(order) => setShippingConfirmOrder(order)}
               orderLocksMap={orderLocksMap}
               ratingMap={ratingMap}
@@ -1346,6 +1354,10 @@ const Orders = () => {
                         onValueChange={(status) => {
                           if (status === 'shipped' && !order.consignment_id) {
                             setShippingConfirmOrder(order);
+                            return;
+                          }
+                          if (status === 'cancelled') {
+                            setCancelReasonOrderId(order.id);
                             return;
                           }
                           updateStatusMutation.mutate({
@@ -1965,6 +1977,17 @@ const Orders = () => {
           updateStatusMutation.mutate({ id: orderId, status: 'shipped' as OrderStatus });
           setShippingConfirmOrder(null);
         }}
+      />
+      <CancelReasonDialog
+        open={!!cancelReasonOrderId}
+        busy={updateStatusMutation.isPending}
+        onCancel={(reason: CancelReason) => {
+          if (cancelReasonOrderId) {
+            updateStatusMutation.mutate({ id: cancelReasonOrderId, status: 'cancelled' as OrderStatus, reason });
+          }
+          setCancelReasonOrderId(null);
+        }}
+        onClose={() => setCancelReasonOrderId(null)}
       />
       <MetaEventHistoryDialog
         orderId={metaHistory?.id ?? null}
