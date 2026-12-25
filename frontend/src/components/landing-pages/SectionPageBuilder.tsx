@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import SectionPageRenderer from './SectionPageRenderer';
 import type { SectionEditHooks } from './SectionPageRenderer';
+import { SectionLayersPanel } from './SectionLayersPanel';
 import { findSectionColumn, findSectionWidget, WIDGET_LABELS } from './sectionModel';
 import type { SectionPageContent, WidgetType } from './sectionModel';
 import {
@@ -147,6 +148,10 @@ export default function SectionPageBuilder({ initialContent, onSave, paletteType
               + {WIDGET_LABELS[type] || type}
             </button>
           ))}
+        </div>
+        <div style={{ flex: 1, overflow: 'auto', borderTop: '1px solid #e5e7eb', paddingTop: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 4 }}>Layers</div>
+          <SectionLayersPanel sections={content.sections} selectedId={selected} onSelect={onSelect} onRemove={(id) => onAction(id, 'del')} />
         </div>
         {onSave && <button type="button" onClick={() => onSave(content)}>Save</button>}
       </aside>

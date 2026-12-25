@@ -98,6 +98,23 @@ describe('SectionPageBuilder', () => {
     expect(container.querySelector('p[contenteditable]')).toBeTruthy();
   });
 
+  it('the Layers panel lists the page structure, and clicking a row selects it on the canvas', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    expect(screen.getByText('Heading')).toBeTruthy(); // the Layers row (distinct from the Add-palette's "+ Heading")
+    fireEvent.click(screen.getByText('Heading'));
+    expect(container.querySelector('[data-id="w1"]')!.className).toContain('lp2-sel');
+  });
+
+  it('deleting a widget from the Layers panel removes it from the canvas too', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    const row = screen.getByText('Heading').closest('div')!;
+    fireEvent.click(row.querySelector('[title="মুছে ফেলুন"]')!);
+    expect(container.querySelector('[data-id="w1"]')).toBeNull();
+    expect(screen.queryByText('Heading')).toBeNull();
+  });
+
   it('calls onSave with the current content when Save is clicked, and omits the Save button when onSave is not passed', () => {
     const onSave = vi.fn();
     const c = page([section('s1', [col('c1', 12, [])])]);
