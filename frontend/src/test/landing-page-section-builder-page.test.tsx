@@ -1,13 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Page-level SEO fields (seo_title/seo_description/og_image/noindex) for the Section-model
-// (builder2) editor -- these backend columns/fields already existed generically (used by v1
-// pages; see LandingPages.php's create()/update() -- they just pass through regardless of
-// `mode`), so this is purely a new UI surface in SectionPageBuilderPage.tsx, mirroring
-// LandingPageBuilder.tsx's own SEO panel and its AI-assisted "AI" fill button (same `rewrite`
-// action on the `landing-ai` function, just seeded from the Section-model tree instead of the
-// v1 flat Block[] tree).
+// Page-level SEO fields (seo_title/seo_description/og_image/noindex) and the version-History
+// (revisions/revision_restore) panel for the Section-model (builder2) editor -- both reuse
+// entirely generic, pre-existing backend actions (LandingPages.php's create()/update()/revisions()/
+// revisionRestore() all already work regardless of `tree` shape/mode), so this file covers two new
+// UI surfaces in SectionPageBuilderPage.tsx, each mirroring LandingPageBuilder.tsx's own equivalent
+// panel for the v1 Block[] model.
 
 let invokeCalls: Array<{ fn: string; body: any }> = [];
 
@@ -25,6 +24,30 @@ vi.mock('@/integrations/supabase/client', () => ({
           if (body.action === 'update') return { data: { success: true }, error: null };
           if (body.action === 'publish' || body.action === 'unpublish') {
             return { data: { page: { status: body.action === 'publish' ? 'published' : 'draft' } }, error: null };
+          }
+          if (body.action === 'revisions') {
+            return {
+              data: {
+                revisions: [
+                  { id: 'rev2', title: 'V2 SEO Test', status: 'draft', created_at: '2026-12-20T10:00:00Z' },
+                  { id: 'rev1', title: 'V2 SEO Test (older)', status: 'draft', created_at: '2026-12-19T10:00:00Z' },
+                ],
+              }, error: null,
+            };
+          }
+          if (body.action === 'revision_restore') {
+            return {
+              data: {
+                page: {
+                  title: 'Restored title', status: 'draft', seo_title: 'Restored SEO title', seo_description: null, og_image: null, noindex: false,
+                  tree: {
+                    v: 2,
+                    theme: { bg: '#fff', surface: '#f5f5f5', text: '#111', muted: '#666', accent: '#e11', accentText: '#fff', deep: '#000', font: 'hind', radius: 8 },
+                    sections: [{ id: 'rs1', columns: [{ id: 'rc1', span: 12, widgets: [{ id: 'rw1', type: 'heading', props: { text: 'পুনরুদ্ধার করা হেডিং' }, style: {} }], style: {} }], style: {}, maxW: 1200, gap: 16 }],
+                  },
+                },
+              }, error: null,
+            };
           }
         }
         return { data: {}, error: null };
@@ -90,5 +113,39 @@ describe('SectionPageBuilderPage -- SEO panel', () => {
     const rewriteCall = invokeCalls.find((c) => c.fn === 'landing-ai' && c.body.action === 'rewrite')!;
     expect(rewriteCall.body.fields.seo_title).toBe('মূল হেডিং');
     await waitFor(() => expect((screen.getByPlaceholderText(/SEO টাইটেল/) as HTMLInputElement).value).toBe('[AI] মূল হেডিং'));
+  });
+});
+
+describe('SectionPageBuilderPage -- History panel', () => {
+  it('opens, loads revisions, and restores one onto the live editor without a confirm prompt denial blocking it', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { container } = render(<SectionPageBuilderPage pageId="p1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('History'));
+    await waitFor(() => expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'revisions')).toBe(true));
+    expect(screen.getByText('সর্বশেষ')).toBeTruthy();
+    expect(screen.getByText('2 আগের ভার্সন')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByText('Restore')[1]); // restore the older of the two
+    await waitFor(() => expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'revision_restore')).toBe(true));
+    const restoreCall = invokeCalls.find((c) => c.fn === 'landing-pages' && c.body.action === 'revision_restore')!;
+    expect(restoreCall.body.id).toBe('rev1');
+
+    // Title and the canvas content both reflect the restored page.
+    await waitFor(() => expect((screen.getByDisplayValue('Restored title'))).toBeTruthy());
+    await waitFor(() => expect(container.textContent).toContain('পুনরুদ্ধার করা হেডিং'));
+    // The History panel closes itself after a successful restore.
+    expect(screen.queryByText('ভার্সন হিস্ট্রি')).toBeNull();
+
+    (window.confirm as any).mockRestore();
+  });
+
+  it('does not restore when the confirm prompt is declined', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<SectionPageBuilderPage pageId="p1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('History'));
+    await waitFor(() => expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'revisions')).toBe(true));
+    fireEvent.click(screen.getAllByText('Restore')[0]);
+    expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'revision_restore')).toBe(false);
+    (window.confirm as any).mockRestore();
   });
 });
