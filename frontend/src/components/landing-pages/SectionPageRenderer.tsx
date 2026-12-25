@@ -704,6 +704,27 @@ function RichTxt({ v, as: Tag = 'span', className, style }: { v: string; as?: an
   return <Tag className={className} style={{ ...style, whiteSpace: 'pre-line' }}><Rich text={v} /></Tag>;
 }
 
+/** A RichTxt that becomes an inline-editable field when `ctx.edit` is set -- ported from Zabely's
+ *  own `Txt` component (Render.tsx). Edits commit on blur only (never on every keystroke), so a
+ *  re-render triggered by the committed value never fights the DOM mid-edit: by the time React
+ *  re-renders with the new `value`, the contentEditable element's own text already matches it. */
+function SectionTxt({ ctx, w, path, v, as: Tag = 'span', className, style }: { ctx: SectionRenderCtx; w: SectionWidget; path: string; v: string; as?: any; className?: string; style?: CSSProperties }) {
+  const e = ctx.edit;
+  if (!e) return <RichTxt v={v} as={Tag} className={className} style={style} />;
+  return (
+    <Tag
+      contentEditable
+      suppressContentEditableWarning
+      className={className}
+      style={{ ...style, whiteSpace: 'pre-line', outline: 'none' }}
+      onClick={(ev: any) => { ev.stopPropagation(); e.onSelect(w.id); }}
+      onBlur={(ev: any) => e.onText(w.id, path, ev.currentTarget.textContent || '')}
+    >
+      {v}
+    </Tag>
+  );
+}
+
 function Btn({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
   const p = w.props, t = ctx.theme;
   const kind = p.variant || 'solid';
@@ -714,7 +735,7 @@ function Btn({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
     fontWeight: p.pill ? 700 : 800, fontSize: 'var(--fs, 18px)', display: p.full ? 'flex' : 'inline-flex', width: p.full ? '100%' : undefined, justifyContent: 'center', alignItems: 'center', gap: 10, textDecoration: 'none',
     boxShadow: kind === 'solid' ? (p.pill ? `0 12px 26px color-mix(in srgb,${t.accent} 28%,transparent)` : '0 8px 20px rgba(0,0,0,.18)') : 'none', fontFamily: 'inherit',
   };
-  const inner = <RichTxt v={p.text || ''} />;
+  const inner = <SectionTxt ctx={ctx} w={w} path="text" v={p.text || ''} />;
   const cls = p.attn ? 'lp2-cta' : undefined;
   const action = p.action || 'order';
   if (action === 'order') return <a style={st} className={cls} href="#order">{inner}</a>;
@@ -730,10 +751,10 @@ function WidgetView({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
     case 'heading': {
       const Tag = (p.tag || 'h2') as 'h1' | 'h2' | 'h3';
       const dflt = Tag === 'h1' ? 'clamp(30px,8cqw,56px)' : Tag === 'h2' ? 'clamp(24px,5.4cqw,40px)' : 'clamp(19px,3.6cqw,26px)';
-      return <Tag style={{ margin: 0, fontSize: `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Rich text={p.text || ''} /></Tag>;
+      return <SectionTxt ctx={ctx} w={w} path="text" as={Tag} v={p.text || ''} style={{ margin: 0, fontSize: `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }} />;
     }
     case 'text':
-      return <RichTxt as="p" v={p.text || ''} style={{ margin: 0, fontSize: 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: w.style.lineHeight || 1.7 }} />;
+      return <SectionTxt ctx={ctx} w={w} path="text" as="p" v={p.text || ''} style={{ margin: 0, fontSize: 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: w.style.lineHeight || 1.7 }} />;
     case 'image': {
       const src = p.src || '';
       if (!src) return <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;

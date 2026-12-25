@@ -95,6 +95,48 @@ describe('SectionPageRenderer -- edit mode (selection, toolbar, drop targets)', 
     expect(onDrop.mock.calls[0][2]).toEqual(data);
   });
 
+  it('without `edit`, heading/text/button render plain (non-editable) rich text as before', () => {
+    const c = page([section('s1', [col('c1', 12, [
+      widget('w1', 'heading', { text: 'শিরোনাম' }),
+      widget('w2', 'text', { text: 'এখানে **বোল্ড** টেক্সট' }),
+      widget('w3', 'button', { text: 'অর্ডার করুন' }),
+    ])])]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    expect(container.querySelector('[contenteditable]')).toBeNull();
+    expect(container.querySelector('strong')?.textContent).toBe('বোল্ড');
+  });
+
+  it('with `edit`, a heading/text/button becomes contentEditable, and blurring it commits the new text via onText', () => {
+    const onText = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [
+      widget('w1', 'heading', { text: 'পুরনো শিরোনাম' }),
+      widget('w2', 'text', { text: 'পুরনো টেক্সট' }),
+      widget('w3', 'button', { text: 'পুরনো বাটন' }),
+    ])])]);
+    const { container } = render(<SectionPageRenderer content={c} edit={hooks({ onText })} />);
+    const editables = container.querySelectorAll('[contenteditable]');
+    expect(editables.length).toBe(3);
+
+    const heading = container.querySelector('h2[contenteditable]')!;
+    heading.textContent = 'নতুন শিরোনাম';
+    fireEvent.blur(heading);
+    expect(onText).toHaveBeenCalledWith('w1', 'text', 'নতুন শিরোনাম');
+
+    const text = container.querySelector('p[contenteditable]')!;
+    text.textContent = 'নতুন টেক্সট';
+    fireEvent.blur(text);
+    expect(onText).toHaveBeenCalledWith('w2', 'text', 'নতুন টেক্সট');
+  });
+
+  it('clicking into an editable field selects its widget, without needing the wrapping box\'s click handler', () => {
+    const onSelect = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+    const { container } = render(<SectionPageRenderer content={c} edit={hooks({ onSelect })} />);
+    fireEvent.click(container.querySelector('[contenteditable]')!);
+    expect(onSelect).toHaveBeenCalledWith('w1');
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
   it('a section, column and widget can each be independently selected', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', {})])])]);
     const { container: cSection } = render(<SectionPageRenderer content={c} edit={hooks({ selected: 's1' })} />);
