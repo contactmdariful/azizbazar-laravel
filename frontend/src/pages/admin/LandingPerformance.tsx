@@ -13,6 +13,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Loader2, FlaskConical, Sparkles } from 'lucide-react';
 import { flattenTree } from '@/components/landing-pages/blockTree';
 import type { Block } from '@/components/landing-pages/types';
+import { abVerdict } from '@/components/landing-pages/abConfidence';
 
 // Same hero-field whitelist LandingPageBuilder.tsx uses for its "Rewrite with AI" bar (kept as a
 // small local constant here rather than importing the whole Builder module just for this map).
@@ -149,22 +150,35 @@ export default function LandingPerformance() {
                           )}
                         </td>
                       </tr>
-                      {r.ab_test && (
+                      {r.ab_test && (() => {
+                        const v = abVerdict(r.ab_test.a.orders, r.ab_test.a.views, r.ab_test.b.orders, r.ab_test.b.views);
+                        const leaderLabel = v.leading === 'a' ? `A — ${r.title}` : v.leading === 'b' ? `B — ${r.ab_test.page_b?.title ?? '—'}` : null;
+                        return (
                         <tr className="border-b bg-muted/30 last:border-0">
                           <td colSpan={8} className="p-3">
                             <div className="grid grid-cols-2 gap-3 text-xs sm:max-w-md">
-                              <div className="rounded-md border bg-background p-2">
+                              <div className={`rounded-md border bg-background p-2 ${v.hasWinner && v.leading === 'a' ? 'border-green-600' : ''}`}>
                                 <p className="mb-1 font-medium">A — {r.title}</p>
                                 <p>Visits: {r.ab_test.a.views} · Orders: {r.ab_test.a.orders} · Conv: {r.ab_test.a.conversion != null ? `${r.ab_test.a.conversion}%` : '-'} · {taka(r.ab_test.a.revenue)}</p>
                               </div>
-                              <div className="rounded-md border bg-background p-2">
+                              <div className={`rounded-md border bg-background p-2 ${v.hasWinner && v.leading === 'b' ? 'border-green-600' : ''}`}>
                                 <p className="mb-1 font-medium">B — {r.ab_test.page_b?.title ?? '—'}</p>
                                 <p>Visits: {r.ab_test.b.views} · Orders: {r.ab_test.b.orders} · Conv: {r.ab_test.b.conversion != null ? `${r.ab_test.b.conversion}%` : '-'} · {taka(r.ab_test.b.revenue)}</p>
                               </div>
                             </div>
+                            <p className="mt-2 text-xs sm:max-w-md">
+                              {!v.enoughData ? (
+                                <span className="text-muted-foreground">যথেষ্ট ডেটা এখনো নেই — প্রতিটা ভ্যারিয়েন্টে অন্তত ১০০ ভিজিট আর মোট অন্তত ১০টা অর্ডার লাগবে।</span>
+                              ) : v.hasWinner && leaderLabel ? (
+                                <span className="font-medium text-green-700">{leaderLabel} জিতেছে, {v.confidence}% কনফিডেন্সে। টেস্ট বন্ধ করে বিজয়ী পেজটা অ্যাডে রাখতে পারেন।</span>
+                              ) : (
+                                <span className="text-muted-foreground">এখনো স্পষ্ট বিজয়ী নেই ({v.confidence}% কনফিডেন্স; নিরাপদ মানদণ্ড ৯৫%)। টেস্ট চালিয়ে যান।</span>
+                              )}
+                            </p>
                           </td>
                         </tr>
-                      )}
+                        );
+                      })()}
                     </Fragment>
                   ))}
                 </tbody>
