@@ -71,6 +71,7 @@ import { format, subDays, startOfDay, endOfDay, eachDayOfInterval } from 'date-f
 import { cn } from '@/lib/utils';
 import { useMyProfile } from '@/hooks/useMyProfile';
 import { useLifecycleCounts } from '@/components/admin/lifecycle/LifecycleSummaryCards';
+import { OrderFunnelCard, type FunnelStep } from '@/components/admin/dashboard/OrderFunnelCard';
 
 /** How often the dashboard's own queries silently refetch in the background (Zabely's Dashboard
  *  polls lightly instead of using Postgres Realtime, which overloads a small DB) -- plus the
@@ -466,7 +467,7 @@ const Dashboard = () => {
 
       if (error) throw error;
 
-      const productMap = new Map<string, { name: string; quantity: number; revenue: number }>();
+      const productMap = new Map<string, { productId: string; name: string; quantity: number; revenue: number; imageUrl: string | null }>();
 
       orderItems?.forEach((item) => {
         const existing = productMap.get(item.product_id);
@@ -475,16 +476,32 @@ const Dashboard = () => {
           existing.revenue += Number(item.total);
         } else {
           productMap.set(item.product_id, {
+            productId: item.product_id,
             name: item.product_name,
             quantity: item.quantity,
             revenue: Number(item.total),
+            imageUrl: null,
           });
         }
       });
 
-      return Array.from(productMap.values())
+      const top = Array.from(productMap.values())
         .sort((a, b) => b.revenue - a.revenue)
         .slice(0, 5);
+
+      // Thumbnails, the same way Products.tsx/PurchaseNotifications.tsx already join product_images.
+      if (top.length) {
+        const { data: images } = await supabase
+          .from('product_images')
+          .select('product_id, image_url, sort_order')
+          .in('product_id', top.map((t) => t.productId))
+          .order('sort_order', { ascending: true });
+        for (const t of top) {
+          t.imageUrl = (images || []).find((img: { product_id: string }) => img.product_id === t.productId)?.image_url || null;
+        }
+      }
+
+      return top;
     },
   });
 
@@ -776,6 +793,17 @@ const Dashboard = () => {
   const periodOrders = revenueTrendData?.reduce((sum, d) => sum + d.orders, 0) || 0;
   const taka = (n: number) => `৳${Math.round(n).toLocaleString()}`;
 
+  // Checkout started -> placed -> confirmed -> delivered, from the same period status counts
+  // already fetched for the Order Status donut -- no extra query, no new column needed.
+  const statusValue = (key: string) => orderStatusData?.find((d) => d.name.toLowerCase() === key)?.value || 0;
+  const periodTotalOrders = orderStatusData?.reduce((s, d) => s + d.value, 0) || 0;
+  const funnelSteps: FunnelStep[] = [
+    { key: 'checkout', label: 'Checkout started', value: periodTotalOrders },
+    { key: 'placed', label: 'Order placed', value: periodTotalOrders - statusValue('abandoned') },
+    { key: 'confirmed', label: 'Confirmed', value: statusValue('confirmed') + statusValue('shipped') + statusValue('delivered') },
+    { key: 'delivered', label: 'Delivered', value: statusValue('delivered') },
+  ];
+
   const shortcuts = [
     { label: 'New Order', icon: Plus, to: '/admin/orders', primary: true },
     { label: 'Add Product', icon: PackagePlus, to: '/admin/products/new' },
@@ -1056,44 +1084,55 @@ const Dashboard = () => {
           </Card>
         </div>
 
-        {/* ⑧ Best sellers */}
-        <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 p-4 pb-3">
-            <div>
-              <CardTitle className="text-base">Best Selling Products</CardTitle>
-              <p className="text-xs text-muted-foreground">By revenue · {periodLabel}</p>
-            </div>
-            <Link to="/admin/products" className="text-xs font-medium text-primary hover:underline">
-              View all
-            </Link>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            {topProductsLoading ? (
-              <Skeleton className="h-48 w-full" />
-            ) : topProductsData && topProductsData.length > 0 ? (
-              <ul className="space-y-3">
-                {topProductsData.map((p, i) => (
-                  <li key={p.name} className="flex items-center gap-3 rounded-md p-1 hover:bg-muted">
-                    <span className="w-4 text-xs font-semibold text-muted-foreground">{i + 1}</span>
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-muted">
-                      <ImageOff className="h-4 w-4 text-muted-foreground" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{p.name}</span>
-                      <span className="block text-xs text-muted-foreground">{taka(p.revenue)}</span>
-                    </span>
-                    <span className="text-right text-sm font-semibold tabular-nums">
-                      {p.quantity}
-                      <span className="ml-1 text-xs font-normal text-muted-foreground">sold</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="py-10 text-center text-sm text-muted-foreground">No sales in this period</p>
-            )}
-          </CardContent>
-        </Card>
+        {/* ⑧ Order funnel + Best sellers -- swipeable on mobile, a grid from md up (Zabely layout) */}
+        <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 md:pb-0">
+          <div className="w-[85%] shrink-0 snap-start md:w-auto">
+            <OrderFunnelCard steps={funnelSteps} loading={orderStatusLoading} periodLabel={periodLabel} />
+          </div>
+          <div className="w-[85%] shrink-0 snap-start md:w-auto">
+            <Card className="h-full">
+              <CardHeader className="flex-row items-start justify-between space-y-0 p-4 pb-3">
+                <div>
+                  <CardTitle className="text-base">Best Selling Products</CardTitle>
+                  <p className="text-xs text-muted-foreground">By revenue · {periodLabel}</p>
+                </div>
+                <Link to="/admin/products" className="text-xs font-medium text-primary hover:underline">
+                  View all
+                </Link>
+              </CardHeader>
+              <CardContent className="p-4 pt-0">
+                {topProductsLoading ? (
+                  <Skeleton className="h-48 w-full" />
+                ) : topProductsData && topProductsData.length > 0 ? (
+                  <ul className="space-y-3">
+                    {topProductsData.map((p, i) => (
+                      <li key={p.productId} className="flex items-center gap-3 rounded-md p-1 hover:bg-muted">
+                        <span className="w-4 text-xs font-semibold text-muted-foreground">{i + 1}</span>
+                        {p.imageUrl ? (
+                          <img src={p.imageUrl} alt="" loading="lazy" className="h-11 w-11 shrink-0 rounded-md border object-cover" />
+                        ) : (
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-muted">
+                            <ImageOff className="h-4 w-4 text-muted-foreground" />
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">{p.name}</span>
+                          <span className="block text-xs text-muted-foreground">{taka(p.revenue)}</span>
+                        </span>
+                        <span className="text-right text-sm font-semibold tabular-nums">
+                          {p.quantity}
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">sold</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-10 text-center text-sm text-muted-foreground">No sales in this period</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
 
         {/* ⑨ More reports (folded) */}
         <Collapsible open={moreOpen} onOpenChange={toggleMore}>

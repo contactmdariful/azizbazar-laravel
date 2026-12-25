@@ -19,17 +19,22 @@ beforeAll(() => {
 // without needing to wire up Dashboard's ~15 individual supabase queries: a single generic
 // chainable mock resolves every query to an empty result, which is enough for the page to render.
 
-function chain(): any {
+function chain(onSelect?: (selectArg: string) => unknown[]): any {
   const self: any = {};
-  const methods = ['select', 'eq', 'neq', 'gte', 'lte', 'gt', 'order', 'limit', 'in', 'is'];
+  let selected = '';
+  self.select = vi.fn((arg: string = '') => { selected = arg; return self; });
+  const methods = ['eq', 'neq', 'gte', 'lte', 'gt', 'order', 'limit', 'in', 'is'];
   for (const m of methods) self[m] = vi.fn(() => self);
-  self.then = (resolve: any) => resolve({ data: [], error: null, count: 0 });
+  self.then = (resolve: any) => {
+    const rows = onSelect ? onSelect(selected) : [];
+    resolve({ data: rows, error: null, count: rows.length });
+  };
   return self;
 }
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
-    from: vi.fn(() => chain()),
+    from: vi.fn((_table: string) => chain()),
     // useLifecycleCounts (Calls due / Courier alerts attention tiles) calls the RPC directly.
     rpc: vi.fn(() => Promise.resolve({ data: { follow_up: 0, stale_tracking: 0 }, error: null })),
   },
@@ -85,5 +90,34 @@ describe('Admin Dashboard — "Calls due" tile with a non-empty follow_up bucket
     (supabase.rpc as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { follow_up: 3, stale_tracking: 1 }, error: null });
     renderDashboard();
     await waitFor(() => expect(screen.getByText('Calls due')).toBeInTheDocument());
+  });
+});
+
+describe('Admin Dashboard — Order Funnel card', () => {
+  // Checkout started -> placed -> confirmed -> delivered is derived entirely from the period's
+  // own order-status counts (no extra query, no confirmed_at column): pending, confirmed,
+  // shipped, delivered x2, abandoned -> checkout 6, placed 5 (minus 1 abandoned), confirmed 4
+  // (confirmed+shipped+delivered), delivered 2.
+  it('computes each funnel step from the period status counts', async () => {
+    const { supabase } = await import('@/integrations/supabase/client');
+    (supabase.from as ReturnType<typeof vi.fn>).mockImplementation((table: string) =>
+      chain((selectArg) =>
+        table === 'orders' && selectArg === 'status'
+          ? [{ status: 'pending' }, { status: 'confirmed' }, { status: 'shipped' }, { status: 'delivered' }, { status: 'delivered' }, { status: 'abandoned' }]
+          : [],
+      ),
+    );
+    renderDashboard();
+    const funnelCard = (await screen.findByText('Order Funnel')).closest('[class*="rounded"]') as HTMLElement;
+    await waitFor(() => expect(funnelCard).toHaveTextContent('6'));
+    expect(funnelCard).toHaveTextContent('Checkout started');
+    expect(funnelCard).toHaveTextContent('Order placed');
+    expect(funnelCard).toHaveTextContent('Confirmed');
+    expect(funnelCard).toHaveTextContent('Delivered');
+    expect(funnelCard).toHaveTextContent('5'); // placed
+    expect(funnelCard).toHaveTextContent('4'); // confirmed
+    expect(funnelCard).toHaveTextContent('2'); // delivered
+
+    (supabase.from as ReturnType<typeof vi.fn>).mockImplementation(() => chain());
   });
 });
