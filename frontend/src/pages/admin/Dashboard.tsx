@@ -70,6 +70,7 @@ import { Link } from 'react-router-dom';
 import { format, subDays, startOfDay, endOfDay, eachDayOfInterval } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useMyProfile } from '@/hooks/useMyProfile';
+import { useLifecycleCounts } from '@/components/admin/lifecycle/LifecycleSummaryCards';
 
 /** How often the dashboard's own queries silently refetch in the background (Zabely's Dashboard
  *  polls lightly instead of using Postgres Realtime, which overloads a small DB) -- plus the
@@ -784,7 +785,14 @@ const Dashboard = () => {
     { label: 'Reports', icon: FileText, to: '/admin/reports' },
   ];
 
-  const attentionTotal = (orderStats?.pending || 0) + (orderStats?.abandoned || 0) + (orderStats?.confirmed || 0) + (orderStats?.flagged || 0);
+  // Same canonical per-bucket counts (order_lifecycle_counts RPC) that power the Orders page's own
+  // lifecycle bar, so "Calls due" / "Courier alerts" here always agree with what Orders shows --
+  // Zabely's Dashboard has these two extra attention tiles alongside the status-based ones.
+  const { data: lifecycleCounts, isLoading: lifecycleLoading } = useLifecycleCounts();
+  const callsDue = lifecycleCounts?.follow_up || 0;
+  const courierAlertCount = lifecycleCounts?.stale_tracking || 0;
+
+  const attentionTotal = (orderStats?.pending || 0) + (orderStats?.abandoned || 0) + (orderStats?.confirmed || 0) + (orderStats?.flagged || 0) + callsDue + courierAlertCount;
 
   return (
     <AdminLayout>
@@ -840,12 +848,16 @@ const Dashboard = () => {
               {!ordersLoading ? (attentionTotal ? `${attentionTotal} waiting` : 'All clear') : 'Loading…'}
             </span>
           </CardHeader>
-          <CardContent className="grid grid-cols-3 gap-2 p-3 pt-0 sm:p-4 sm:pt-0 lg:grid-cols-5">
+          <CardContent className="grid grid-cols-3 gap-2 p-3 pt-0 sm:p-4 sm:pt-0 lg:grid-cols-7">
             <AttentionTile label="New orders" icon={BellIcon} count={orderStats?.pending} to="/admin/orders?status=pending" tone="amber" isLoading={ordersLoading} />
             <AttentionTile label="Incomplete" icon={Clock} count={orderStats?.abandoned} to="/admin/orders?status=abandoned" tone="cyan" isLoading={ordersLoading} />
+            {callsDue > 0 && (
+              <AttentionTile label="Calls due" icon={PhoneCall} count={callsDue} to="/admin/orders?bucket=follow_up" tone="red" isLoading={lifecycleLoading} />
+            )}
             <AttentionTile label="To ship" icon={Package} count={orderStats?.confirmed} to="/admin/orders?status=confirmed" tone="blue" isLoading={ordersLoading} />
             <AttentionTile label="In transit" icon={Truck} count={orderStats?.shipped} to="/admin/orders?status=shipped" tone="violet" isLoading={ordersLoading} />
             <AttentionTile label="Delivered today" icon={CheckCircle} count={orderStats?.todayDelivered} to="/admin/orders?status=delivered" tone="green" isLoading={ordersLoading} />
+            <AttentionTile label="Courier alerts" icon={AlertTriangle} count={courierAlertCount} to="/admin/orders?bucket=stale_tracking" tone="red" isLoading={lifecycleLoading} />
           </CardContent>
         </Card>
 

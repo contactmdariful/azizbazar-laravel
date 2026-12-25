@@ -28,7 +28,11 @@ function chain(): any {
 }
 
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { from: vi.fn(() => chain()) },
+  supabase: {
+    from: vi.fn(() => chain()),
+    // useLifecycleCounts (Calls due / Courier alerts attention tiles) calls the RPC directly.
+    rpc: vi.fn(() => Promise.resolve({ data: { follow_up: 0, stale_tracking: 0 }, error: null })),
+  },
 }));
 
 vi.mock('@/hooks/useMyProfile', () => ({
@@ -65,5 +69,21 @@ describe('Admin Dashboard — greeting and manual refresh', () => {
     const refresh = await screen.findByRole('button', { name: /refresh/i });
     await waitFor(() => expect(refresh).not.toBeDisabled());
     expect(() => fireEvent.click(refresh)).not.toThrow();
+  });
+
+  it('hides the "Calls due" tile when the follow_up lifecycle bucket is empty, but always shows "Courier alerts"', async () => {
+    renderDashboard();
+    await screen.findByRole('button', { name: /refresh/i });
+    expect(screen.queryByText('Calls due')).not.toBeInTheDocument();
+    expect(screen.getByText('Courier alerts')).toBeInTheDocument();
+  });
+});
+
+describe('Admin Dashboard — "Calls due" tile with a non-empty follow_up bucket', () => {
+  it('shows "Calls due" with the follow_up count once that lifecycle bucket is non-zero', async () => {
+    const { supabase } = await import('@/integrations/supabase/client');
+    (supabase.rpc as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { follow_up: 3, stale_tracking: 1 }, error: null });
+    renderDashboard();
+    await waitFor(() => expect(screen.getByText('Calls due')).toBeInTheDocument());
   });
 });
