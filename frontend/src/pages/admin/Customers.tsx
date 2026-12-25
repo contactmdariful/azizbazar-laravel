@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/admin/AdminLayout';
@@ -37,6 +38,7 @@ import CustomerDetails from '@/components/admin/CustomerDetails';
 import type { Customer } from '@/types/database';
 
 const Customers = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -45,6 +47,16 @@ const Customers = () => {
   const [selectedDeletedIds, setSelectedDeletedIds] = useState<Set<string>>(new Set());
   const [bulkPermanentDeleteOpen, setBulkPermanentDeleteOpen] = useState(false);
   const queryClient = useQueryClient();
+
+  // Deep link from the sidebar's Customers → Trash shortcut.
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'trash') {
+      setActiveTab('trash');
+      setSearchParams((p) => { p.delete('tab'); return p; }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams.get('tab')]);
 
   const { data: customers = [], isLoading } = useQuery({
     queryKey: ['admin-customers', searchTerm],

@@ -313,20 +313,35 @@ const Orders = () => {
     const status = searchParams.get('status');
     const bucketParam = searchParams.get('bucket');
     if (bucketParam && BUCKETS.some((b) => b.key === bucketParam)) setBucket(bucketParam as BucketKey);
-    
+
     if (advancePayment && ADVANCE_PAYMENT_STATUSES.includes(advancePayment as AdvancePaymentStatus)) {
       setAdvancePaymentFilter(advancePayment);
     }
     if (status && ORDER_STATUSES.includes(status as OrderStatus)) {
       setStatusFilter(status);
     }
-    
+
     // Clear query params after applying
     if (advancePayment || status || bucketParam) {
       setSearchParams((p) => { p.delete('advance_payment'); p.delete('status'); p.delete('bucket'); return p; }, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams.get('bucket'), searchParams.get('status'), searchParams.get('advance_payment')]);
+
+  // Deep links from the sidebar's Orders shortcuts: ?tab=abandoned|trash switches the tab,
+  // ?stage=new jumps to the "awaiting confirmation" bucket, ?create=1 opens Create Order.
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    const stage = searchParams.get('stage');
+    const create = searchParams.get('create');
+    if (tab === 'abandoned' || tab === 'trash') setActiveTab(tab);
+    if (stage === 'new') { setActiveTab('active'); setBucket('pending_confirmation'); }
+    if (create === '1') setCreateOrderOpen(true);
+    if (tab || stage || create) {
+      setSearchParams((p) => { p.delete('tab'); p.delete('stage'); p.delete('create'); return p; }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams.get('tab'), searchParams.get('stage'), searchParams.get('create')]);
 
   // Opened from the notification bell (also while already on this page): show that order's details.
   const orderParam = searchParams.get('order');

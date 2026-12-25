@@ -46,6 +46,11 @@ import {
   Undo2,
   Menu as MenuIcon,
   Sparkles,
+  Plus,
+  Trash2,
+  PhoneCall,
+  ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   Sidebar,
@@ -69,7 +74,7 @@ import { cn } from '@/lib/utils';
 // MENU CONFIGURATION — Zabely-style collapsible top-level groups
 // ═══════════════════════════════════════════════════════════════════════════
 
-type NavItem = { title: string; url: string; icon: React.ElementType; badge?: 'orders' };
+type NavItem = { title: string; url: string; icon: React.ElementType; badge?: 'orders'; external?: boolean };
 type NavGroup = { key: string; title: string; icon: React.ElementType; items: NavItem[] };
 
 const ordersGroup: NavGroup = {
@@ -78,6 +83,10 @@ const ordersGroup: NavGroup = {
   icon: ShoppingCart,
   items: [
     { title: 'All Orders', url: '/admin/orders', icon: ShoppingCart, badge: 'orders' },
+    { title: 'New Orders', url: '/admin/orders?stage=new', icon: ShoppingCart },
+    { title: 'Incomplete', url: '/admin/orders?tab=abandoned', icon: PhoneCall },
+    { title: 'Trash', url: '/admin/orders?tab=trash', icon: Trash2 },
+    { title: 'Create Order', url: '/admin/orders?create=1', icon: Plus },
     { title: 'Pickups', url: '/admin/pickups', icon: Truck },
     { title: 'Returns', url: '/admin/returns', icon: Undo2 },
     { title: 'Logistics Report', url: '/admin/logistics-report', icon: BarChart3 },
@@ -117,6 +126,7 @@ const customersGroup: NavGroup = {
   icon: Users,
   items: [
     { title: 'All Customers', url: '/admin/customers', icon: Users },
+    { title: 'Trash', url: '/admin/customers?tab=trash', icon: Trash2 },
   ],
 };
 
@@ -166,6 +176,7 @@ const onlineStoreGroup: NavGroup = {
     { title: 'Contact Page', url: '/admin/content?tab=contact', icon: MessageSquare },
     { title: 'Static Pages', url: '/admin/pages', icon: FileText },
     { title: 'Menus', url: '/admin/menus', icon: MenuIcon },
+    { title: 'View Store', url: '/', icon: ExternalLink, external: true },
   ],
 };
 
@@ -185,6 +196,8 @@ const settingsGroup: NavGroup = {
     { title: 'SMS Settings', url: '/admin/settings?tab=sms', icon: MessageSquare },
     { title: 'Email (SMTP)', url: '/admin/email', icon: MessageSquare },
     { title: 'Admin Notifications', url: '/admin/settings?tab=admin-notifications', icon: MessageSquare },
+    { title: 'Inventory Alerts', url: '/admin/settings?tab=inventory-alerts', icon: AlertTriangle },
+    { title: 'Delivery & Guarantee', url: '/admin/settings?tab=purchase-info', icon: ShieldCheck },
     { title: 'Fraud Check', url: '/admin/settings?tab=fraud-check', icon: ShieldCheck },
   ],
 };
@@ -396,16 +409,13 @@ const AdminSidebar = () => {
                           {group.items.map((item) => {
                             const itemActive = isItemActive(location, item.url);
                             const count = badgeFor(item);
-                            return (
-                              <Link
-                                key={item.url}
-                                to={item.url}
-                                className={cn(
-                                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-                                  "hover:bg-accent hover:text-accent-foreground",
-                                  itemActive ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground"
-                                )}
-                              >
+                            const linkClassName = cn(
+                              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+                              "hover:bg-accent hover:text-accent-foreground",
+                              itemActive ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground"
+                            );
+                            const content = (
+                              <>
                                 <item.icon className="h-3.5 w-3.5 shrink-0" />
                                 <span className="flex-1">{item.title}</span>
                                 {count > 0 && (
@@ -413,6 +423,18 @@ const AdminSidebar = () => {
                                     {count > 99 ? '99+' : count}
                                   </Badge>
                                 )}
+                              </>
+                            );
+                            if (item.external) {
+                              return (
+                                <a key={item.url} href={item.url} target="_blank" rel="noopener noreferrer" className={linkClassName}>
+                                  {content}
+                                </a>
+                              );
+                            }
+                            return (
+                              <Link key={item.url} to={item.url} className={linkClassName}>
+                                {content}
                               </Link>
                             );
                           })}

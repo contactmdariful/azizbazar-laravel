@@ -134,16 +134,12 @@ const MobileAdminSidebar = ({ onNavigate }: MobileAdminSidebarProps) => {
                     {group.items.map((item) => {
                       const itemActive = isItemActive(location, item.url);
                       const count = badgeFor(item);
-                      return (
-                        <Link
-                          key={item.url}
-                          to={item.url}
-                          onClick={handleNavigate}
-                          className={cn(
-                            "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors",
-                            itemActive ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:bg-accent"
-                          )}
-                        >
+                      const linkClassName = cn(
+                        "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors",
+                        itemActive ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:bg-accent"
+                      );
+                      const content = (
+                        <>
                           <item.icon className="h-3.5 w-3.5 shrink-0" />
                           <span className="flex-1">{item.title}</span>
                           {count > 0 && (
@@ -151,6 +147,18 @@ const MobileAdminSidebar = ({ onNavigate }: MobileAdminSidebarProps) => {
                               {count > 99 ? '99+' : count}
                             </Badge>
                           )}
+                        </>
+                      );
+                      if (item.external) {
+                        return (
+                          <a key={item.url} href={item.url} target="_blank" rel="noopener noreferrer" onClick={handleNavigate} className={linkClassName}>
+                            {content}
+                          </a>
+                        );
+                      }
+                      return (
+                        <Link key={item.url} to={item.url} onClick={handleNavigate} className={linkClassName}>
+                          {content}
                         </Link>
                       );
                     })}

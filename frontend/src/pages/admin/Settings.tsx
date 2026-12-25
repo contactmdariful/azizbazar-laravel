@@ -36,6 +36,7 @@ import { generateCronSetupSql } from '@/hooks/useCronSetup';
 import { useSearchParams } from 'react-router-dom';
 import CourierRatingProviderSettings from '@/components/admin/settings/CourierRatingProviderSettings';
 import BlockedEntriesSettings from '@/components/admin/settings/BlockedEntriesSettings';
+import PurchaseInfoSettings from '@/components/admin/settings/PurchaseInfoSettings';
 
 interface PaymentGatewayConfig {
   uddoktapay_api_key: string;
@@ -871,6 +872,7 @@ const Settings = () => {
       case 'payment': return 'Payment Gateway';
       case 'advance-payment': return 'Advance Payment';
       case 'fraud-check': return 'Fraud Check Settings';
+      case 'purchase-info': return 'Delivery & Guarantee';
       case 'colors': return 'Colors Management';
       default: return 'Settings';
     }
@@ -888,6 +890,7 @@ const Settings = () => {
       case 'payment': return 'Configure payment gateway settings';
       case 'advance-payment': return 'Configure advance payment for risky orders';
       case 'fraud-check': return 'Configure Steadfast portal credentials for fraud checking';
+      case 'purchase-info': return 'Delivery and return promises shown to customers';
       case 'colors': return 'Manage product colors for your store';
       default: return 'Manage your store settings';
     }
@@ -1722,6 +1725,8 @@ const Settings = () => {
         )}
 
         {/* Couriers Tab */}
+        {activeTab === 'purchase-info' && <PurchaseInfoSettings />}
+
         {activeTab === 'couriers' && <CouriersSettings />}
 
         {/* SMS Logs Tab */}
