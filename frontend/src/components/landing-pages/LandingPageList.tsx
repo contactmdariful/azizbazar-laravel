@@ -15,6 +15,8 @@ import { LandingPageBuilder } from './LandingPageBuilder';
 import { LandingPageTemplatePicker } from './LandingPageTemplatePicker';
 import { SectionPageBuilderPage } from './SectionPageBuilderPage';
 import { freshSectionPage } from './sectionPresets';
+import { SectionTemplatePicker } from './SectionTemplatePicker';
+import type { SectionPageContent } from './sectionModel';
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -60,10 +62,12 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   };
 
   const [creatingV2, setCreatingV2] = useState(false);
-  const createV2 = async () => {
+  const [creatingV2Picker, setCreatingV2Picker] = useState(false);
+  const createV2 = async (content?: SectionPageContent, title?: string) => {
     setCreatingV2(true);
     try {
-      const r = await fn('create', { title: 'নতুন পেজ', mode: 'builder2', tree: freshSectionPage() });
+      const r = await fn('create', { title: title || 'নতুন পেজ', mode: 'builder2', tree: content || freshSectionPage() });
+      setCreatingV2Picker(false);
       refetch();
       setEditingModeOverride('builder2');
       setEditing(r.page.id);
@@ -181,7 +185,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
         {!notPremium && (
           <div className="flex gap-2">
             <Button size="sm" onClick={() => setCreating((v) => !v)} disabled={atLimit}><Plus className="mr-1 h-4 w-4" />New page</Button>
-            <Button size="sm" variant="outline" onClick={createV2} disabled={atLimit || creatingV2}>
+            <Button size="sm" variant="outline" onClick={() => setCreatingV2Picker((v) => !v)} disabled={atLimit || creatingV2}>
               {creatingV2 ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}নতুন এডিটর (Beta)
             </Button>
           </div>
@@ -189,6 +193,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       </div>
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
       {creating && <LandingPageTemplatePicker onCreated={onCreated} showAiStart={isAdmin} />}
+      {creatingV2Picker && <SectionTemplatePicker onPick={(content, title) => createV2(content, title)} busy={creatingV2} />}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-1 overflow-x-auto rounded-md border p-0.5">
