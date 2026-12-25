@@ -28,13 +28,25 @@
 // renderer is ~1300 lines (frontend/src/components/landing/v2/Render.tsx in the reference repo).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import DOMPurify from 'dompurify';
-import { ArrowRight, ChevronsDown, Truck } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ChevronsDown, Copy, GripVertical, Trash2, Truck } from 'lucide-react';
 import type { Section, SectionColumn, SectionWidget, SectionTheme, SectionStyle, SectionPageContent } from './sectionModel';
 import { SECTION_FONT_STACKS, sectionFontFaces, sectionUsedFonts } from './sectionFonts';
 import { endOfDayBd, fromBdWall } from './sectionBdDate';
 import { Lightbox, money, type LpProduct } from './LandingPageRenderer';
 
-export interface SectionRenderCtx { theme: SectionTheme; checkout?: (w: SectionWidget) => ReactNode; products?: LpProduct[]; comboPrice?: number | null; openLightbox?: (images: string[], index: number) => void }
+/** The editor canvas's hooks into the renderer -- selecting a node, editing a widget's plain-text
+ *  prop inline, moving/duplicating/deleting a node, and handling an Add-palette or reorder drop.
+ *  Ported from Zabely's own `EditHooks` interface (Render.tsx) with the same shape, so a future
+ *  SectionPageBuilder.tsx can wire these the same way LandingPageEditor.tsx wires Zabely's. */
+export interface SectionEditHooks {
+  selected?: string | null;
+  onSelect: (id: string) => void;
+  onText: (widgetId: string, path: string, value: string) => void;
+  onAction: (id: string, action: 'up' | 'down' | 'dup' | 'del') => void;
+  onDrop: (colId: string, index: number, data: { kind: 'new'; type: string } | { kind: 'move'; id: string }) => void;
+}
+
+export interface SectionRenderCtx { theme: SectionTheme; checkout?: (w: SectionWidget) => ReactNode; products?: LpProduct[]; comboPrice?: number | null; openLightbox?: (images: string[], index: number) => void; edit?: SectionEditHooks }
 
 export function tokenColor(v: string | undefined, t: SectionTheme): string | undefined {
   if (!v) return undefined;
@@ -264,6 +276,11 @@ const CSS = `
  .lp2-conn .rt{display:none}.lp2-conn .dn{display:block}
 }
 @media (prefers-reduced-motion:reduce){.lp2-cta{animation:none}.lp2-cta:after{display:none}}
+.lp2-edit [data-lp2]{cursor:pointer}
+.lp2-edit [data-lp2="section"]:hover,.lp2-edit [data-lp2="column"]:hover,.lp2-edit [data-lp2="widget"]:hover{outline:1px dashed color-mix(in srgb,var(--lp-accent) 50%,transparent);outline-offset:-1px}
+.lp2-sel{outline:2px solid #2563eb!important;outline-offset:-2px}
+.lp2-tb{position:absolute;top:-30px;left:0;z-index:5;display:flex;align-items:center;background:#111827;border-radius:8px;box-shadow:0 6px 16px rgba(0,0,0,.25);white-space:nowrap}
+.lp2-empty-col{border:2px dashed color-mix(in srgb,var(--lp-accent) 50%,#60a5fa);border-radius:10px;padding:18px;text-align:center;font-size:13px;color:#2563eb}
 `;
 
 /** Scrolls to the order form and fires a `lp2:order` event (for analytics code elsewhere to
@@ -920,13 +937,45 @@ function WidgetView({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
   }
 }
 
+/** Toolbar shown above a selected section/column/widget: move up/down, duplicate, delete, and
+ *  (for a widget) a drag handle to move it into another column. Ported from Zabely's own Toolbar. */
+function EditToolbar({ id, label, edit, grip }: { id: string; label: string; edit: SectionEditHooks; grip?: boolean }) {
+  const btn: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, border: 0, background: 'transparent', color: '#fff', cursor: 'pointer', borderRadius: 6 };
+  return (
+    <div className="lp2-tb" onClick={(e) => e.stopPropagation()}>
+      {grip && <span draggable title="Drag to move" onDragStart={(e) => { e.dataTransfer.setData('text/lp2', JSON.stringify({ kind: 'move', id })); e.dataTransfer.effectAllowed = 'move'; }} style={{ cursor: 'grab', display: 'flex', padding: 4, color: '#fff' }}><GripVertical width={14} height={14} /></span>}
+      <span style={{ padding: '0 6px', textTransform: 'capitalize', fontSize: 12, color: '#fff' }}>{label}</span>
+      <button type="button" title="Move up" style={btn} onClick={() => edit.onAction(id, 'up')}><ArrowUp width={14} height={14} /></button>
+      <button type="button" title="Move down" style={btn} onClick={() => edit.onAction(id, 'down')}><ArrowDown width={14} height={14} /></button>
+      <button type="button" title="Duplicate" style={btn} onClick={() => edit.onAction(id, 'dup')}><Copy width={14} height={14} /></button>
+      <button type="button" title="Delete" style={btn} onClick={() => edit.onAction(id, 'del')}><Trash2 width={14} height={14} /></button>
+    </div>
+  );
+}
+
 function ColumnView({ col, ctx }: { col: SectionColumn; ctx: SectionRenderCtx }) {
   const colCss = sectionStyleCss(col.style, ctx.theme);
   const justify = col.valign === 'center' ? 'center' : col.valign === 'end' ? 'flex-end' : 'flex-start';
+  const e = ctx.edit;
+  const sel = e?.selected === col.id;
+  const [over, setOver] = useState(false);
   return (
-    <div className={`lp2-col ${fx(col.style)}`} data-anim={col.style.anim} data-id={col.id}
-      style={{ gridColumn: `span ${col.span}`, justifyContent: justify, gap: 14, position: 'relative', ...colCss }}>
+    <div className={`lp2-col ${sel ? 'lp2-sel' : ''} ${fx(col.style)}`} data-anim={col.style.anim} data-id={col.id} data-lp2={e ? 'column' : undefined}
+      onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(col.id); } : undefined}
+      style={{ gridColumn: `span ${col.span}`, justifyContent: justify, gap: 14, position: 'relative', ...colCss, ...(over ? { outline: '2px dashed #2563eb', outlineOffset: -2 } : {}) }}
+      onDragOver={e ? (ev) => { ev.preventDefault(); setOver(true); } : undefined}
+      onDragLeave={e ? () => setOver(false) : undefined}
+      onDrop={e ? (ev) => {
+        ev.preventDefault(); ev.stopPropagation(); setOver(false);
+        let data: any; try { data = JSON.parse(ev.dataTransfer.getData('text/lp2')); } catch { return; }
+        const kids = Array.from((ev.currentTarget as HTMLElement).querySelectorAll(':scope > [data-lp2="widget"]')) as HTMLElement[];
+        let index = kids.length;
+        for (let i = 0; i < kids.length; i++) { const r = kids[i].getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { index = i; break; } }
+        e.onDrop(col.id, index, data);
+      } : undefined}>
       {col.widgets.map((w) => <WidgetBox key={w.id} w={w} ctx={ctx} />)}
+      {e && sel && <EditToolbar id={col.id} label="column" edit={e} />}
+      {e && col.widgets.length === 0 && <div className="lp2-empty-col">Empty column — add a widget from the left</div>}
     </div>
   );
 }
@@ -934,9 +983,12 @@ function ColumnView({ col, ctx }: { col: SectionColumn; ctx: SectionRenderCtx })
 function WidgetBox({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
   const css = sectionStyleCss(w.style, ctx.theme);
   const inline = w.type === 'button' || w.type === 'badge' || (w.type === 'image' && !!w.style.maxW);
+  const e = ctx.edit;
   return (
-    <div data-id={w.id} className={fx(w.style)} data-anim={w.style.anim}
+    <div data-id={w.id} data-lp2={e ? 'widget' : undefined} className={`${e?.selected === w.id ? 'lp2-sel' : ''} ${fx(w.style)}`} data-anim={w.style.anim}
+      onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(w.id); } : undefined}
       style={{ position: 'relative', ...css, ...(inline ? { display: 'flex', justifyContent: 'var(--jc, center)' } : {}) }}>
+      {e && e.selected === w.id && <EditToolbar id={w.id} label={w.type.replace('-', ' ')} edit={e} grip />}
       <WidgetView w={w} ctx={ctx} />
     </div>
   );
@@ -946,9 +998,14 @@ function SectionView({ s, ctx }: { s: Section; ctx: SectionRenderCtx }) {
   const img = s.style.bgImage;
   const blur = !!(img && s.style.bgBlur);
   const css = sectionStyleCss({ ...s.style, maxW: undefined, bgImage: blur ? undefined : img, ...(blur ? { gradA: undefined, gradB: undefined } : {}) }, ctx.theme);
+  const e = ctx.edit;
+  const sel = e?.selected === s.id;
   return (
-    <section data-id={s.id} className={fx(s.style)} data-anim={s.style.anim} style={{ position: 'relative', ...css, ...(blur ? { overflow: 'hidden', isolation: 'isolate' } : {}) }}>
+    <section data-id={s.id} data-lp2={e ? 'section' : undefined} className={`${sel ? 'lp2-sel' : ''} ${fx(s.style)}`} data-anim={s.style.anim}
+      onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(s.id); } : undefined}
+      style={{ position: 'relative', ...css, ...(blur ? { overflow: 'hidden', isolation: 'isolate' } : {}) }}>
       {blur && <div aria-hidden style={{ position: 'absolute', inset: -24, zIndex: 0, backgroundImage: `url("${img}")`, backgroundSize: 'cover', backgroundPosition: 'center 58%', transform: 'scale(1.06)', opacity: .24, filter: `blur(${s.style.bgBlur}px)`, pointerEvents: 'none' }} />}
+      {e && sel && <EditToolbar id={s.id} label={s.name || 'section'} edit={e} />}
       <div className={`lp2-row ${s.reverseM ? 'lp2-rev' : ''}`} style={{ position: 'relative', zIndex: 1, maxWidth: s.maxW || undefined, columnGap: `min(${s.gap}px, 6cqw)`, rowGap: Math.min(s.gap, 24) }}>
         {s.columns.map((c) => <ColumnView key={c.id} col={c} ctx={ctx} />)}
       </div>
@@ -964,16 +1021,21 @@ export interface SectionPageRendererProps {
   products?: LpProduct[];
   comboPrice?: number | null;
   width?: number;
+  /** Editor hooks (selection, move/duplicate/delete, drag/drop). Omit for the plain public page --
+   *  every selection outline, toolbar and drop target above is inert unless this is passed. */
+  edit?: SectionEditHooks;
 }
 
-/** Draws a v2 (section-model) page. Public-page rendering only -- no edit hooks (selection,
- *  drag/drop, inline-editable text) yet; that's the editor-canvas slice, built on top of this. */
-export default function SectionPageRenderer({ content, checkout, products, comboPrice, width }: SectionPageRendererProps) {
+/** Draws a v2 (section-model) page -- the public page when `edit` is omitted, or the editor canvas
+ *  (selection, move/duplicate/delete, drag/drop reordering) when it's passed. Inline contentEditable
+ *  text editing and a Settings/Theme panel equivalent to Zabely's Inspector.tsx are their own,
+ *  later slices (built on top of this, in a SectionPageBuilder.tsx page component). */
+export default function SectionPageRenderer({ content, checkout, products, comboPrice, width, edit }: SectionPageRendererProps) {
   const t = content.theme;
   const vt = useMemo<SectionTheme>(() => ({ ...t, bg: 'var(--lp-bg)', surface: 'var(--lp-surface)', text: 'var(--lp-text)', muted: 'var(--lp-muted)', accent: 'var(--lp-accent)', accentText: 'var(--lp-accentText)', deep: 'var(--lp-deep)' }), [t]);
   const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
   const openLightbox = (images: string[], index: number) => setLightbox({ images, index });
-  const ctx = useMemo<SectionRenderCtx>(() => ({ theme: vt, checkout, products, comboPrice, openLightbox }), [vt, checkout, products, comboPrice]);
+  const ctx = useMemo<SectionRenderCtx>(() => ({ theme: vt, checkout, products, comboPrice, openLightbox, edit }), [vt, checkout, products, comboPrice, edit]);
   const rules = useMemo(() => sectionDeviceRules(content, vt), [content, vt]);
   const faces = useMemo(() => sectionFontFaces(sectionUsedFonts(content)), [content]);
   const vars: Record<string, string> = { '--lp-bg': t.bg, '--lp-surface': t.surface, '--lp-text': t.text, '--lp-muted': t.muted, '--lp-accent': t.accent, '--lp-accentText': t.accentText, '--lp-deep': t.deep };
@@ -988,7 +1050,7 @@ export default function SectionPageRenderer({ content, checkout, products, combo
   }, [content]);
   const page = content.pageStyle ? sectionStyleCss(content.pageStyle, vt) : {};
   return (
-    <div ref={rootRef} className="lp2-root" style={{ ...vars, background: t.bg, ...page, color: t.text, fontFamily: SECTION_FONT_STACKS[t.font], width: width || '100%', maxWidth: '100%' } as CSSProperties}>
+    <div ref={rootRef} className={`lp2-root${edit ? ' lp2-edit' : ''}`} style={{ ...vars, background: t.bg, ...page, color: t.text, fontFamily: SECTION_FONT_STACKS[t.font], width: width || '100%', maxWidth: '100%' } as CSSProperties}>
       <style>{faces}{CSS}{rules}</style>
       {content.sections.map((s) => <SectionView key={s.id} s={s} ctx={ctx} />)}
       {lightbox && <Lightbox images={lightbox.images} index={lightbox.index} onClose={() => setLightbox(null)} />}
