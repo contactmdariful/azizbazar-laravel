@@ -229,6 +229,89 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
       );
     case 'checkout':
       return <p style={muted}>The order form is wired to the page automatically -- there's nothing to configure here.</p>;
+    case 'divider':
+      return (
+        <>
+          <Field label="Thickness (px)"><input type="number" style={input} value={w.props.thickness ?? 2} onChange={(e) => onProp(w.id, 'thickness', e.target.value === '' ? 2 : Number(e.target.value))} /></Field>
+          <Field label="Style">
+            <select style={input} value={w.props.line || 'solid'} onChange={set('line')}>
+              <option value="solid">Solid</option>
+              <option value="dashed">Dashed</option>
+              <option value="dotted">Dotted</option>
+            </select>
+          </Field>
+        </>
+      );
+    case 'stockbar': {
+      const variant = w.props.variant || 'bar';
+      return (
+        <>
+          <Field label="Style">
+            <select style={input} value={variant} onChange={set('variant')}>
+              <option value="bar">Progress bar</option>
+              <option value="gauge">Gauge</option>
+            </select>
+          </Field>
+          <Field label="Text / title"><input style={input} value={w.props.text || ''} onChange={set('text')} /></Field>
+          <Field label="Percent filled (0-100)">
+            <input type="number" min={0} max={100} style={input} value={w.props.percent ?? (variant === 'gauge' ? 100 : 70)} onChange={(e) => onProp(w.id, 'percent', e.target.value === '' ? null : Number(e.target.value))} />
+          </Field>
+          {variant === 'gauge' && (
+            <>
+              <Field label="Left label"><input style={input} value={w.props.left || ''} onChange={set('left')} /></Field>
+              <Field label="Right label"><input style={input} value={w.props.right || ''} onChange={set('right')} /></Field>
+            </>
+          )}
+        </>
+      );
+    }
+    case 'marquee':
+      return (
+        <>
+          <ListField
+            label="Scrolling items"
+            items={(w.props.items || []) as { text?: string }[]}
+            empty={{ text: '' }}
+            addLabel="+ Add item"
+            onChange={(next) => onProp(w.id, 'items', next)}
+            render={(it, onEdit) => <input style={input} placeholder="Item text" value={it.text || ''} onChange={(e) => onEdit({ ...it, text: e.target.value })} />}
+          />
+          <Field label="Separator"><input style={input} value={w.props.sep ?? '✦'} onChange={set('sep')} /></Field>
+          <Field label="Speed (seconds per loop)"><input type="number" style={input} value={w.props.speed ?? 24} onChange={(e) => onProp(w.id, 'speed', e.target.value === '' ? 24 : Number(e.target.value))} /></Field>
+        </>
+      );
+    case 'table':
+      return (
+        <ListField
+          label="Rows"
+          items={(w.props.rows || []) as { a?: string; b?: string }[]}
+          empty={{ a: '', b: '' }}
+          addLabel="+ Add row"
+          onChange={(next) => onProp(w.id, 'rows', next)}
+          render={(r, onEdit) => (
+            <>
+              <input style={input} placeholder="Label" value={r.a || ''} onChange={(e) => onEdit({ ...r, a: e.target.value })} />
+              <input style={input} placeholder="Value" value={r.b || ''} onChange={(e) => onEdit({ ...r, b: e.target.value })} />
+            </>
+          )}
+        />
+      );
+    case 'counter':
+      return (
+        <ListField
+          label="Numbers"
+          items={(w.props.items || []) as { value?: number | string; label?: string; prefix?: string; suffix?: string }[]}
+          empty={{ value: 0, label: '', prefix: '', suffix: '' }}
+          addLabel="+ Add number"
+          onChange={(next) => onProp(w.id, 'items', next)}
+          render={(it, onEdit) => (
+            <>
+              <input type="number" style={input} placeholder="Value" value={it.value ?? 0} onChange={(e) => onEdit({ ...it, value: e.target.value === '' ? 0 : Number(e.target.value) })} />
+              <input style={input} placeholder="Label" value={it.label || ''} onChange={(e) => onEdit({ ...it, label: e.target.value })} />
+            </>
+          )}
+        />
+      );
     default:
       return <p style={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;
   }

@@ -186,9 +186,62 @@ describe('SectionInspector', () => {
     expect(screen.queryByText(/aren't built yet/)).toBeNull();
   });
 
+  it('divider: editing thickness and line style commits each independently', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'divider', { thickness: 2, line: 'solid' })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('2'), { target: { value: '4' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'thickness', 4);
+    fireEvent.change(screen.getByDisplayValue('Solid'), { target: { value: 'dashed' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'line', 'dashed');
+  });
+
+  it('stockbar: the left/right labels only appear for the gauge variant', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'stockbar', { variant: 'bar', text: 'স্টক কম' })])])]);
+    const { rerender } = render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    expect(screen.queryByText('Left label')).toBeNull();
+
+    const c2 = page([section('s1', [col('c1', 12, [widget('w1', 'stockbar', { variant: 'gauge', left: '০', right: '১০০' })])])]);
+    rerender(<SectionInspector content={c2} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByText('Left label')).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('০'), { target: { value: '৫' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'left', '৫');
+  });
+
+  it('marquee: can edit/add/remove scrolling items, plus the separator and speed', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'marquee', { items: [{ text: 'প্রথম' }], sep: '✦', speed: 24 })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.click(screen.getByText('+ Add item'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ text: 'প্রথম' }, { text: '' }]);
+    fireEvent.change(screen.getByDisplayValue('24'), { target: { value: '12' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'speed', 12);
+  });
+
+  it('table: can add a row and edit its label/value independently', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'table', { rows: [{ a: 'ওজন', b: '৫০০ গ্রাম' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('ওজন'), { target: { value: 'রং' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'rows', [{ a: 'রং', b: '৫০০ গ্রাম' }]);
+    fireEvent.click(screen.getByText('+ Add row'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'rows', [{ a: 'ওজন', b: '৫০০ গ্রাম' }, { a: '', b: '' }]);
+  });
+
+  it('counter: can add a number and edit its value/label independently', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'counter', { items: [{ value: 500, label: 'গ্রাহক' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('500'), { target: { value: '700' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ value: 700, label: 'গ্রাহক' }]);
+    fireEvent.click(screen.getByText('+ Add number'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ value: 500, label: 'গ্রাহক' }, { value: 0, label: '', prefix: '', suffix: '' }]);
+  });
+
   it('a widget type with no inspector fields yet shows a named "not built yet" placeholder', () => {
-    const c = page([section('s1', [col('c1', 12, [widget('w1', 'tabs', {})])])]);
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'slider', {})])])]);
     render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);
-    expect(screen.getByText(/Tabs.*aren't built yet/)).toBeTruthy();
+    expect(screen.getByText(/Image slider.*aren't built yet/)).toBeTruthy();
   });
 });
