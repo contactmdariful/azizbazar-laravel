@@ -1,4 +1,4 @@
-# Deploy report 2026-12-25T06:28:25Z commit 5166f79
+# Deploy report 2026-12-25T06:33:32Z commit 8e73df8
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -7,25 +7,21 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Running migrations.  
 
-  2026_12_24_000007_landing_page_ab_tests ........................ 4.12ms FAIL
+  2026_12_24_000007_landing_page_ab_tests ....................... 12.13ms FAIL
 
 In Connection.php line 856:
                                                                                
-  SQLSTATE[42S01]: Base table or view already exists: 1050 Table 'landing_pag  
-  e_ab_tests' already exists (Connection: mariadb, Host: localhost, Port: 330  
-  6, Database: zabelyco_azizbazar, SQL: create table `landing_page_ab_tests`   
-  (`id` uuid not null, `page_a_id` uuid not null, `page_b_id` uuid not null,   
-  `split_percent` tinyint unsigned not null default '50', `status` varchar(10  
-  ) not null default 'draft', `started_at` datetime(6) null, `stopped_at` dat  
-  etime(6) null, `created_at` datetime(6) not null default CURRENT_TIMESTAMP(  
-  6), `updated_at` datetime(6) not null default CURRENT_TIMESTAMP(6), primary  
-   key (`id`)) default character set utf8mb4 collate 'utf8mb4_unicode_ci')     
+  SQLSTATE[HY000]: General error: 1553 Cannot drop index 'landing_page_views_  
+  page_id_day_unique': needed in a foreign key constraint (Connection: mariad  
+  b, Host: localhost, Port: 3306, Database: zabelyco_azizbazar, SQL: alter ta  
+  ble `landing_page_views` drop index `landing_page_views_page_id_day_unique`  
+  )                                                                            
                                                                                
 
 In Connection.php line 603:
                                                                                
-  SQLSTATE[42S01]: Base table or view already exists: 1050 Table 'landing_pag  
-  e_ab_tests' already exists                                                   
+  SQLSTATE[HY000]: General error: 1553 Cannot drop index 'landing_page_views_  
+  page_id_day_unique': needed in a foreign key constraint                      
                                                                                
 
 exit=1
