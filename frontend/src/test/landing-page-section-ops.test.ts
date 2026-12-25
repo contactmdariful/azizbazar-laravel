@@ -4,7 +4,7 @@ import {
   sectionKindOf, setByPath, updateSectionNode, setSectionProps, patchSectionStyle, patchSectionStyleFor,
   resetSectionDevice, effectiveSectionStyle, patchSectionNode, freshSectionNode, moveSectionNode,
   duplicateSectionNode, removeSectionNode, insertSectionWidget, moveSectionWidget, addSection,
-  sectionOfNode, setColumnSpans, sectionHist, freshSection, moveSectionTo,
+  sectionOfNode, setColumnSpans, sectionHist, freshSection, moveSectionTo, patchPageTheme,
 } from '@/components/landing-pages/sectionOps';
 
 function page(sections: Section[]): SectionPageContent {
@@ -289,5 +289,16 @@ describe('sectionOps -- freshSection / moveSectionTo', () => {
   it('moveSectionTo is a no-op for an id that does not exist', () => {
     const c = page([section('s1', [])]);
     expect(moveSectionTo(c, 'nope', 0)).toBe(c);
+  });
+});
+
+describe('sectionOps -- patchPageTheme', () => {
+  it('merges a patch into the page-level theme, leaving every other token and all sections untouched', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'text')])])]);
+    const next = patchPageTheme(c, { accent: '#f97316', radius: 20 });
+    expect(next.theme.accent).toBe('#f97316');
+    expect(next.theme.radius).toBe(20);
+    expect(next.theme.bg).toBe(c.theme.bg); // untouched token
+    expect(next.sections).toBe(c.sections); // sections array identity preserved (no node touched)
   });
 });

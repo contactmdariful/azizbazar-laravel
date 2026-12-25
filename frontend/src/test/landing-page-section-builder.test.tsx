@@ -151,4 +151,21 @@ describe('SectionPageBuilder', () => {
     const latest = onChange.mock.calls[0][0] as SectionPageContent;
     expect(latest.sections[0].columns[0].widgets).toHaveLength(1);
   });
+
+  it('shows the page-level Theme panel when nothing is selected, and switches to widget Settings once something is', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    expect(screen.getByText('Theme')).toBeTruthy();
+    expect(screen.getByText(/Page-wide colours/)).toBeTruthy();
+
+    fireEvent.click(container.querySelector('[data-id="w1"]')!);
+    expect(screen.getByText('Settings')).toBeTruthy();
+    expect(screen.queryByText(/Page-wide colours/)).toBeNull();
+
+    // Editing a colour swatch while a widget is selected should not be possible to confuse with
+    // editing that widget -- clicking the canvas background (outside any [data-lp2]) deselects and
+    // brings the Theme panel back.
+    fireEvent.click(container.querySelector('.lp2-root')!);
+    expect(screen.getByText(/Page-wide colours/)).toBeTruthy();
+  });
 });

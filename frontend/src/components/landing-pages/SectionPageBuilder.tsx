@@ -23,11 +23,12 @@ import SectionPageRenderer from './SectionPageRenderer';
 import type { SectionEditHooks } from './SectionPageRenderer';
 import { SectionLayersPanel } from './SectionLayersPanel';
 import SectionInspector from './SectionInspector';
+import SectionThemePanel from './SectionThemePanel';
 import { findSectionColumn, findSectionWidget, WIDGET_LABELS } from './sectionModel';
-import type { SectionPageContent, WidgetType } from './sectionModel';
+import type { SectionPageContent, SectionTheme, WidgetType } from './sectionModel';
 import {
   addSection, duplicateSectionNode, insertSectionWidget, moveSectionNode, moveSectionWidget,
-  removeSectionNode, sectionHist, setSectionProps,
+  patchPageTheme, removeSectionNode, sectionHist, setSectionProps,
 } from './sectionOps';
 import type { SectionHistory } from './sectionOps';
 import { newEmptySection, newSectionWidget } from './sectionPresets';
@@ -66,6 +67,10 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
     setHist((h) => sectionHist.push(h, setSectionProps(h.present, widgetId, path, value)));
   }, []);
   const onText: SectionEditHooks['onText'] = setProp;
+
+  const setTheme = useCallback((patch: Partial<SectionTheme>) => {
+    setHist((h) => sectionHist.push(h, patchPageTheme(h.present, patch)));
+  }, []);
 
   const onAction = useCallback((id: string, action: 'up' | 'down' | 'dup' | 'del') => {
     setHist((h) => {
@@ -172,8 +177,10 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
         <SectionPageRenderer content={content} edit={hooks} />
       </div>
       <aside style={{ borderLeft: '1px solid #e5e7eb', padding: 12, overflow: 'auto' }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 8 }}>Settings</div>
-        <SectionInspector content={content} selectedId={selected} onProp={setProp} />
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 8 }}>{selected ? 'Settings' : 'Theme'}</div>
+        {selected
+          ? <SectionInspector content={content} selectedId={selected} onProp={setProp} />
+          : <SectionThemePanel theme={content.theme} onChange={setTheme} />}
       </aside>
     </div>
   );

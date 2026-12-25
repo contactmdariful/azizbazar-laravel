@@ -67,6 +67,11 @@ export const effectiveSectionStyle = (s: SectionStyle, device: SectionDevice): S
 export const patchSectionNode = (c: SectionPageContent, id: string, patch: Record<string, unknown>) =>
   updateSectionNode(c, id, (n) => ({ ...n, ...patch }));
 
+/** Patches one or more page-level theme tokens (colours, font, radius) -- the page-level equivalent
+ *  of setSectionProps, used by the Theme panel shown when nothing on the canvas is selected. */
+export const patchPageTheme = (c: SectionPageContent, patch: Partial<SectionPageContent['theme']>): SectionPageContent =>
+  ({ ...c, theme: { ...c.theme, ...patch } });
+
 export const freshSectionNode = <T extends Section | SectionColumn | SectionWidget>(n: T): T => {
   const x: any = clone(n); x.id = newSectionId();
   if (x.columns) x.columns.forEach((c: any, i: number) => (x.columns[i] = freshSectionNode(c)));
