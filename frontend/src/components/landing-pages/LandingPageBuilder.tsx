@@ -12,6 +12,7 @@ import { LandingPageRenderer, LpProduct, type LandingPageEditHooks } from './Lan
 import { DevicePreviewFrame } from './DevicePreviewFrame';
 import { locateBlock, findBlock, updateBlockById, removeBlockById, duplicateBlockById, moveBlockTo, moveBlockUp, moveBlockDown, flattenTree, insertBlockAt as treeInsertBlockAt, cloneBlockWithNewIds, type Location } from './blockTree';
 import { LP_FONT_OPTIONS } from './lpFonts';
+import { LayersPanel } from './LayersPanel';
 
 // Preview-only device widths. These never affect the stored tree or the public page — they just
 // change which pixel width the in-builder preview iframe renders at, so the existing mobile-base /
@@ -392,6 +393,19 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
   const [theme, setTheme] = useState<LandingPageTheme>({});
   const [products, setProducts] = useState<SelectedProduct[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Zabely parity (ধাপ ৩২+ "Layers" tab): a ref to the canvas's wrapping div so the Layers tree
+  // panel (below) can reach into the live preview iframe and scroll a clicked block into view --
+  // DevicePreviewFrame renders its own <iframe> internally and doesn't expose a ref for it, but
+  // there's only ever one iframe inside this wrapper, so querying for it here is reliable.
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const [leftTab, setLeftTab] = useState<'add' | 'layers'>('add');
+  const scrollBlockIntoView = (id: string) => {
+    const iframe = canvasWrapRef.current?.querySelector('iframe');
+    const el = iframe?.contentDocument?.getElementById(`lpblk-${id}`);
+    // jsdom (unit tests) doesn't implement scrollIntoView -- guard so a Layers-tab click never
+    // throws there (or in any environment lacking it); real browsers always have it.
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   const [breakpoint, setBreakpoint] = useState<StyleBreakpoint>('base');
   const [saving, setSaving] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -800,6 +814,23 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
       <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[220px_1fr_300px]">
         {/* Add block sidebar */}
         <div className="space-y-1 rounded-lg border p-2">
+          {/* Zabely parity (ধাপ ৩২+): Add/Layers tab switcher, mirroring Zabely's own editor tab
+              bar's Add/Layers pair. Only the block-adding section below (template preset, the
+              palette, My blocks) swaps for the Layers tree -- Products/Theme/SEO/Advanced stay
+              always visible beneath, since they aren't about navigating existing blocks. */}
+          <div className="mb-2 flex gap-1 rounded-md bg-muted p-0.5">
+            <button type="button" className={`flex-1 rounded px-2 py-1 text-xs font-medium ${leftTab === 'add' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`} onClick={() => setLeftTab('add')}>Add</button>
+            <button type="button" className={`flex-1 rounded px-2 py-1 text-xs font-medium ${leftTab === 'layers' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`} onClick={() => setLeftTab('layers')}>Layers</button>
+          </div>
+          {leftTab === 'layers' ? (
+            <LayersPanel
+              tree={tree}
+              selectedId={selectedId}
+              onSelect={(id) => { setSelectedId(id); scrollBlockIntoView(id); }}
+              onRemove={removeBlock}
+            />
+          ) : (
+          <>
           {/* Phase 6 (ধাপ ৬ "preset helper"): reset an EXISTING page's content from a template —
               previously templates could only be applied when creating a brand-new page. */}
           {!!templates.length && (
@@ -858,6 +889,8 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
             </div>
           ) : (
             <p className="px-1 text-[11px] text-muted-foreground">কোনো ব্লক সংরক্ষণ করা নেই। একটি ব্লক সিলেক্ট করে "My block হিসেবে সংরক্ষণ করুন" চাপুন।</p>
+          )}
+          </>
           )}
 
           <p className="mb-1 mt-4 px-1 text-xs font-semibold uppercase text-muted-foreground">Products / Combo</p>
@@ -1013,7 +1046,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
           {/* The renderer's own `.lp-root` wrapper already calls edit.onSelect(null) on an empty-canvas
               click (see LandingPageRenderer) -- that's inside the iframe DevicePreviewFrame portals
               into, so deselection works correctly even though iframe clicks don't bubble out to here. */}
-          <div className="mx-auto w-fit">
+          <div className="mx-auto w-fit" ref={canvasWrapRef}>
             <DevicePreviewFrame width={PREVIEW_DEVICES[previewDevice].width} height={PREVIEW_DEVICES[previewDevice].height}>
               <LandingPageRenderer tree={tree} products={previewProducts} comboPrice={comboPrice === '' ? null : Number(comboPrice)} slug={data.page.slug} theme={theme} edit={editHooks} />
             </DevicePreviewFrame>
