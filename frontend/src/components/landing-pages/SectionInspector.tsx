@@ -1,10 +1,12 @@
-// A per-widget settings panel, ported in spirit from Zabely's own Inspector.tsx (354 lines there).
-// Covers all 31 widget types' props (the Content tab below) plus a Content/Style tab switcher --
-// Style edits universal visual properties (color, background, spacing, border, shadow...) common to
-// every widget type, via the already-tested patchSectionStyleFor/effectiveSectionStyle ops
-// (sectionOps.ts), applied to the currently-previewed device exactly like the device switcher above
-// this panel already drives the canvas itself. Animations, gradients and decorative presets
-// (SectionStyle's anim/loop/hover/deco/grad* fields) are deliberately not in this first Style slice.
+// The Settings panel, ported in spirit from Zabely's own Inspector.tsx (354 lines there). Shows a
+// Content/Style tab switcher for whatever is selected on the canvas -- a widget (Content = its own
+// 31-type-specific props, via ContentFields below), or a section/column (Content = layout: a
+// section's max width/column gap/mobile reverse order, a column's vertical align). Style is
+// universal across all three (color, background, spacing, border, shadow...), via the already-tested
+// patchSectionStyleFor/effectiveSectionStyle ops (sectionOps.ts), applied to the currently-previewed
+// device exactly like the device switcher above this panel already drives the canvas itself.
+// Animations, gradients and decorative presets (SectionStyle's anim/loop/hover/deco/grad* fields) and
+// structural column-count/width editing are deliberately not in this slice.
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -13,8 +15,8 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import MediaLibraryModal from '../admin/MediaLibraryModal';
 import { effectiveSectionStyle } from './sectionOps';
-import type { SectionDevice, SectionPageContent, SectionStyle, SectionWidget } from './sectionModel';
-import { findSectionWidget, WIDGET_LABELS } from './sectionModel';
+import type { Section, SectionColumn, SectionDevice, SectionPageContent, SectionStyle, SectionWidget } from './sectionModel';
+import { findSectionColumn, findSectionWidget, WIDGET_LABELS } from './sectionModel';
 
 export interface SectionInspectorProps {
   content: SectionPageContent;
@@ -22,13 +24,17 @@ export interface SectionInspectorProps {
   /** Commits a single prop of the given widget -- a thin wrapper over setSectionProps, so `value`
    *  can be a number (a spacer's height) as well as the strings every other field here uses. */
   onProp: (widgetId: string, path: string, value: unknown) => void;
-  /** Commits a Style-tab patch for the given widget, for one device -- a thin wrapper over
-   *  patchSectionStyleFor. Optional so existing callers/tests that only exercise the Content tab
-   *  need no change; the Style tab itself only renders once this is provided. */
-  onStyle?: (widgetId: string, patch: Partial<SectionStyle>, device: SectionDevice) => void;
+  /** Commits a Style-tab patch for the given node (widget, column or section), for one device -- a
+   *  thin wrapper over patchSectionStyleFor. Optional so existing callers/tests that only exercise
+   *  the Content tab need no change; the Style tab itself only renders once this is provided. */
+  onStyle?: (nodeId: string, patch: Partial<SectionStyle>, device: SectionDevice) => void;
   /** Which device's style the Style tab edits (desktop edits the base style; tablet/mobile edit
    *  that device's own override). Defaults to 'desktop' when omitted. */
   device?: SectionDevice;
+  /** Commits a plain top-level field of a selected section or column (maxW/gap/reverseM, valign) --
+   *  a thin wrapper over patchSectionNode. Optional, same reasoning as onStyle: without it, selecting
+   *  a section/column still shows the existing "not editable here yet" placeholder on the Content tab. */
+  onNodeField?: (nodeId: string, patch: Record<string, unknown>) => void;
 }
 
 const muted = 'text-xs text-muted-foreground';
@@ -684,13 +690,15 @@ const SHADOW_OPTIONS: { value: NonNullable<SectionStyle['shadow']>; label: strin
   { value: 0, label: 'None' }, { value: 1, label: 'Small' }, { value: 2, label: 'Medium' }, { value: 3, label: 'Large' },
 ];
 
-/** Universal per-widget Style tab -- color, background, typography, spacing, border and shadow.
- *  Reads/writes the *effective* style for the given device (base style on desktop, that device's
- *  own override on tablet/mobile -- see effectiveSectionStyle/patchSectionStyleFor), so switching
- *  the canvas's device-preview button while this tab is open edits that device, not always desktop. */
-function StyleTab({ w, device, onStyle }: { w: SectionWidget; device: SectionDevice; onStyle: NonNullable<SectionInspectorProps['onStyle']> }) {
-  const s = effectiveSectionStyle(w.style || {}, device);
-  const patch = (p: Partial<SectionStyle>) => onStyle(w.id, p, device);
+/** Universal Style tab -- color, background, typography, spacing, border and shadow. Works the same
+ *  for a widget, a column or a section (all three carry a plain `style: SectionStyle`), not just
+ *  widgets. Reads/writes the *effective* style for the given device (base style on desktop, that
+ *  device's own override on tablet/mobile -- see effectiveSectionStyle/patchSectionStyleFor), so
+ *  switching the canvas's device-preview button while this tab is open edits that device, not
+ *  always desktop. */
+function StyleTab({ node, device, onStyle }: { node: { id: string; style: SectionStyle }; device: SectionDevice; onStyle: NonNullable<SectionInspectorProps['onStyle']> }) {
+  const s = effectiveSectionStyle(node.style || {}, device);
+  const patch = (p: Partial<SectionStyle>) => onStyle(node.id, p, device);
   const num = (key: keyof SectionStyle) => (e: React.ChangeEvent<HTMLInputElement>) => patch({ [key]: e.target.value === '' ? undefined : Number(e.target.value) } as Partial<SectionStyle>);
   const str = (key: keyof SectionStyle) => (e: React.ChangeEvent<HTMLInputElement>) => patch({ [key]: e.target.value === '' ? undefined : e.target.value } as Partial<SectionStyle>);
 
@@ -755,12 +763,70 @@ function StyleTab({ w, device, onStyle }: { w: SectionWidget; device: SectionDev
   );
 }
 
-export default function SectionInspector({ content, selectedId, onProp, onStyle, device = 'desktop' }: SectionInspectorProps) {
+/** A section's own Content-tab fields -- layout, not per-widget props (sections have no `props`).
+ *  Column count/widths aren't editable here (a structural change, same scope boundary ContentFields
+ *  already draws for widget-only concerns) -- just the whole-section layout knobs Zabely's own Page
+ *  tab exposes at the section level: max width, the gap between columns, and whether columns stack
+ *  in reverse order on mobile. */
+function SectionLayoutFields({ section, onNodeField }: { section: Section; onNodeField: NonNullable<SectionInspectorProps['onNodeField']> }) {
+  return (
+    <>
+      <Field label="Max width (px)">
+        <input type="number" className={input} value={section.maxW ?? ''} onChange={(e) => onNodeField(section.id, { maxW: e.target.value === '' ? undefined : Number(e.target.value) })} />
+      </Field>
+      <Field label="Gap between columns (px)">
+        <input type="number" className={input} value={section.gap ?? ''} onChange={(e) => onNodeField(section.id, { gap: e.target.value === '' ? undefined : Number(e.target.value) })} />
+      </Field>
+      {section.columns.length > 1 && (
+        <label className={checkboxLabel}>
+          <input type="checkbox" checked={!!section.reverseM} onChange={(e) => onNodeField(section.id, { reverseM: e.target.checked || undefined })} />
+          Reverse column order on mobile
+        </label>
+      )}
+    </>
+  );
+}
+
+/** A column's own Content-tab fields -- just vertical alignment of its widgets (its width is set by
+ *  dragging/choosing a layout when the section is created, not edited live here). */
+function ColumnLayoutFields({ column, onNodeField }: { column: SectionColumn; onNodeField: NonNullable<SectionInspectorProps['onNodeField']> }) {
+  return (
+    <Field label="Vertical alignment">
+      <select className={input} value={column.valign || 'start'} onChange={(e) => onNodeField(column.id, { valign: e.target.value === 'start' ? undefined : e.target.value })}>
+        <option value="start">Top</option>
+        <option value="center">Middle</option>
+        <option value="end">Bottom</option>
+      </select>
+    </Field>
+  );
+}
+
+export default function SectionInspector({ content, selectedId, onProp, onStyle, onNodeField, device = 'desktop' }: SectionInspectorProps) {
   const [tab, setTab] = useState<'content' | 'style'>('content');
   if (!selectedId) return <p className={muted}>Select something on the canvas to edit its settings.</p>;
-  const found = findSectionWidget(content, selectedId);
-  if (!found) return <p className={muted}>Section and column settings aren't editable here yet -- coming in a later slice.</p>;
-  const w = found.widget;
+
+  const foundWidget = findSectionWidget(content, selectedId);
+  const foundColumn = !foundWidget ? findSectionColumn(content, selectedId) : null;
+  const foundSection = !foundWidget && !foundColumn ? content.sections.find((s) => s.id === selectedId) : null;
+
+  let node: { id: string; style: SectionStyle } | null = null;
+  let contentFields: ReactNode = null;
+  if (foundWidget) {
+    node = foundWidget.widget;
+    contentFields = <ContentFields w={foundWidget.widget} onProp={onProp} />;
+  } else if (foundColumn) {
+    node = foundColumn.column;
+    contentFields = onNodeField
+      ? <ColumnLayoutFields column={foundColumn.column} onNodeField={onNodeField} />
+      : <p className={muted}>Column settings aren't editable here yet -- coming in a later slice.</p>;
+  } else if (foundSection) {
+    node = foundSection;
+    contentFields = onNodeField
+      ? <SectionLayoutFields section={foundSection} onNodeField={onNodeField} />
+      : <p className={muted}>Section settings aren't editable here yet -- coming in a later slice.</p>;
+  }
+
+  if (!node) return <p className={muted}>Section and column settings aren't editable here yet -- coming in a later slice.</p>;
 
   return (
     <>
@@ -771,8 +837,8 @@ export default function SectionInspector({ content, selectedId, onProp, onStyle,
         </div>
       )}
       {tab === 'style' && onStyle
-        ? <StyleTab w={w} device={device} onStyle={onStyle} />
-        : <ContentFields w={w} onProp={onProp} />}
+        ? <StyleTab node={node} device={device} onStyle={onStyle} />
+        : contentFields}
     </>
   );
 }

@@ -42,10 +42,51 @@ describe('SectionInspector', () => {
     expect(screen.getByText(/Select something on the canvas/)).toBeTruthy();
   });
 
-  it('shows a placeholder for a selected section/column (not yet editable here)', () => {
+  it('shows a placeholder for a selected section/column when onNodeField is not provided', () => {
     const c = page([section('s1', [col('c1', 12, [])])]);
     render(<SectionInspector content={c} selectedId="c1" onProp={vi.fn()} />);
     expect(screen.getByText(/aren't editable here yet/)).toBeTruthy();
+  });
+
+  describe('Section and column settings', () => {
+    it('editing a column\'s vertical alignment calls onNodeField with the column id and patch', () => {
+      const onNodeField = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [])])]);
+      render(<SectionInspector content={c} selectedId="c1" onProp={vi.fn()} onNodeField={onNodeField} />);
+      fireEvent.change(screen.getByLabelText('Vertical alignment'), { target: { value: 'center' } });
+      expect(onNodeField).toHaveBeenCalledWith('c1', { valign: 'center' });
+    });
+
+    it('editing a section\'s max width and gap calls onNodeField with the section id and patch', () => {
+      const onNodeField = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [])])]);
+      render(<SectionInspector content={c} selectedId="s1" onProp={vi.fn()} onNodeField={onNodeField} />);
+      fireEvent.change(screen.getByLabelText('Max width (px)'), { target: { value: '960' } });
+      expect(onNodeField).toHaveBeenCalledWith('s1', { maxW: 960 });
+      fireEvent.change(screen.getByLabelText('Gap between columns (px)'), { target: { value: '12' } });
+      expect(onNodeField).toHaveBeenCalledWith('s1', { gap: 12 });
+    });
+
+    it('only offers "reverse on mobile" for a multi-column section', () => {
+      const onNodeField = vi.fn();
+      const c1 = page([section('s1', [col('c1', 12, [])])]);
+      const { rerender } = render(<SectionInspector content={c1} selectedId="s1" onProp={vi.fn()} onNodeField={onNodeField} />);
+      expect(screen.queryByText('Reverse column order on mobile')).toBeNull();
+
+      const c2 = page([section('s1', [col('c1', 6, []), col('c2', 6, [])])]);
+      rerender(<SectionInspector content={c2} selectedId="s1" onProp={vi.fn()} onNodeField={onNodeField} />);
+      fireEvent.click(screen.getByText('Reverse column order on mobile'));
+      expect(onNodeField).toHaveBeenCalledWith('s1', { reverseM: true });
+    });
+
+    it('a section also gets a Style tab when onStyle is provided', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [])])]);
+      render(<SectionInspector content={c} selectedId="s1" onProp={vi.fn()} onNodeField={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      fireEvent.change(screen.getByLabelText('Background'), { target: { value: '#eeeeee' } });
+      expect(onStyle).toHaveBeenCalledWith('s1', { bg: '#eeeeee' }, 'desktop');
+    });
   });
 
   it('heading: editing the text field or heading-level select calls onProp with the widget id, path and new value', () => {

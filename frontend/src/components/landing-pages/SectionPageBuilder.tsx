@@ -30,7 +30,7 @@ import type { SectionDevice, SectionPageContent, SectionStyle, SectionTheme, Wid
 import type { LpProduct } from './LandingPageRenderer';
 import {
   addSection, duplicateSectionNode, insertSectionWidget, moveSectionNode, moveSectionWidget,
-  patchPageTheme, patchSectionStyleFor, removeSectionNode, sectionHist, setSectionProps,
+  patchPageTheme, patchSectionNode, patchSectionStyleFor, removeSectionNode, sectionHist, setSectionProps,
 } from './sectionOps';
 import type { SectionHistory } from './sectionOps';
 import { newEmptySection, newSectionWidget } from './sectionPresets';
@@ -119,9 +119,17 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
   const onText: SectionEditHooks['onText'] = setProp;
 
   // Backs the Inspector's Style tab -- edits the currently-previewed device's style (desktop base,
-  // or that device's own override), matching the device switcher below exactly.
-  const setStyle = useCallback((widgetId: string, patch: Partial<SectionStyle>, device: SectionDevice) => {
-    setHist((h) => sectionHist.push(h, patchSectionStyleFor(h.present, widgetId, patch, device)));
+  // or that device's own override), matching the device switcher below exactly. Works for a widget,
+  // column or section id alike (patchSectionStyleFor/updateSectionNode match any of the three).
+  const setStyle = useCallback((nodeId: string, patch: Partial<SectionStyle>, device: SectionDevice) => {
+    setHist((h) => sectionHist.push(h, patchSectionStyleFor(h.present, nodeId, patch, device)));
+  }, []);
+
+  // Backs the Inspector's Content tab for a selected section/column (max width, column gap, reverse
+  // on mobile, vertical align) -- a thin wrapper over patchSectionNode, same history/undo wiring as
+  // every other edit here.
+  const setNodeField = useCallback((nodeId: string, patch: Record<string, unknown>) => {
+    setHist((h) => sectionHist.push(h, patchSectionNode(h.present, nodeId, patch)));
   }, []);
 
   const setTheme = useCallback((patch: Partial<SectionTheme>) => {
@@ -277,7 +285,7 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
       <aside className="overflow-auto border-l border-border p-3">
         <div className="mb-2 text-[11px] font-bold text-muted-foreground">{selected ? 'Settings' : 'Theme'}</div>
         {selected
-          ? <SectionInspector content={content} selectedId={selected} onProp={setProp} onStyle={setStyle} device={previewDevice} />
+          ? <SectionInspector content={content} selectedId={selected} onProp={setProp} onStyle={setStyle} onNodeField={setNodeField} device={previewDevice} />
           : <SectionThemePanel theme={content.theme} onChange={setTheme} />}
       </aside>
     </div>

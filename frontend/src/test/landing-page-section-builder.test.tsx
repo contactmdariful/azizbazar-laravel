@@ -192,6 +192,19 @@ describe('SectionPageBuilder', () => {
     expect(screen.getByText(/Page-wide colours/)).toBeTruthy();
   });
 
+  it('selecting a section on the canvas and editing its max width in the Settings panel updates the stored content', () => {
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const onChange = vi.fn();
+    const { container } = render(<SectionPageBuilder initialContent={c} onChange={onChange} />);
+
+    fireEvent.click(container.querySelector('[data-id="s1"]')!);
+    expect(screen.getByText('Settings')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Max width (px)'), { target: { value: '960' } });
+    const last = onChange.mock.calls.at(-1)![0];
+    expect(last.sections[0].maxW).toBe(960);
+  });
+
   it('the device-preview toggle constrains the canvas root width without touching stored content', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'Hi' })])])]);
     const onChange = vi.fn();
