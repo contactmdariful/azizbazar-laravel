@@ -3,29 +3,29 @@
 //
 // SCOPE SO FAR (built up slice by slice, each independently tested): structural rendering
 // (section -> 12-col grid of columns -> widgets), per-device (desktop/tablet/mobile) style
-// overrides via @container queries, entrance animations and hover/loop effects, and these widget
-// types: heading, text, image (+zoom/lightbox), button, spacer, divider, checkout (render-prop
-// slot -- same pattern Zabely uses: the host page supplies its own real order-form component),
-// badge, icon-box, icon-list, gallery, review, faq, compare, countdown, html (DOMPurify-sanitized),
-// price (adapted to Aziz Bazar's own combo-cart products, not Zabely's single-product shape),
-// slider, reviews (carousel/grid layout), marquee, counter, steps, tabs, popup, stockbar
-// (bar + gauge variants), matrix (comparison table), table (two-column rows), vreviews
-// (video-review carousel/grid: YouTube/Vimeo/Facebook/direct-file embeds with a click-to-play
-// poster), pricetiles (card/panel/offer/strip/banner price-display variants, sourced from the
-// page's attached combo-cart products) and cards (row/stack/overlay/info card layouts, with an
-// optional connector arrow between the first two cards).
+// overrides via @container queries, entrance animations and hover/loop effects, and all 31 of
+// Zabely's WidgetType cases: heading, text, image (+zoom/lightbox), video (simplified -- see the
+// `video` case below), button, spacer, divider, checkout (render-prop slot -- same pattern Zabely
+// uses: the host page supplies its own real order-form component), badge, icon-box, icon-list,
+// gallery, review, faq, compare, countdown, html (DOMPurify-sanitized), price (adapted to Aziz
+// Bazar's own combo-cart products, not Zabely's single-product shape), slider, reviews
+// (carousel/grid layout), marquee, counter, steps, tabs, popup, stockbar (bar + gauge variants),
+// matrix (comparison table), table (two-column rows), vreviews (video-review carousel/grid),
+// pricetiles (card/panel/offer/strip/banner variants) and cards (row/stack/overlay/info layouts).
 //
-// ALL 29 of Zabely's WidgetType cases are now implemented. One deliberate behavioral difference:
-// the "ফ্রি ডেলিভারি" pill on price widgets is opt-in per widget (`showFree === true`) rather than
-// Zabely's default-on gated by a per-product `free_shipping` flag + store setting that Aziz
-// Bazar's product model does not have -- this avoids showing an unsubstantiated delivery claim.
+// Two deliberate behavioral differences from Zabely's own renderer:
+// 1. The "ফ্রি ডেলিভারি" pill on price widgets is opt-in per widget (`showFree === true`) rather
+//    than Zabely's default-on gated by a per-product `free_shipping` flag + store setting that
+//    Aziz Bazar's product model does not have -- avoids an unsubstantiated delivery claim.
+// 2. The `video` widget skips Zabely's YouTube-oEmbed auto-shape-detection and
+//    autoplay-on-scroll-into-view (both call out to extra browser APIs) in favor of an explicit
+//    `shape` prop and a plain embed -- simpler, still fully functional.
 //
-// NOT YET DONE: wiring this renderer into the live public page / admin builder (still its own,
-// separately-tested slice), and an editor UI (selection, drag/drop, inline editing) equivalent to
-// Zabely's edit-mode hooks -- this file remains public-render-only. Zabely's own renderer for the full set is ~1300
-// lines of bespoke, richly-styled components (frontend/src/components/landing/v2/Render.tsx in the
-// reference repo). This file, like sectionModel.ts/sectionOps.ts before it, is NOT wired into the
-// live public page or the admin builder yet.
+// NOT YET DONE: an editor UI (selection, drag/drop, inline editing, Settings/Theme panels)
+// equivalent to Zabely's edit-mode hooks in Render.tsx plus its separate Inspector.tsx (currently
+// being built, in SectionPageBuilder.tsx), and wiring the finished editor + this renderer into the
+// live public page and admin builder routes (its own, later, separately-tested slice). Zabely's own
+// renderer is ~1300 lines (frontend/src/components/landing/v2/Render.tsx in the reference repo).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import DOMPurify from 'dompurify';
 import { ArrowRight, ChevronsDown, Truck } from 'lucide-react';
@@ -722,6 +722,19 @@ function WidgetView({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
       if (!src) return <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
       const zoom = p.zoom && !!ctx.openLightbox;
       return <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} className={zoom ? 'lp2-zoomable' : undefined} onClick={zoom ? () => ctx.openLightbox!([src], 0) : undefined} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />;
+    }
+    case 'video': {
+      // Simplified vs. Zabely's own VideoW: no YouTube-oEmbed auto-shape-detection and no
+      // autoplay-on-scroll-into-view (AutoVideo) -- both call out to extra browser APIs/network
+      // requests that aren't worth the added complexity for this slice. `shape` (e.g. "16/9",
+      // "9/16") picks the aspect ratio explicitly instead of being auto-detected.
+      const v = sectionVideoEmbed(p.url || '');
+      if (!v) return <div style={{ aspectRatio: 'var(--ratio, 16/9)', background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Paste a YouTube, Facebook or video file link</div>;
+      const frame: CSSProperties = { width: '100%', aspectRatio: `var(--ratio, ${p.shape || '16/9'})`, border: 0, display: 'block', borderRadius: 12, background: '#000' };
+      const player = v.kind === 'iframe'
+        ? <iframe src={v.src} title="Video" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen style={frame} />
+        : <video src={v.src} controls playsInline preload="metadata" poster={p.poster || undefined} style={{ ...frame, objectFit: 'cover' }} />;
+      return p.caption ? <div>{player}<div style={{ marginTop: 8, textAlign: 'center', fontSize: 14, opacity: .8 }}>{p.caption}</div></div> : player;
     }
     case 'button': return <Btn w={w} ctx={ctx} />;
     case 'spacer': return <div style={{ height: p.h ?? 32 }} aria-hidden />;

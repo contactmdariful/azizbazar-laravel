@@ -416,6 +416,29 @@ describe('SectionPageRenderer -- batch 3 widgets', () => {
     });
   });
 
+  describe('video', () => {
+    it('shows a placeholder prompt when no URL is set', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'video', {})])])]);
+      render(<SectionPageRenderer content={c} />);
+      expect(screen.getByText('Paste a YouTube, Facebook or video file link')).toBeInTheDocument();
+    });
+
+    it('embeds a YouTube URL as an iframe', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'video', { url: 'https://youtu.be/dQw4w9WgXcQ' })])])]);
+      const { container } = render(<SectionPageRenderer content={c} />);
+      const iframe = container.querySelector('iframe');
+      expect(iframe).toBeTruthy();
+      expect(iframe!.getAttribute('src')).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    });
+
+    it('embeds a direct video file URL as a <video> element and shows the caption', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'video', { url: 'https://example.com/clip.mp4', caption: 'পণ্যের রিভিউ' })])])]);
+      const { container } = render(<SectionPageRenderer content={c} />);
+      expect(container.querySelector('video')?.getAttribute('src')).toBe('https://example.com/clip.mp4');
+      expect(screen.getByText('পণ্যের রিভিউ')).toBeInTheDocument();
+    });
+  });
+
   describe('cards', () => {
     it('shows a placeholder message for an empty cards widget', () => {
       const c = page([section('s1', [col('c1', 12, [widget('w1', 'cards', {})])])]);
