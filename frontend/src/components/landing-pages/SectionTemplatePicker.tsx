@@ -110,13 +110,16 @@ export function SectionTemplatePicker({ onPick, busy }: { onPick: (content: Sect
           return (
             <div key={tpl.slug} className="flex flex-col items-start gap-2 rounded-lg border p-3 text-left transition hover:border-primary hover:shadow-sm">
               <button type="button" onClick={() => { setPicking(tpl); setTitle(tpl.name); }} className="w-full text-left">
-                <div className="h-28 w-full overflow-hidden rounded border bg-muted" style={{ background: tpl.theme.bg }}>
+                {/* Zabely parity: its own template grid (NewPageDialog) renders each card's preview
+                    at height 230 -- a real, readable look at the template rather than a sliver.
+                    This card used h-28 (112px), noticeably smaller/less informative at a glance. */}
+                <div className="h-[230px] w-full overflow-hidden rounded border bg-muted" style={{ background: tpl.theme.bg }}>
                   {tpl.slug === 'blank' ? (
                     <div className="flex h-full w-full items-center justify-center" style={{ background: prev.background, color: prev.color }} aria-hidden>
                       <Plus className="h-6 w-6 opacity-70" />
                     </div>
                   ) : (
-                    <ScaledSectionPreview content={contentFromSectionTemplate(tpl.slug)} height={112} />
+                    <ScaledSectionPreview content={contentFromSectionTemplate(tpl.slug)} height={230} />
                   )}
                 </div>
                 <div className="mt-2">
