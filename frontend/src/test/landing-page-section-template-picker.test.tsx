@@ -11,7 +11,7 @@ beforeAll(() => {
   });
 });
 
-// Covers the "নতুন এডিটর (Beta)" -> template picker -> create flow added to pick a starting point
+// Covers the "নতুন পেজ" -> template picker -> create flow added to pick a starting point
 // for a new Section-model (builder2) page from Zabely's ported template catalog, instead of always
 // starting from a blank page.
 
@@ -47,10 +47,10 @@ afterEach(cleanup);
 beforeEach(() => { searchParams = new URLSearchParams(); invoke.mockClear(); });
 
 describe('LandingPageList — v2 template picker', () => {
-  it('opens the template picker from the "নতুন এডিটর (Beta)" button, without touching the v1 picker', () => {
+  it('opens the template picker from the "নতুন পেজ" button, without touching the v1 picker', () => {
     render(<LandingPageList isAdmin />);
     expect(screen.queryByText(/একটি টেমপ্লেট বেছে নিন/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /নতুন এডিটর \(Beta\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /নতুন পেজ/ }));
     expect(screen.getByText(/একটি টেমপ্লেট বেছে নিন/)).toBeInTheDocument();
     // every generic template plus Blank is listed as its own card
     expect(screen.getByText('Clean Classic')).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe('LandingPageList — v2 template picker', () => {
 
   it('creates a builder2 page from the Blank card and opens the v2 builder for it', async () => {
     render(<LandingPageList isAdmin />);
-    fireEvent.click(screen.getByRole('button', { name: /নতুন এডিটর \(Beta\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /নতুন পেজ/ }));
     fireEvent.click(screen.getByText('Blank', { selector: 'p' }).closest('button')!);
     fireEvent.click(await screen.findByRole('button', { name: 'তৈরি করুন' }));
     expect(await screen.findByTestId('v2-builder-mounted')).toHaveTextContent('v2 builder for new-v2-page');
@@ -69,7 +69,7 @@ describe('LandingPageList — v2 template picker', () => {
 
   it('creates a builder2 page pre-filled from a named template (not an empty page)', async () => {
     render(<LandingPageList isAdmin />);
-    fireEvent.click(screen.getByRole('button', { name: /নতুন এডিটর \(Beta\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /নতুন পেজ/ }));
     fireEvent.click(screen.getByText('Clean Classic'));
     fireEvent.click(await screen.findByRole('button', { name: 'তৈরি করুন' }));
     expect(await screen.findByTestId('v2-builder-mounted')).toBeInTheDocument();

@@ -31,7 +31,10 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [editing, setEditing] = useState<string | null>(searchParams.get('edit'));
-  const [creating, setCreating] = useState(searchParams.get('new') === '1');
+  // The old flat-block editor/templates are kept reachable (a real "AI-generate a page" feature
+  // lives only here so far) but are no longer the default "new page" entry point -- see
+  // `creatingV2Picker` below, which now owns `?new=1` and the main "New page" button.
+  const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<StatusTab>('all');
   const [q, setQ] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -62,7 +65,10 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   };
 
   const [creatingV2, setCreatingV2] = useState(false);
-  const [creatingV2Picker, setCreatingV2Picker] = useState(false);
+  // "New page" now defaults straight to the Zabely-cloned (section-model) editor -- `?new=1`
+  // (the sidebar's own "New Page" quick-link) used to open the old flat-block picker; it opens
+  // this one instead now, since a fresh page should always start from Zabely's own template set.
+  const [creatingV2Picker, setCreatingV2Picker] = useState(searchParams.get('new') === '1');
   const createV2 = async (content?: SectionPageContent, title?: string) => {
     setCreatingV2(true);
     try {
@@ -183,17 +189,23 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Landing Pages</h2>
         {!notPremium && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => setCreating((v) => !v)} disabled={atLimit}><Plus className="mr-1 h-4 w-4" />New page</Button>
-            <Button size="sm" variant="outline" onClick={() => setCreatingV2Picker((v) => !v)} disabled={atLimit || creatingV2}>
-              {creatingV2 ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}নতুন এডিটর (Beta)
-            </Button>
-          </div>
+          <Button size="sm" onClick={() => setCreatingV2Picker((v) => !v)} disabled={atLimit || creatingV2}>
+            {creatingV2 ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}নতুন পেজ
+          </Button>
         )}
       </div>
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
+      {creatingV2Picker && (
+        <div className="space-y-2">
+          <SectionTemplatePicker onPick={(content, title) => createV2(content, title)} busy={creatingV2} />
+          {isAdmin && (
+            <button type="button" className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => { setCreatingV2Picker(false); setCreating(true); }}>
+              অথবা পুরাতন ব্লক-এডিটর থেকে শুরু করুন (AI দিয়ে পেজ তৈরি করতে)
+            </button>
+          )}
+        </div>
+      )}
       {creating && <LandingPageTemplatePicker onCreated={onCreated} showAiStart={isAdmin} />}
-      {creatingV2Picker && <SectionTemplatePicker onPick={(content, title) => createV2(content, title)} busy={creatingV2} />}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-1 overflow-x-auto rounded-md border p-0.5">
