@@ -83,7 +83,11 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     <SidebarProvider>
       <div className="admin-area flex min-h-screen w-full">
         <AdminSidebar />
-        <div className="flex-1 flex flex-col bg-muted/30">
+        {/* min-w-0: without it, a flex row item defaults to an "auto" minimum width equal to its
+            widest unshrinkable content (e.g. a data table with many columns). That stretched this
+            whole column past the viewport, so scrolling right dragged the header/toolbar/breadcrumb
+            along with the table instead of just the table's own overflow-auto wrapper scrolling. */}
+        <div className="flex-1 flex flex-col min-w-0 bg-muted/30">
           {/* Desktop Header */}
           <header className="h-16 border-b bg-background flex items-center px-6 gap-4 sticky top-0 z-40 shadow-sm">
             <SidebarTrigger className="shrink-0" />
