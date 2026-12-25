@@ -338,6 +338,10 @@ final class LandingPages
             'tree' => json_encode($b['tree'] ?? []),
             'theme' => isset($b['theme']) ? json_encode($b['theme']) : null,
             'combo_price' => isset($b['combo_price']) && is_numeric($b['combo_price']) ? (float) $b['combo_price'] : null,
+            'seo_title' => self::s($b['seo_title'] ?? null, 200) ?: null,
+            'seo_description' => self::s($b['seo_description'] ?? null, 500) ?: null,
+            'og_image' => self::s($b['og_image'] ?? null, 500) ?: null,
+            'noindex' => ! empty($b['noindex']),
         ]);
         self::saveRevisionIfChanged($row, $c);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
@@ -377,6 +381,10 @@ final class LandingPages
         if (array_key_exists('combo_price', $b)) {
             $changes['combo_price'] = is_numeric($b['combo_price']) ? (float) $b['combo_price'] : null;
         }
+        if (array_key_exists('seo_title', $b)) { $changes['seo_title'] = self::s($b['seo_title'], 200) ?: null; }
+        if (array_key_exists('seo_description', $b)) { $changes['seo_description'] = self::s($b['seo_description'], 500) ?: null; }
+        if (array_key_exists('og_image', $b)) { $changes['og_image'] = self::s($b['og_image'], 500) ?: null; }
+        if (array_key_exists('noindex', $b)) { $changes['noindex'] = ! empty($b['noindex']); }
         if (! $changes) { return FunctionContext::ok(['success' => true, 'page' => $page]); }
         $row = Writer::update('landing_pages', ['id' => $page->id], $changes);
         self::saveRevisionIfChanged($row, $c);
@@ -433,8 +441,15 @@ final class LandingPages
         return self::get(['id' => $page->id], $isStaff, $reseller);
     }
 
-    /** Public: fetch a published page by slug for rendering. No auth. */
-    private static function publicGet(array $b, FunctionContext $c): array
+    /**
+     * Public: fetch a published page by slug for rendering. No auth.
+     *
+     * `public` (not `private`) since Phase 4 added `LandingPageSeoController` (routes/web.php
+     * `/lp/{slug}`, server-side meta-tag + bootstrap-data injection for crawlers) which calls this
+     * directly to reuse the exact same "is this page actually live" + A/B-variant + public-field-only
+     * product projection logic, rather than re-implementing (and risking drifting from) it.
+     */
+    public static function publicGet(array $b, FunctionContext $c): array
     {
         $slug = self::s($b['slug'] ?? null, 150);
         if ($slug === '') { return FunctionContext::fail('Not found', 404); }
@@ -449,7 +464,12 @@ final class LandingPages
         }
         $v = self::resolveVariant($page, $c, self::s($b['ab'] ?? null, 10));
         $render = $v['page'];
-        self::trackView($page->id, $v['variant']);
+        // Once-per-session view counting (spec requirement): the very first load of a session is
+        // either this call itself (API-only client) or LandingPageSeoController's server-render call
+        // (bootstrap-embedding client) — either way, exactly one call counts. The frontend passes
+        // count_view:false for any same-session re-fetch of a page it has already counted (e.g. a
+        // React Query refetch after window refocus), so a reload-heavy visitor isn't counted twice.
+        if (($b['count_view'] ?? true)) { self::trackView($page->id, $v['variant']); }
         $products = DB::table('landing_page_products as lpp')->join('products as p', 'p.id', '=', 'lpp.product_id')
             ->where('lpp.landing_page_id', $render->id)->where('p.is_active', true)->orderBy('lpp.sort_order')
             ->get(['p.id', 'p.name_en', 'p.slug', 'p.price', 'p.compare_price', 'lpp.quantity', 'lpp.display_price']);
@@ -461,15 +481,27 @@ final class LandingPages
         });
         $g = self::globalSettings();
         // Page identity (id/slug) always stays page A's own — the visited URL never changes — but
-        // the rendered content (title/tree/combo_price) comes from whichever variant was assigned.
-        $result = FunctionContext::ok(['page' => ['id' => $page->id, 'title' => $render->title, 'slug' => $page->slug, 'tree' => json_decode($render->tree ?? '[]', true), 'combo_price' => $render->combo_price, 'theme' => json_decode($render->theme ?? 'null', true)],
+        // the rendered content (title/tree/combo_price/SEO fields) comes from whichever variant was
+        // assigned.
+        $result = FunctionContext::ok(['page' => [
+                'id' => $page->id, 'title' => $render->title, 'slug' => $page->slug,
+                'tree' => json_decode($render->tree ?? '[]', true), 'combo_price' => $render->combo_price,
+                'theme' => json_decode($render->theme ?? 'null', true),
+                'seo_title' => $render->seo_title, 'seo_description' => $render->seo_description,
+                'og_image' => $render->og_image, 'noindex' => (bool) $render->noindex,
+            ],
             'products' => $products->values()->all(),
-            // Site-wide defaults (sticky order bar, floating WhatsApp/Call buttons) applied to every
-            // public page — set once in Landing Pages -> Settings & AI rather than per page.
+            // Site-wide defaults (sticky order bar, floating WhatsApp/Call buttons, auto pixel events,
+            // default share image/button text) applied to every public page — set once in Landing
+            // Pages -> Settings & AI rather than per page. LandingPageSeoController reads
+            // default_share_image/default_button_text from this same array (via this same function)
+            // so the SSR fallback and the client never compute the fallback two different ways.
             'global' => [
                 'sticky_bar_enabled' => (bool) $g['sticky_bar_enabled'], 'sticky_bar_text' => $g['sticky_bar_text'],
                 'whatsapp_number' => $g['whatsapp_number'], 'whatsapp_message' => $g['whatsapp_message'], 'call_number' => $g['call_number'],
                 'show_contact_phone' => (bool) $g['show_contact_phone'], 'show_contact_desktop' => (bool) $g['show_contact_desktop'],
+                'auto_pixel_events' => (bool) $g['auto_pixel_events'],
+                'default_share_image' => $g['default_share_image'], 'default_button_text' => $g['default_button_text'],
             ]]);
         return $v['new_vid'] ? self::withCookie($result, 'ab_vid', $v['new_vid'], 60 * 24 * 365) : $result;
     }

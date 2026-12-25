@@ -451,6 +451,30 @@ class LandingPagesTest extends TestCase
     }
 
     /**
+     * Phase 4 (landing-page spec completion): the frontend passes count_view:false on a same-session
+     * re-fetch (e.g. a React Query refocus refetch) so a visitor who never left the page isn't
+     * counted twice. The very first load of a session always omits it (defaults true).
+     */
+    public function test_public_get_with_count_view_false_does_not_increment_the_view_counters(): void
+    {
+        $ah = $this->admin();
+        [$id, $slug] = $this->publishedPage($ah, 'No Double Count Page', 250);
+
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->assertSame(1, DB::table('landing_pages')->where('id', $id)->value('views'));
+        $this->assertSame(1, DB::table('landing_page_views')->where('page_id', $id)->count());
+
+        // Same-session refetch: explicitly asks not to be counted again.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug, 'count_view' => false])->assertOk();
+        $this->assertSame(1, DB::table('landing_pages')->where('id', $id)->value('views'));
+        $this->assertSame(1, DB::table('landing_page_views')->where('page_id', $id)->count());
+
+        // A later call with count_view back to its default (true) counts normally again.
+        $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->assertSame(2, DB::table('landing_pages')->where('id', $id)->value('views'));
+    }
+
+    /**
      * Zabely parity (2026_12_24_000007): a genuinely blank starting point -- "Start from an empty
      * page with just the order form" -- must exist as a real, last-sorted template card in the
      * same grid as every other template, go through the identical create_from_template deep-copy
