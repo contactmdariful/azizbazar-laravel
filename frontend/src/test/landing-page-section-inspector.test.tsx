@@ -239,6 +239,57 @@ describe('SectionInspector', () => {
     expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ value: 500, label: 'গ্রাহক' }, { value: 0, label: '', prefix: '', suffix: '' }]);
   });
 
+  it('steps: direction select and per-step title/text fields commit independently, and adding a step appends an empty one', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'steps', { dir: 'row', items: [{ title: 'অর্ডার করুন', text: 'ফর্ম পূরণ করুন' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('অর্ডার করুন'), { target: { value: 'কনফার্ম করুন' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ title: 'কনফার্ম করুন', text: 'ফর্ম পূরণ করুন' }]);
+    fireEvent.click(screen.getByText('+ Add step'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ title: 'অর্ডার করুন', text: 'ফর্ম পূরণ করুন' }, { title: '', text: '' }]);
+  });
+
+  it('tabs: label/heading/content fields commit independently per tab', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'tabs', { items: [{ label: 'বিবরণ', title: 'পণ্যের বিবরণ', text: 'বিস্তারিত' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('বিবরণ'), { target: { value: 'সুবিধা' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ label: 'সুবিধা', title: 'পণ্যের বিবরণ', text: 'বিস্তারিত' }]);
+  });
+
+  it('popup: the delay field only appears for the "time" trigger', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'popup', { trigger: 'time', delay: 12 })])])]);
+    const { rerender } = render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    expect(screen.getByText('Delay (seconds)')).toBeTruthy();
+
+    const c2 = page([section('s1', [col('c1', 12, [widget('w1', 'popup', { trigger: 'exit' })])])]);
+    rerender(<SectionInspector content={c2} selectedId="w1" onProp={onProp} />);
+    expect(screen.queryByText('Delay (seconds)')).toBeNull();
+    fireEvent.change(screen.getByDisplayValue('On exit intent (desktop only)'), { target: { value: 'scroll' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'trigger', 'scroll');
+  });
+
+  it('cards: direction/style selects and per-card fields commit, and adding a card appends empty fields', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'cards', { items: [{ image: '', title: 'কার্ড ১', text: 'বিবরণ' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('কার্ড ১'), { target: { value: 'নতুন শিরোনাম' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ image: '', title: 'নতুন শিরোনাম', text: 'বিবরণ' }]);
+    fireEvent.click(screen.getByText('+ Add card'));
+    expect(onProp).toHaveBeenCalledWith('w1', 'items', [{ image: '', title: 'কার্ড ১', text: 'বিবরণ' }, { image: '', title: '', text: '' }]);
+  });
+
+  it('matrix: column headers and row cells commit independently', () => {
+    const onProp = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'matrix', { heads: ['আমাদের', 'প্রতিদ্বন্দ্বী', ''], rows: [{ l: 'মজবুত', a: '+', b: '-', c: '' }] })])])]);
+    render(<SectionInspector content={c} selectedId="w1" onProp={onProp} />);
+    fireEvent.change(screen.getByDisplayValue('আমাদের'), { target: { value: 'Aziz Bazar' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'heads', ['Aziz Bazar', 'প্রতিদ্বন্দ্বী', '']);
+    fireEvent.change(screen.getByDisplayValue('মজবুত'), { target: { value: 'টেকসই' } });
+    expect(onProp).toHaveBeenCalledWith('w1', 'rows', [{ l: 'টেকসই', a: '+', b: '-', c: '' }]);
+  });
+
   it('a widget type with no inspector fields yet shows a named "not built yet" placeholder', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'slider', {})])])]);
     render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} />);

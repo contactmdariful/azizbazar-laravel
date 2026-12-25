@@ -312,6 +312,143 @@ export default function SectionInspector({ content, selectedId, onProp }: Sectio
           )}
         />
       );
+    case 'steps':
+      return (
+        <>
+          <Field label="Direction">
+            <select style={input} value={w.props.dir === 'stack' ? 'stack' : 'row'} onChange={set('dir')}>
+              <option value="row">Row (side by side)</option>
+              <option value="stack">Stacked (top to bottom)</option>
+            </select>
+          </Field>
+          <ListField
+            label="Steps"
+            items={(w.props.items || []) as { title?: string; text?: string }[]}
+            empty={{ title: '', text: '' }}
+            addLabel="+ Add step"
+            onChange={(next) => onProp(w.id, 'items', next)}
+            render={(it, onEdit) => (
+              <>
+                <input style={input} placeholder="Title" value={it.title || ''} onChange={(e) => onEdit({ ...it, title: e.target.value })} />
+                <textarea style={input} rows={2} placeholder="Text" value={it.text || ''} onChange={(e) => onEdit({ ...it, text: e.target.value })} />
+              </>
+            )}
+          />
+        </>
+      );
+    case 'tabs':
+      return (
+        <ListField
+          label="Tabs"
+          items={(w.props.items || []) as { label?: string; title?: string; text?: string }[]}
+          empty={{ label: '', title: '', text: '' }}
+          addLabel="+ Add tab"
+          onChange={(next) => onProp(w.id, 'items', next)}
+          render={(it, onEdit) => (
+            <>
+              <input style={input} placeholder="Tab label" value={it.label || ''} onChange={(e) => onEdit({ ...it, label: e.target.value })} />
+              <input style={input} placeholder="Heading" value={it.title || ''} onChange={(e) => onEdit({ ...it, title: e.target.value })} />
+              <textarea style={input} rows={3} placeholder="Content" value={it.text || ''} onChange={(e) => onEdit({ ...it, text: e.target.value })} />
+            </>
+          )}
+        />
+      );
+    case 'popup': {
+      const trigger = w.props.trigger || 'time';
+      return (
+        <>
+          <Field label="Trigger">
+            <select style={input} value={trigger} onChange={set('trigger')}>
+              <option value="time">After a delay</option>
+              <option value="exit">On exit intent (desktop only)</option>
+              <option value="scroll">After scrolling 60% of the page</option>
+            </select>
+          </Field>
+          {trigger === 'time' && (
+            <Field label="Delay (seconds)">
+              <input type="number" style={input} value={w.props.delay ?? 12} onChange={(e) => onProp(w.id, 'delay', e.target.value === '' ? 12 : Number(e.target.value))} />
+            </Field>
+          )}
+          <Field label="Image URL (optional)"><input style={input} value={w.props.image || ''} onChange={set('image')} /></Field>
+          <Field label="Title"><input style={input} value={w.props.title || ''} onChange={set('title')} /></Field>
+          <Field label="Text"><textarea style={input} rows={3} value={w.props.text || ''} onChange={set('text')} /></Field>
+          <Field label="Button text"><input style={input} value={w.props.button || ''} onChange={set('button')} /></Field>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+            <input type="checkbox" checked={w.props.once !== false} onChange={(e) => onProp(w.id, 'once', e.target.checked)} />
+            Show only once per visitor
+          </label>
+        </>
+      );
+    }
+    case 'cards':
+      return (
+        <>
+          <Field label="Direction">
+            <select style={input} value={w.props.dir === 'stack' ? 'stack' : 'row'} onChange={set('dir')}>
+              <option value="row">Row (side by side)</option>
+              <option value="stack">Stacked (top to bottom)</option>
+            </select>
+          </Field>
+          <Field label="Style">
+            <select style={input} value={w.props.variant || 'plain'} onChange={(e) => onProp(w.id, 'variant', e.target.value === 'plain' ? '' : e.target.value)}>
+              <option value="plain">Plain</option>
+              <option value="overlay">Image overlay</option>
+              <option value="info">Info card</option>
+            </select>
+          </Field>
+          <ListField
+            label="Cards"
+            items={(w.props.items || []) as { image?: string; title?: string; text?: string }[]}
+            empty={{ image: '', title: '', text: '' }}
+            addLabel="+ Add card"
+            onChange={(next) => onProp(w.id, 'items', next)}
+            render={(it, onEdit) => (
+              <>
+                <input style={input} placeholder="Image URL" value={it.image || ''} onChange={(e) => onEdit({ ...it, image: e.target.value })} />
+                <input style={input} placeholder="Title" value={it.title || ''} onChange={(e) => onEdit({ ...it, title: e.target.value })} />
+                <textarea style={input} rows={2} placeholder="Text" value={it.text || ''} onChange={(e) => onEdit({ ...it, text: e.target.value })} />
+              </>
+            )}
+          />
+        </>
+      );
+    case 'matrix':
+      return (
+        <>
+          <Field label="Corner cell (top-left, optional)"><input style={input} value={w.props.corner || ''} onChange={set('corner')} /></Field>
+          <Field label="Column headers (3)">
+            <div style={{ display: 'grid', gap: 6 }}>
+              {[0, 1, 2].map((i) => (
+                <input
+                  key={i}
+                  style={input}
+                  placeholder={`Column ${i + 1}`}
+                  value={(w.props.heads || [])[i] || ''}
+                  onChange={(e) => { const heads = [...(w.props.heads || ['', '', ''])]; heads[i] = e.target.value; onProp(w.id, 'heads', heads); }}
+                />
+              ))}
+            </div>
+          </Field>
+          <ListField
+            label="Rows"
+            items={(w.props.rows || []) as { l?: string; a?: string; b?: string; c?: string }[]}
+            empty={{ l: '', a: '', b: '', c: '' }}
+            addLabel="+ Add row"
+            onChange={(next) => onProp(w.id, 'rows', next)}
+            render={(r, onEdit) => (
+              <>
+                <input style={input} placeholder="Row label" value={r.l || ''} onChange={(e) => onEdit({ ...r, l: e.target.value })} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
+                  <input style={input} placeholder="+/-" value={r.a || ''} onChange={(e) => onEdit({ ...r, a: e.target.value })} />
+                  <input style={input} placeholder="+/-" value={r.b || ''} onChange={(e) => onEdit({ ...r, b: e.target.value })} />
+                  <input style={input} placeholder="+/-" value={r.c || ''} onChange={(e) => onEdit({ ...r, c: e.target.value })} />
+                </div>
+              </>
+            )}
+          />
+          <p style={muted}>Use + or ✓ for a checkmark, - or ✗ for a cross, or any other short text.</p>
+        </>
+      );
     default:
       return <p style={muted}>Settings for "{WIDGET_LABELS[w.type] || w.type}" aren't built yet -- coming in a later slice.</p>;
   }
