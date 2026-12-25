@@ -1,0 +1,135 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import SectionPageRenderer, { sectionStyleCss, sectionDeviceRules, tokenColor } from '@/components/landing-pages/SectionPageRenderer';
+import type { Section, SectionPageContent, SectionTheme } from '@/components/landing-pages/sectionModel';
+
+afterEach(cleanup);
+
+function theme(overrides: Partial<SectionTheme> = {}): SectionTheme {
+  return { bg: '#fff', surface: '#f5f5f5', text: '#111', muted: '#666', accent: '#e11', accentText: '#fff', deep: '#000', font: 'hind', radius: 8, ...overrides };
+}
+function col(id: string, span: number, widgets: any[] = [], style: any = {}): any { return { id, span, widgets, style }; }
+function widget(id: string, type: string, props: Record<string, any> = {}, style: any = {}): any { return { id, type, props, style }; }
+function section(id: string, columns: any[], style: any = {}): Section { return { id, columns, style, maxW: 1200, gap: 16 }; }
+function page(sections: Section[]): SectionPageContent { return { v: 2, theme: theme(), sections }; }
+
+describe('sectionStyleCss / tokenColor', () => {
+  it('maps a theme token to its colour, and passes through a literal colour unchanged', () => {
+    const t = theme();
+    expect(tokenColor('accent', t)).toBe(t.accent);
+    expect(tokenColor('#123456', t)).toBe('#123456');
+    expect(tokenColor(undefined, t)).toBeUndefined();
+  });
+
+  it('converts padding/margin/radius/shadow/border into CSS properties', () => {
+    const css = sectionStyleCss({ padT: 10, padB: 20, marT: 5, radius: 12, shadow: 2, borderW: 1, borderColor: 'muted' }, theme());
+    expect(css.paddingTop).toBe('10px');
+    expect(css.paddingBottom).toBe('20px');
+    expect(css.marginTop).toBe('5px');
+    expect(css.borderRadius).toBe('12px');
+    expect(css.boxShadow).toBe('0 8px 24px rgba(0,0,0,.14)');
+    expect(css.border).toContain('1px solid');
+  });
+
+  it('builds a linear gradient background from gradA/gradB and resolves theme tokens inside it', () => {
+    const css = sectionStyleCss({ gradA: 'accent', gradB: 'deep', gradAngle: 90 }, theme());
+    expect(css.backgroundImage).toContain('linear-gradient(90deg');
+    expect(css.backgroundImage).toContain(theme().accent);
+  });
+
+  it('a maxW style centers the node and caps its width', () => {
+    const css = sectionStyleCss({ maxW: 800 }, theme());
+    expect(css.maxWidth).toBe('800px');
+    expect(css.width).toBe('100%');
+    expect(css.marginLeft).toBe('auto');
+  });
+});
+
+describe('sectionDeviceRules', () => {
+  it('emits an @container rule for a mobile-only style override', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'text', {}, { size: 20, m: { size: 14 } })])])]);
+    const rules = sectionDeviceRules(c, theme());
+    expect(rules).toContain('@container (max-width:719px)');
+    expect(rules).toContain('[data-id="w1"]');
+    expect(rules).toContain('14px');
+  });
+
+  it('emits a span override for a tablet-only column-span change', () => {
+    const c = page([section('s1', [col('c1', 12, [], { t: { span: 6 } })])]);
+    const rules = sectionDeviceRules(c, theme());
+    expect(rules).toContain('(min-width:720px) and (max-width:1023px)');
+    expect(rules).toContain('grid-column:span 6');
+  });
+
+  it('emits nothing for a node with no device overrides', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'text')])])]);
+    expect(sectionDeviceRules(c, theme())).toBe('');
+  });
+});
+
+describe('SectionPageRenderer -- structure and implemented widgets', () => {
+  it('renders sections as 12-col grid rows holding their columns, each spanning its own width', () => {
+    const c = page([section('s1', [col('c1', 8, [widget('w1', 'text', { text: 'বাম কলাম' })]), col('c2', 4, [widget('w2', 'text', { text: 'ডান কলাম' })])])]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    expect(container.querySelector('section[data-id="s1"]')).toBeTruthy();
+    const cols = container.querySelectorAll('.lp2-col');
+    expect(cols).toHaveLength(2);
+    expect((cols[0] as HTMLElement).style.gridColumn).toBe('span 8');
+    expect((cols[1] as HTMLElement).style.gridColumn).toBe('span 4');
+    expect(screen.getByText('বাম কলাম')).toBeInTheDocument();
+    expect(screen.getByText('ডান কলাম')).toBeInTheDocument();
+  });
+
+  it('renders a heading with its tag and bold markdown', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { tag: 'h1', text: 'স্বাগতম **বন্ধু**' })])])]);
+    render(<SectionPageRenderer content={c} />);
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1.textContent).toBe('স্বাগতম বন্ধু');
+    expect(h1.querySelector('strong')?.textContent).toBe('বন্ধু');
+  });
+
+  it('renders an image with its src, or a placeholder when none is set', () => {
+    const c = page([section('s1', [col('c1', 6, [widget('w1', 'image', { src: 'https://example.com/a.jpg', alt: 'পণ্য' })]), col('c2', 6, [widget('w2', 'image', {})])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByAltText('পণ্য')).toHaveAttribute('src', 'https://example.com/a.jpg');
+    expect(screen.getByText('Choose an image')).toBeInTheDocument();
+  });
+
+  it('renders a button linking to #order by default, and a tel: link for a call action', () => {
+    const c = page([section('s1', [col('c1', 6, [widget('w1', 'button', { text: 'অর্ডার করুন' })]), col('c2', 6, [widget('w2', 'button', { text: 'কল করুন', action: 'call', href: '01700000000' })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('অর্ডার করুন').closest('a')).toHaveAttribute('href', '#order');
+    expect(screen.getByText('কল করুন').closest('a')).toHaveAttribute('href', 'tel:01700000000');
+  });
+
+  it('renders a spacer at its configured height and a divider as an <hr>', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'spacer', { h: 48 }), widget('w2', 'divider', {})])])]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    const spacerBox = container.querySelectorAll('[data-id="w1"]')[0]?.firstElementChild as HTMLElement;
+    expect(spacerBox.style.height).toBe('48px');
+    expect(container.querySelector('hr')).toBeTruthy();
+  });
+
+  it('renders the checkout render-prop in place of the placeholder when supplied', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'checkout', {})])])]);
+    const { rerender, container } = render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('Order form')).toBeInTheDocument();
+    rerender(<SectionPageRenderer content={c} checkout={() => <div data-testid="real-order-form">real form</div>} />);
+    expect(container.querySelector('[data-testid="real-order-form"]')).toBeTruthy();
+    expect(screen.queryByText('Order form')).not.toBeInTheDocument();
+  });
+
+  it('renders an unimplemented widget type as a labelled placeholder instead of crashing', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'faq', { items: [{ q: 'প্রশ্ন', a: 'উত্তর' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('faq (coming soon)')).toBeInTheDocument();
+  });
+
+  it('applies the theme font family and CSS colour variables at the root', () => {
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    const root = container.querySelector('.lp2-root') as HTMLElement;
+    expect(root.style.fontFamily).toContain('Hind Siliguri');
+    expect(root.style.getPropertyValue('--lp-accent')).toBe(theme().accent);
+  });
+});
