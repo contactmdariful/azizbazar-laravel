@@ -1,14 +1,11 @@
-# Deploy report 2026-12-25T16:15:01Z commit 9ad9a0d
+# Deploy report 2026-12-25T16:30:32Z commit 010c92e
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Running migrations.  
-
-  2026_12_25_000006_add_order_cancel_reason ..................... 15.93ms DONE
-  2026_12_25_000007_landing_pages_custom_html_css_mode ........... 6.81ms DONE
+   INFO  Nothing to migrate.  
 
 
    INFO  Configuration cached successfully.  
