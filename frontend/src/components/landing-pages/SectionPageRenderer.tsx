@@ -12,11 +12,14 @@
 // reference repo), and porting all of them with real fidelity is its own multi-slice effort, not
 // something to rush through in one pass. This file, like sectionModel.ts/sectionOps.ts before it,
 // is NOT wired into the live public page or the admin builder yet.
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import DOMPurify from 'dompurify';
 import type { Section, SectionColumn, SectionWidget, SectionTheme, SectionStyle, SectionPageContent } from './sectionModel';
 import { SECTION_FONT_STACKS, sectionFontFaces, sectionUsedFonts } from './sectionFonts';
+import { endOfDayBd, fromBdWall } from './sectionBdDate';
+import { Lightbox, money, type LpProduct } from './LandingPageRenderer';
 
-export interface SectionRenderCtx { theme: SectionTheme; checkout?: (w: SectionWidget) => ReactNode }
+export interface SectionRenderCtx { theme: SectionTheme; checkout?: (w: SectionWidget) => ReactNode; products?: LpProduct[]; comboPrice?: number | null; openLightbox?: (images: string[], index: number) => void }
 
 export function tokenColor(v: string | undefined, t: SectionTheme): string | undefined {
   if (!v) return undefined;
@@ -151,7 +154,91 @@ const CSS = `
  .lp2-rev{flex-direction:column-reverse}
 }
 .lp2-placeholder{padding:20px;border:2px dashed color-mix(in srgb,var(--lp-accent) 40%,transparent);border-radius:12px;text-align:center;color:var(--lp-muted);font-size:14px}
+.lp2-cdb{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;font-size:15px;color:var(--lp-deep)}
+.lp2-cdb-t{display:inline-flex;align-items:center;gap:6px}
+.lp2-cdb-n{background:#fff;color:var(--lp-deep);border-radius:6px;padding:2px 9px;min-width:30px;text-align:center;font:800 17px 'Baloo Da 2','Hind Siliguri',sans-serif;box-shadow:0 1px 2px rgba(14,34,56,.12)}
+.lp2-cdb-c{color:color-mix(in srgb,var(--lp-accent) 80%,#000);font-weight:700}
+.lp2-cdb-s{color:color-mix(in srgb,var(--lp-accent) 80%,#000);font-weight:600}
+.lp2-cdi{font-size:17px;color:var(--lp-muted)}.lp2-cdi b{color:var(--lp-accent);font-family:'Baloo Da 2','Hind Siliguri',sans-serif}
+.lp2-faq summary{list-style:none;cursor:pointer}.lp2-faq summary::-webkit-details-marker{display:none}
+.lp2-zoomable{cursor:zoom-in}
 `;
+
+const bnPad = (n: number) => String(n).padStart(2, '0').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
+
+/** Seconds left, per the widget's mode: `daily` = until midnight Bangladesh time, `fixed` = a real
+ *  end date (Bangladesh time), `visitor` (the default) = hours counted from each visitor's first
+ *  visit (persisted in localStorage so a reload doesn't restart the clock). */
+export function useSectionCountdownLeft(p: Record<string, any>, id: string, on = true): number | null {
+  const mode: string = p.mode || 'visitor';
+  const hours = Number(p.hours) || 24;
+  const endAt: string = p.endAt || '';
+  const [left, setLeft] = useState<number | null>(mode === 'visitor' ? hours * 3600 : 0);
+  useEffect(() => {
+    if (!on) return;
+    let end = 0;
+    if (mode === 'daily') end = endOfDayBd(new Date()).getTime() + 1;
+    else if (mode === 'fixed') {
+      const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(endAt.trim());
+      end = m ? fromBdWall(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])).getTime() : 0;
+    } else {
+      const key = `lp2_cd_${id}`;
+      try { end = Number(localStorage.getItem(key)) || 0; } catch { /* storage blocked */ }
+      if (end < Date.now()) { end = Date.now() + hours * 3600_000; try { localStorage.setItem(key, String(end)); } catch { /* ignore */ } }
+    }
+    if (!end) { setLeft(mode === 'visitor' ? hours * 3600 : null); return; }
+    const tick = () => {
+      const now = Date.now();
+      if (mode === 'daily' && now >= end) end = endOfDayBd(new Date()).getTime() + 1;
+      setLeft(Math.max(0, Math.floor((end - now) / 1000)));
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [mode, hours, endAt, id, on]);
+  return left;
+}
+
+function Countdown({ w }: { w: SectionWidget }) {
+  const p = w.props;
+  const left = useSectionCountdownLeft(p, w.id);
+  if (left === null || (p.mode === 'fixed' && left <= 0)) return null; // no / ended date: show nothing rather than a stale timer
+  const hh = bnPad(Math.floor(left / 3600)), mm = bnPad(Math.floor((left % 3600) / 60)), ss = bnPad(left % 60);
+  if (p.variant === 'bar') return (
+    <div className="lp2-cdb" role="timer">
+      {p.label && <span style={{ fontWeight: 500 }}>{p.label}</span>}
+      <span className="lp2-cdb-t"><span className="lp2-cdb-n">{hh}</span><span className="lp2-cdb-c">:</span><span className="lp2-cdb-n">{mm}</span><span className="lp2-cdb-c">:</span><span className="lp2-cdb-n">{ss}</span></span>
+      {p.suffix && <span className="lp2-cdb-s">{p.suffix}</span>}
+    </div>
+  );
+  if (p.variant === 'inline') return <div className="lp2-cdi" role="timer">{p.label} <b>{hh}:{mm}:{ss}</b></div>;
+  const parts = [[Math.floor(left / 3600), 'ঘণ্টা'], [Math.floor((left % 3600) / 60), 'মিনিট'], [left % 60, 'সেকেন্ড']] as const;
+  return (
+    <div style={{ display: 'flex', gap: 10, justifyContent: 'var(--jc, center)' }}>
+      {parts.map(([n, l]) => (
+        <div key={l} style={{ background: 'var(--lp-deep)', color: '#fff', borderRadius: 14, padding: '10px 14px', minWidth: 70, textAlign: 'center' }}>
+          <div style={{ fontSize: 'var(--fs, 28px)', fontWeight: 800, lineHeight: 1.1 }}>{bnPad(n)}</div><div style={{ fontSize: 12, opacity: .8 }}>{l}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Compare({ w }: { w: SectionWidget }) {
+  const [pos, setPos] = useState(50);
+  const before = w.props.before, after = w.props.after;
+  if (!before || !after) return <div style={{ padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12 }}>Add a before and an after image</div>;
+  return (
+    <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 12, aspectRatio: w.props.ratio || '4/3', userSelect: 'none' }}>
+      <img src={after} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+      <img src={before} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', clipPath: `inset(0 ${100 - pos}% 0 0)` }} />
+      <div style={{ position: 'absolute', top: 0, bottom: 0, left: `${pos}%`, width: 3, background: '#fff', boxShadow: '0 0 6px #0008' }} />
+      <span style={{ position: 'absolute', top: 10, left: 10, background: '#000a', color: '#fff', padding: '2px 10px', borderRadius: 99, fontSize: 13 }}>{w.props.labelBefore || 'Before'}</span>
+      <span style={{ position: 'absolute', top: 10, right: 10, background: '#000a', color: '#fff', padding: '2px 10px', borderRadius: 99, fontSize: 13 }}>{w.props.labelAfter || 'After'}</span>
+      <input type="range" min={0} max={100} value={pos} onChange={(e) => setPos(+e.target.value)} aria-label="Compare" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'ew-resize' }} />
+    </div>
+  );
+}
 
 function Rich({ text }: { text: string }) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
@@ -194,14 +281,94 @@ function WidgetView({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
       return <RichTxt as="p" v={p.text || ''} style={{ margin: 0, fontSize: 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: w.style.lineHeight || 1.7 }} />;
     case 'image': {
       const src = p.src || '';
-      return src
-        ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />
-        : <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
+      if (!src) return <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
+      const zoom = p.zoom && !!ctx.openLightbox;
+      return <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} className={zoom ? 'lp2-zoomable' : undefined} onClick={zoom ? () => ctx.openLightbox!([src], 0) : undefined} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />;
     }
     case 'button': return <Btn w={w} ctx={ctx} />;
     case 'spacer': return <div style={{ height: p.h ?? 32 }} aria-hidden />;
     case 'divider':
       return <hr style={{ border: 0, borderTop: `${p.thickness || 2}px ${p.line || 'solid'} ${tokenColor(p.color || 'muted', t)}`, opacity: p.color ? 1 : .4, margin: 0 }} />;
+    case 'badge':
+      return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: p.bgColor ? tokenColor(p.bgColor, t) : t.accent, color: p.color ? tokenColor(p.color, t) : t.accentText, borderRadius: 99, padding: '6px 16px', fontWeight: 700, fontSize: 'var(--fs, 14px)' }}>{p.text || ''}</span>;
+    case 'icon-box': {
+      const row = p.layout === 'row';
+      return (
+        <div style={{ display: 'flex', flexDirection: `var(--fd, ${row ? 'row' : 'column'})` as any, alignItems: 'var(--ai, center)', gap: 14, textAlign: row ? 'left' : 'inherit' }}>
+          <span style={{ flex: 'none', width: (p.iconSize || 28) + 28, height: (p.iconSize || 28) + 28, borderRadius: p.round === false ? t.radius : 99, background: p.iconBg ? tokenColor(p.iconBg, t) : 'color-mix(in srgb, var(--lp-accent) 14%, transparent)' }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 'var(--fst, clamp(17px,2.8cqw,21px))', marginBottom: 4 }}>{p.title || ''}</div>
+            <div style={{ opacity: .85, lineHeight: 1.6, fontSize: 'var(--fs, clamp(15px,2.4cqw,17px))' }}>{p.text || ''}</div>
+          </div>
+        </div>
+      );
+    }
+    case 'icon-list':
+      return (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
+          {(p.items || []).map((it: any, i: number) => (
+            <li key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <span style={{ flex: 'none', color: p.iconColor ? tokenColor(p.iconColor, t) : t.accent, marginTop: 3 }}>✓</span>
+              <span style={{ fontSize: 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: 1.55 }}>{it.text || ''}</span>
+            </li>
+          ))}
+        </ul>
+      );
+    case 'gallery': {
+      const imgs: string[] = (p.images || []).filter(Boolean);
+      const zoom = p.zoom !== false && !!ctx.openLightbox;
+      return (
+        <div style={{ display: 'grid', gap: p.gap ?? 10, gridTemplateColumns: `repeat(var(--cols, ${p.cols || 3}),minmax(0,1fr))` }}>
+          {imgs.map((src, i) => <img key={i} src={src} alt="" loading="lazy" className={zoom ? 'lp2-zoomable' : undefined} onClick={zoom ? () => ctx.openLightbox!(imgs, i) : undefined} style={{ width: '100%', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: 'cover', borderRadius: 12 }} />)}
+          {imgs.length === 0 && <div style={{ gridColumn: '1/-1', padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12, color: '#0007' }}>Add gallery images</div>}
+        </div>
+      );
+    }
+    case 'review':
+      return (
+        <figure style={{ margin: 0, background: t.surface, color: t.text, borderRadius: t.radius, padding: 20, boxShadow: SHADOWS[1], height: '100%' }}>
+          <div style={{ display: 'flex', gap: 3, color: '#f59e0b', marginBottom: 10 }}>{Array.from({ length: Math.round(p.stars || 5) }).map((_, i) => <span key={i} aria-hidden>★</span>)}</div>
+          <blockquote style={{ margin: 0, lineHeight: 1.65, fontSize: 'var(--fs, clamp(15px,2.4cqw,17px))' }}>{p.text || ''}</blockquote>
+          <figcaption style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontWeight: 700 }}>
+            {p.image && <img src={p.image} alt="" loading="lazy" style={{ width: 40, height: 40, borderRadius: 99, objectFit: 'cover' }} />}
+            <span>{p.name || ''}<br /><span style={{ fontSize: 13, fontWeight: 400, opacity: .65 }}>{p.place || ''}</span></span>
+          </figcaption>
+        </figure>
+      );
+    case 'faq':
+      return (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {(p.items || []).map((it: any, i: number) => (
+            <details key={i} className="lp2-faq" style={{ fontSize: 'var(--fs, 16px)', background: t.surface, color: t.text, borderRadius: Math.min(t.radius, 16), padding: '14px 18px', boxShadow: SHADOWS[1] }}>
+              <summary style={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', gap: 10 }}>{it.q || ''}<span aria-hidden style={{ color: t.accent }}>+</span></summary>
+              <div style={{ marginTop: 10, opacity: .85, lineHeight: 1.65 }}>{it.a || ''}</div>
+            </details>
+          ))}
+        </div>
+      );
+    case 'compare': return <Compare w={w} />;
+    case 'countdown': return <Countdown w={w} />;
+    case 'html': {
+      const clean = DOMPurify.sanitize(p.code || '', { ADD_ATTR: ['data-order', 'target'] });
+      return <div dangerouslySetInnerHTML={{ __html: clean }} />;
+    }
+    case 'price': {
+      const products = ctx.products || [];
+      if (!products.length) return <div style={{ opacity: .6 }}>Price shows once a product is attached</div>;
+      const sum = products.reduce((a, pr) => a + (pr.effective_price ?? pr.price) * pr.quantity, 0);
+      const sale = p.salePrice ?? ctx.comboPrice ?? sum;
+      const original = p.originalPrice ?? (products.length ? products.reduce((a, pr) => a + (pr.compare_price || pr.price) * pr.quantity, 0) : null);
+      const savings = original && original > sale ? original - sale : 0;
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 12, justifyContent: 'var(--jc, center)' }}>
+            {original && original > sale && <span style={{ fontSize: 18, color: t.muted, textDecoration: 'line-through' }}>{money(original)}</span>}
+            <span style={{ fontSize: 'var(--fs, clamp(34px,8cqw,56px))', fontWeight: 800, color: t.accent, lineHeight: 1 }}>{money(sale)}</span>
+          </div>
+          {savings > 0 && <span style={{ borderRadius: 99, background: '#d1fae5', color: '#047857', padding: '6px 16px', fontSize: 14, fontWeight: 700 }}>{p.savingsLabel || 'আপনি বাঁচাচ্ছেন'} {money(savings)}</span>}
+        </div>
+      );
+    }
     case 'checkout':
       if (!ctx.checkout) return <div id="order" style={{ padding: 28, border: '2px dashed #2563eb88', borderRadius: 16, textAlign: 'center', color: t.text, background: t.surface }}><strong>Order form</strong><br /><span style={{ opacity: .7, fontSize: 14 }}>The real order form appears here on the live page.</span></div>;
       return <>{ctx.checkout(w)}</>;
@@ -249,15 +416,21 @@ function SectionView({ s, ctx }: { s: Section; ctx: SectionRenderCtx }) {
 export interface SectionPageRendererProps {
   content: SectionPageContent;
   checkout?: (w: SectionWidget) => ReactNode;
+  /** Selected products for a `price` widget (same shape LandingPageRenderer's own PriceBlock
+   *  takes) and any combo-price override. */
+  products?: LpProduct[];
+  comboPrice?: number | null;
   width?: number;
 }
 
 /** Draws a v2 (section-model) page. Public-page rendering only -- no edit hooks (selection,
  *  drag/drop, inline-editable text) yet; that's the editor-canvas slice, built on top of this. */
-export default function SectionPageRenderer({ content, checkout, width }: SectionPageRendererProps) {
+export default function SectionPageRenderer({ content, checkout, products, comboPrice, width }: SectionPageRendererProps) {
   const t = content.theme;
   const vt = useMemo<SectionTheme>(() => ({ ...t, bg: 'var(--lp-bg)', surface: 'var(--lp-surface)', text: 'var(--lp-text)', muted: 'var(--lp-muted)', accent: 'var(--lp-accent)', accentText: 'var(--lp-accentText)', deep: 'var(--lp-deep)' }), [t]);
-  const ctx = useMemo<SectionRenderCtx>(() => ({ theme: vt, checkout }), [vt, checkout]);
+  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const openLightbox = (images: string[], index: number) => setLightbox({ images, index });
+  const ctx = useMemo<SectionRenderCtx>(() => ({ theme: vt, checkout, products, comboPrice, openLightbox }), [vt, checkout, products, comboPrice]);
   const rules = useMemo(() => sectionDeviceRules(content, vt), [content, vt]);
   const faces = useMemo(() => sectionFontFaces(sectionUsedFonts(content)), [content]);
   const vars: Record<string, string> = { '--lp-bg': t.bg, '--lp-surface': t.surface, '--lp-text': t.text, '--lp-muted': t.muted, '--lp-accent': t.accent, '--lp-accentText': t.accentText, '--lp-deep': t.deep };
@@ -275,6 +448,7 @@ export default function SectionPageRenderer({ content, checkout, width }: Sectio
     <div ref={rootRef} className="lp2-root" style={{ ...vars, background: t.bg, ...page, color: t.text, fontFamily: SECTION_FONT_STACKS[t.font], width: width || '100%', maxWidth: '100%' } as CSSProperties}>
       <style>{faces}{CSS}{rules}</style>
       {content.sections.map((s) => <SectionView key={s.id} s={s} ctx={ctx} />)}
+      {lightbox && <Lightbox images={lightbox.images} index={lightbox.index} onClose={() => setLightbox(null)} />}
     </div>
   );
 }

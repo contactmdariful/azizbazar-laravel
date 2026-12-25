@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SectionPageRenderer, { sectionStyleCss, sectionDeviceRules, tokenColor } from '@/components/landing-pages/SectionPageRenderer';
 import type { Section, SectionPageContent, SectionTheme } from '@/components/landing-pages/sectionModel';
 
@@ -120,9 +120,9 @@ describe('SectionPageRenderer -- structure and implemented widgets', () => {
   });
 
   it('renders an unimplemented widget type as a labelled placeholder instead of crashing', () => {
-    const c = page([section('s1', [col('c1', 12, [widget('w1', 'faq', { items: [{ q: 'প্রশ্ন', a: 'উত্তর' }] })])])]);
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'tabs', {})])])]);
     render(<SectionPageRenderer content={c} />);
-    expect(screen.getByText('faq (coming soon)')).toBeInTheDocument();
+    expect(screen.getByText('tabs (coming soon)')).toBeInTheDocument();
   });
 
   it('applies the theme font family and CSS colour variables at the root', () => {
@@ -131,5 +131,114 @@ describe('SectionPageRenderer -- structure and implemented widgets', () => {
     const root = container.querySelector('.lp2-root') as HTMLElement;
     expect(root.style.fontFamily).toContain('Hind Siliguri');
     expect(root.style.getPropertyValue('--lp-accent')).toBe(theme().accent);
+  });
+});
+
+describe('SectionPageRenderer -- batch 2 widgets', () => {
+  it('renders a badge with its text and colours', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'badge', { text: 'নতুন' })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('নতুন')).toBeInTheDocument();
+  });
+
+  it('renders icon-box title and text', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'icon-box', { title: 'দ্রুত ডেলিভারি', text: '২৪ ঘণ্টার মধ্যে' })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('দ্রুত ডেলিভারি')).toBeInTheDocument();
+    expect(screen.getByText('২৪ ঘণ্টার মধ্যে')).toBeInTheDocument();
+  });
+
+  it('renders icon-list items', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'icon-list', { items: [{ text: 'প্রথম সুবিধা' }, { text: 'দ্বিতীয় সুবিধা' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('প্রথম সুবিধা')).toBeInTheDocument();
+    expect(screen.getByText('দ্বিতীয় সুবিধা')).toBeInTheDocument();
+  });
+
+  it('renders gallery images and opens the lightbox on click when zoom is on', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'gallery', { images: ['https://example.com/1.jpg', 'https://example.com/2.jpg'] })])])]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    const imgs = container.querySelectorAll('.lp2-zoomable');
+    expect(imgs).toHaveLength(2);
+    fireEvent.click(imgs[1]);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('2/2')).toBeInTheDocument();
+  });
+
+  it('shows an empty-state message for a gallery with no images', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'gallery', {})])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('Add gallery images')).toBeInTheDocument();
+  });
+
+  it('renders a review with stars, quote and author', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'review', { stars: 4, text: 'চমৎকার পণ্য', name: 'রহিম', place: 'ঢাকা' })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('চমৎকার পণ্য')).toBeInTheDocument();
+    expect(screen.getByText('রহিম')).toBeInTheDocument();
+    expect(screen.getByText('ঢাকা')).toBeInTheDocument();
+  });
+
+  it('renders FAQ items as expandable details/summary', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'faq', { items: [{ q: 'ডেলিভারি কতদিনে?', a: '২-৩ দিনে' }] })])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('ডেলিভারি কতদিনে?')).toBeInTheDocument();
+    expect(screen.getByText('২-৩ দিনে')).toBeInTheDocument();
+  });
+
+  it('renders a compare (before/after) slider when both images are set, and a prompt when not', () => {
+    const c1 = page([section('s1', [col('c1', 12, [widget('w1', 'compare', { before: 'a.jpg', after: 'b.jpg' })])])]);
+    const { unmount } = render(<SectionPageRenderer content={c1} />);
+    expect(screen.getByLabelText('Compare')).toBeInTheDocument();
+    unmount();
+    const c2 = page([section('s1', [col('c1', 12, [widget('w1', 'compare', {})])])]);
+    render(<SectionPageRenderer content={c2} />);
+    expect(screen.getByText('Add a before and an after image')).toBeInTheDocument();
+  });
+
+  it('sanitizes a custom-html widget (strips <script>) rather than rendering it verbatim', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'html', { code: '<p>নিরাপদ</p><script>alert(1)</script>' })])])]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('নিরাপদ')).toBeInTheDocument();
+    expect(container.querySelector('script')).toBeNull();
+  });
+
+  it('renders a price widget from the products list, with compare-price strike-through and a savings pill', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'price', {})])])]);
+    render(<SectionPageRenderer content={c} products={[{ id: 'p1', name_en: 'Item', slug: 'item', price: 800, compare_price: 1000, quantity: 1 }]} />);
+    expect(screen.getByText('৳800')).toBeInTheDocument();
+    expect(screen.getByText('৳1,000')).toBeInTheDocument();
+    expect(screen.getByText(/বাঁচাচ্ছেন/)).toBeInTheDocument();
+  });
+
+  it('shows a placeholder message for a price widget with no products attached', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'price', {})])])]);
+    render(<SectionPageRenderer content={c} />);
+    expect(screen.getByText('Price shows once a product is attached')).toBeInTheDocument();
+  });
+
+  describe('countdown', () => {
+    beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('counts down from the configured number of hours in visitor mode (big-box variant)', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'countdown', { hours: 1 })])])]);
+      const { container } = render(<SectionPageRenderer content={c} />);
+      expect(container.textContent).toContain('০১');
+      expect(container.textContent).toContain('ঘণ্টা');
+    });
+
+    it('renders the bar variant with label and suffix', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'countdown', { hours: 2, variant: 'bar', label: 'অফার শেষ হবে', suffix: 'এর মধ্যে' })])])]);
+      render(<SectionPageRenderer content={c} />);
+      expect(screen.getByText('অফার শেষ হবে')).toBeInTheDocument();
+      expect(screen.getByText('এর মধ্যে')).toBeInTheDocument();
+    });
+
+    it('renders nothing for a fixed end date that has already passed', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'countdown', { mode: 'fixed', endAt: '2000-01-01 00:00' })])])]);
+      const { container } = render(<SectionPageRenderer content={c} />);
+      expect(container.querySelector('[role="timer"]')).toBeNull();
+    });
   });
 });

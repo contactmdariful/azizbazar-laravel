@@ -226,7 +226,8 @@ function BlockStyleTag({ id, style, theme, extraBase, extraDesktop }: { id: stri
   return <style>{css}</style>;
 }
 
-function money(n: number) {
+// Exported so the Section-model renderer (SectionPageRenderer.tsx) can reuse the same formatting.
+export function money(n: number) {
   return `৳${Math.round(n).toLocaleString()}`;
 }
 
@@ -853,8 +854,10 @@ function FloatingContactButtons({ g }: { g: LpGlobalSettings }) {
 }
 
 /** Full-screen image lightbox — arrows, swipe (via drag), Esc, "1/N" counter. Opened by any
- *  ImageBlock/GalleryBlock via ctx.onOpenLightbox; shared by both admin preview and public page. */
-function Lightbox({ images, index, onClose }: { images: string[]; index: number; onClose: () => void }) {
+ *  ImageBlock/GalleryBlock via ctx.onOpenLightbox; shared by both admin preview and public page.
+ *  Exported so the Section-model renderer (SectionPageRenderer.tsx) can reuse it instead of
+ *  duplicating it. */
+export function Lightbox({ images, index, onClose }: { images: string[]; index: number; onClose: () => void }) {
   const [i, setI] = useState(index);
   const touchX = useRef<number | null>(null);
   useEffect(() => setI(index), [index]);
