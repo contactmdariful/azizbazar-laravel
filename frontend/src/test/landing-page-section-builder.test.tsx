@@ -1,0 +1,112 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import SectionPageBuilder from '@/components/landing-pages/SectionPageBuilder';
+import type { Section, SectionPageContent, SectionTheme } from '@/components/landing-pages/sectionModel';
+
+beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+});
+
+afterEach(cleanup);
+
+function theme(overrides: Partial<SectionTheme> = {}): SectionTheme {
+  return { bg: '#fff', surface: '#f5f5f5', text: '#111', muted: '#666', accent: '#e11', accentText: '#fff', deep: '#000', font: 'hind', radius: 8, ...overrides };
+}
+function col(id: string, span: number, widgets: any[] = [], style: any = {}): any { return { id, span, widgets, style }; }
+function widget(id: string, type: string, props: Record<string, any> = {}, style: any = {}): any { return { id, type, props, style }; }
+function section(id: string, columns: any[], style: any = {}): Section { return { id, columns, style, maxW: 1200, gap: 16 }; }
+function page(sections: Section[]): SectionPageContent { return { v: 2, theme: theme(), sections }; }
+
+describe('SectionPageBuilder', () => {
+  it('renders the canvas with the initial content, selectable', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+    render(<SectionPageBuilder initialContent={c} />);
+    expect(screen.getByText('শিরোনাম')).toBeTruthy();
+  });
+
+  it('clicking an Add-palette button inserts that widget type into the currently selected column', () => {
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    fireEvent.click(container.querySelector('[data-id="c1"]')!); // select the (empty) column
+    fireEvent.click(screen.getByText('+ Heading'));
+    const added = container.querySelectorAll('h2[contenteditable]');
+    expect(added.length).toBe(1);
+  });
+
+  it('with nothing selected, an Add-palette click falls back to the last column of the last section', () => {
+    const c = page([section('s1', [col('c1', 12, [])]), section('s2', [col('c2', 12, [])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    fireEvent.click(screen.getByText('+ Heading'));
+    expect(container.querySelector('[data-id="c1"] h2[contenteditable]')).toBeNull();
+    expect(container.querySelector('[data-id="c2"] h2[contenteditable]')).toBeTruthy();
+  });
+
+  it('"+ Section" appends a new one-column section', () => {
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    expect(container.querySelectorAll('section').length).toBe(1);
+    fireEvent.click(screen.getByText('+ Section'));
+    expect(container.querySelectorAll('section').length).toBe(2);
+  });
+
+  it('Undo/Redo buttons are disabled with no history, and undo reverts the last change', () => {
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    expect(screen.getByText('Undo')).toBeDisabled();
+    expect(screen.getByText('Redo')).toBeDisabled();
+    fireEvent.click(screen.getByText('+ Section'));
+    expect(container.querySelectorAll('section').length).toBe(2);
+    expect(screen.getByText('Undo')).not.toBeDisabled();
+    fireEvent.click(screen.getByText('Undo'));
+    expect(container.querySelectorAll('section').length).toBe(1);
+    expect(screen.getByText('Redo')).not.toBeDisabled();
+    fireEvent.click(screen.getByText('Redo'));
+    expect(container.querySelectorAll('section').length).toBe(2);
+  });
+
+  it('Ctrl+Z / Ctrl+Shift+Z undo and redo the last change via the keyboard', () => {
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    fireEvent.click(screen.getByText('+ Section'));
+    expect(container.querySelectorAll('section').length).toBe(2);
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(container.querySelectorAll('section').length).toBe(1);
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(container.querySelectorAll('section').length).toBe(2);
+  });
+
+  it('Delete removes the selected widget when focus is not in a text field, but not while typing in one', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    const heading = container.querySelector('h2[contenteditable]')!;
+    fireEvent.click(heading); // selects w1, but focus/target below is the window listener's e.target
+    fireEvent.keyDown(heading, { key: 'Delete' }); // target is the contentEditable field itself -> ignored
+    expect(container.querySelector('h2[contenteditable]')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Delete' }); // target is window (not typing) -> deletes
+    expect(container.querySelector('h2[contenteditable]')).toBeNull();
+  });
+
+  it('dropping a new-widget payload onto a column inserts it (same drop-target wiring as the renderer)', () => {
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { container } = render(<SectionPageBuilder initialContent={c} />);
+    const colEl = container.querySelector('[data-id="c1"]')!;
+    fireEvent.drop(colEl, { dataTransfer: { getData: () => JSON.stringify({ kind: 'new', type: 'text' }) } });
+    expect(container.querySelector('p[contenteditable]')).toBeTruthy();
+  });
+
+  it('calls onSave with the current content when Save is clicked, and omits the Save button when onSave is not passed', () => {
+    const onSave = vi.fn();
+    const c = page([section('s1', [col('c1', 12, [])])]);
+    const { rerender } = render(<SectionPageBuilder initialContent={c} onSave={onSave} />);
+    fireEvent.click(screen.getByText('Save'));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0].sections).toHaveLength(1);
+    cleanup();
+    render(<SectionPageBuilder initialContent={c} />);
+    expect(screen.queryByText('Save')).toBeNull();
+  });
+});
