@@ -1,4 +1,4 @@
-# Deploy report 2026-12-25T05:56:05Z commit fa779fe
+# Deploy report 2026-12-25T06:28:25Z commit 5166f79
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -7,7 +7,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Running migrations.  
 
-  2026_12_24_000007_landing_page_ab_tests ........................ 3.46ms FAIL
+  2026_12_24_000007_landing_page_ab_tests ........................ 4.12ms FAIL
 
 In Connection.php line 856:
                                                                                
@@ -34,4 +34,5 @@ exit=1
 / -> 200 text/html
 /sitemap.xml -> 200 application/xml
 /storage/v1/object/public/product-images/none.png -> 404 text/html; charset=utf-8
+/lp/smoketest-nonexistent-page -> 200 text/html; charset=UTF-8
 {"ok":true,"app":"azizbazar","db":true}
