@@ -67,6 +67,13 @@ jobs:
           mkdir -p pkg/web
           rsync -a --exclude='.env*' --exclude='tests' --exclude='storage/logs/*' --exclude='storage/framework/*/*' --exclude='database/*.sqlite' --exclude='phpunit.xml' backend/ pkg/app/
           cp -a frontend/dist/. pkg/web/
+          # Phase 4 landing-page SEO: give Laravel (app dir, outside the web root) its own copy of
+          # the just-built index.html shell, so LandingPageSeoController always injects tags into
+          # the exact bundle this deploy is shipping -- never a stale or out-of-sync copy. This path
+          # is NOT under backend/storage (that gets replaced by a symlink to persistent storage on
+          # the server, which would silently delete anything placed there before this line ran).
+          mkdir -p pkg/app/resources/landing-seo
+          cp frontend/dist/index.html pkg/app/resources/landing-seo/shell.html
           cp deploy/web/htaccess pkg/web/.htaccess
           cp deploy/web/index.php pkg/web/index.php
           cp deploy/target.env pkg/target.env
@@ -119,7 +126,7 @@ jobs:
             echo "# Deploy report $(date -u +%Y-%m-%dT%H:%M:%SZ) commit ${GITHUB_SHA::7}"
             cat /tmp/install.safe
             echo "--- smoke (served by this server for $D, DNS not required) ---"
-            $SSH "IP=\$(echo \$SSH_CONNECTION | awk '{print \$3}'); for p in /api/health / /sitemap.xml /storage/v1/object/public/product-images/none.png; do printf '%s -> ' \$p; curl -sk -o /dev/null -w '%{http_code} %{content_type}\n' --resolve $D:443:\$IP https://$D\$p; done" 2>&1 | grep -v "post-quantum\|store now\|openssh.com\|upgraded"
+            $SSH "IP=\$(echo \$SSH_CONNECTION | awk '{print \$3}'); for p in /api/health / /sitemap.xml /storage/v1/object/public/product-images/none.png /lp/smoketest-nonexistent-page; do printf '%s -> ' \$p; curl -sk -o /dev/null -w '%{http_code} %{content_type}\n' --resolve $D:443:\$IP https://$D\$p; done" 2>&1 | grep -v "post-quantum\|store now\|openssh.com\|upgraded"
             $SSH "IP=\$(echo \$SSH_CONNECTION | awk '{print \$3}'); curl -sk --resolve $D:443:\$IP https://$D/api/health" 2>/dev/null; echo
           } > deploy-report.txt
           cat deploy-report.txt

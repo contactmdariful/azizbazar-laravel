@@ -14,6 +14,11 @@ RewriteRule (^|/)\.(?!well-known/) - [F,L]
 RewriteRule ^(api|storage/v1)(/|$) index.php [L]
 RewriteRule ^sitemap\.xml$ index.php [L]
 
+# Landing pages -> Laravel (server-rendered SEO tags + bootstrap data; see LandingPageSeoController).
+# Must come before the "real files" / SPA-fallback rules below, and before any /lp/ asset path
+# would ever be mistaken for a static file.
+RewriteRule ^lp/([a-z0-9-]+)/?$ index.php [L]
+
 # real files (built assets, uploaded public files via /storage symlink)
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteRule ^ - [L]
