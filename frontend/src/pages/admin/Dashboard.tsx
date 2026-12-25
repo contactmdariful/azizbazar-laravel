@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -47,6 +47,7 @@ import {
   Boxes,
   ChevronDown,
   ImageOff,
+  RefreshCw,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -68,6 +69,12 @@ import StatCard from '@/components/admin/StatCard';
 import { Link } from 'react-router-dom';
 import { format, subDays, startOfDay, endOfDay, eachDayOfInterval } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { useMyProfile } from '@/hooks/useMyProfile';
+
+/** How often the dashboard's own queries silently refetch in the background (Zabely's Dashboard
+ *  polls lightly instead of using Postgres Realtime, which overloads a small DB) -- plus the
+ *  manual Refresh button next to the period selector for an immediate pull. */
+const DASHBOARD_POLL_MS = 30_000;
 
 const LOW_STOCK_THRESHOLD = 5;
 
@@ -226,6 +233,19 @@ const Dashboard = () => {
   const GreetingIcon = greeting.icon;
   const periodLabels: Record<typeof timeRange, string> = { '7d': '7 days', '30d': '30 days', '90d': '90 days' };
   const periodLabel = periodLabels[timeRange];
+  const { profile } = useMyProfile();
+  const queryClient = useQueryClient();
+  const refreshDashboard = () => {
+    void refetchOrderStats({ cancelRefetch: false });
+    void queryClient.invalidateQueries({ queryKey: ['admin-recent-orders'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-today-profit'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-trend-comparison'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-revenue-trend'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-top-products'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-order-status-distribution'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-low-stock'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-stock-summary'] });
+  };
 
   const getDateRange = () => {
     const end = endOfDay(new Date());
@@ -241,8 +261,9 @@ const Dashboard = () => {
     return { start, end };
   };
 
-  const { data: orderStats, isLoading: ordersLoading } = useQuery({
+  const { data: orderStats, isLoading: ordersLoading, isFetching: orderStatsFetching, refetch: refetchOrderStats } = useQuery({
     queryKey: ['admin-order-stats'],
+    refetchInterval: DASHBOARD_POLL_MS,
     queryFn: async () => {
       const { data: orders, error } = await supabase
         .from('orders')
@@ -380,6 +401,7 @@ const Dashboard = () => {
 
   const { data: recentOrders, isLoading: recentOrdersLoading } = useQuery({
     queryKey: ['admin-recent-orders'],
+    refetchInterval: DASHBOARD_POLL_MS,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('orders')
@@ -772,20 +794,25 @@ const Dashboard = () => {
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight sm:text-2xl">
               <GreetingIcon className="h-5 w-5 shrink-0 text-amber-500 sm:h-6 sm:w-6" />
-              <span className="truncate">{greeting.text}, Admin</span>
+              <span className="truncate">{greeting.text}, {profile?.display_name || 'Admin'}</span>
             </h1>
             <p className="text-xs text-muted-foreground sm:text-sm">{getBanglaDate()}</p>
           </div>
-          <Select value={timeRange} onValueChange={(v) => setTimeRange(v as typeof timeRange)}>
-            <SelectTrigger className="h-9 w-[130px]" aria-label="Period">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="7d">Last 7 days</SelectItem>
-              <SelectItem value="30d">Last 30 days</SelectItem>
-              <SelectItem value="90d">Last 90 days</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-2">
+            <Button size="icon" variant="outline" className="h-9 w-9" disabled={orderStatsFetching} aria-label="Refresh" title="Refresh" onClick={refreshDashboard}>
+              <RefreshCw className={cn('h-4 w-4', orderStatsFetching && 'animate-spin')} />
+            </Button>
+            <Select value={timeRange} onValueChange={(v) => setTimeRange(v as typeof timeRange)}>
+              <SelectTrigger className="h-9 w-[130px]" aria-label="Period">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7d">Last 7 days</SelectItem>
+                <SelectItem value="30d">Last 30 days</SelectItem>
+                <SelectItem value="90d">Last 90 days</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {/* ② Shortcuts row */}
