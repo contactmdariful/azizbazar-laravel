@@ -29,6 +29,7 @@ import AdminNotificationSettings from '@/components/admin/settings/AdminNotifica
 
 import ColorsSettings from '@/components/admin/settings/ColorsSettings';
 import MetaTrackingSettings from '@/components/admin/settings/MetaTrackingSettings';
+import AdSpendSettings from '@/components/admin/settings/AdSpendSettings';
 import ClaritySettings from '@/components/admin/settings/ClaritySettings';
 import Ga4Settings from '@/components/admin/settings/tracking/Ga4Settings';
 import GoogleAdsSettings from '@/components/admin/settings/tracking/GoogleAdsSettings';
@@ -1748,7 +1749,7 @@ const Settings = () => {
         {activeTab === 'colors' && <ColorsSettings />}
 
         {/* Meta Tracking Tab */}
-        {activeTab === 'meta-tracking' && <MetaTrackingSettings />}
+        {activeTab === 'meta-tracking' && <div className="space-y-6"><MetaTrackingSettings /><AdSpendSettings /></div>}
 
         {/* Clarity Tab */}
         {activeTab === 'clarity' && <ClaritySettings />}

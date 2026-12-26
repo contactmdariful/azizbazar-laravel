@@ -40,6 +40,9 @@ class FunctionsController extends Controller
         'order-lock' => \App\Functions\OrderLock::class,
         'tiktok-events' => \App\Functions\TiktokEvents::class,
         'whatsapp' => \App\Functions\WhatsAppAdmin::class,
+        'ad-report' => \App\Functions\AdReport::class,
+        'courier-payments' => \App\Functions\CourierPayments::class,
+        'courier-statement' => \App\Functions\CourierStatement::class,
     ];
 
     public function __invoke(Request $request, string $name, ?string $action = null): JsonResponse

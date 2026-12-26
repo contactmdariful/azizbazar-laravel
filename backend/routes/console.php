@@ -16,3 +16,8 @@ Artisan::command('inspire', function () {
 // WhatsApp (Zabely parity): keep the connector running and send queued messages a few at a time.
 \Illuminate\Support\Facades\Schedule::call(fn () => \App\Services\WhatsApp\WhatsApp::watch())->everyMinute()->name('whatsapp-watch')->withoutOverlapping(10);
 \Illuminate\Support\Facades\Schedule::call(fn () => \App\Services\WhatsApp\WhatsApp::dispatchDue())->everyMinute()->name('whatsapp-dispatch')->withoutOverlapping(10);
+// Zabely parity (accounting): real Steadfast charges from payouts, and Meta ad spend (only when a read-only token is saved).
+\Illuminate\Support\Facades\Schedule::call(fn () => \App\Services\Courier\SteadfastPayments::sync())->hourlyAt(17)->name('courier-payments-sync')->withoutOverlapping(15);
+\Illuminate\Support\Facades\Schedule::call(function () {
+    if (\App\Services\Marketing\AdSpend::token() && \App\Services\Marketing\AdSpend::account()) { \App\Services\Marketing\AdSpend::sync(3); }
+})->hourlyAt(41)->name('ad-spend-sync')->withoutOverlapping(20);
