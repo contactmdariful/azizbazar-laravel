@@ -3,13 +3,17 @@
 // 31-type-specific props, via ContentFields below), or a section/column (Content = layout: a
 // section's max width/column gap/mobile reverse order/column-count-and-width presets, a column's
 // vertical align and its own width on the current device). Style is universal across all three
-// (color, background, spacing, border, shadow, gradient, entrance/endless/hover motion effects,
-// staggering a widget's own children in one by one), via the already-tested
-// patchSectionStyleFor/effectiveSectionStyle ops (sectionOps.ts), applied to the currently-previewed
-// device exactly like the device switcher above this panel already drives the canvas itself. A
-// section's Style tab also gets a "Decorative background" (`deco`) picker -- SectionPageRenderer.tsx
-// now renders all of these; see its CSS comment for why `deco`'s colors are Aziz Bazar's own theme
-// tokens rather than a straight copy of Zabely's hardcoded brand hex.
+// (color, background image/blur/overlay/parallax, font/line-height/letter-spacing, spacing, border,
+// shadow, gradient, min height/opacity/hide, accent/accentText/surface color overrides, entrance/
+// endless/hover motion effects, staggering a widget's own children in one by one), via the
+// already-tested patchSectionStyleFor/effectiveSectionStyle ops (sectionOps.ts), applied to the
+// currently-previewed device exactly like the device switcher above this panel already drives the
+// canvas itself. Every SectionStyle field SectionPageRenderer.tsx reads now has a control here. Two
+// fields are conditional on what's selected: "Decorative background" (`deco`) only for a section
+// (see SectionPageRenderer's CSS comment for why its colors are Aziz Bazar's own theme tokens rather
+// than a straight copy of Zabely's hardcoded brand hex), and image shape/items-per-row/icon-position
+// (`ratio`/`cols`/`layout`) only for the widget types that actually read them, same gating Zabely's
+// own Inspector.tsx uses.
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -20,6 +24,7 @@ import MediaLibraryModal from '../admin/MediaLibraryModal';
 import { effectiveSectionStyle } from './sectionOps';
 import type { Section, SectionColumn, SectionDevice, SectionPageContent, SectionStyle, SectionWidget } from './sectionModel';
 import { findSectionColumn, findSectionWidget, WIDGET_LABELS } from './sectionModel';
+import { SECTION_FONT_OPTIONS } from './sectionFonts';
 
 export interface SectionInspectorProps {
   content: SectionPageContent;
@@ -703,7 +708,14 @@ const SHADOW_OPTIONS: { value: NonNullable<SectionStyle['shadow']>; label: strin
  *  device's own override on tablet/mobile -- see effectiveSectionStyle/patchSectionStyleFor), so
  *  switching the canvas's device-preview button while this tab is open edits that device, not
  *  always desktop. */
-function StyleTab({ node, device, onStyle, showDeco }: { node: { id: string; style: SectionStyle }; device: SectionDevice; onStyle: NonNullable<SectionInspectorProps['onStyle']>; showDeco?: boolean }) {
+const IMAGE_SHAPE_OPTIONS: [string, string][] = [
+  ['', 'Original / default'], ['1/1', 'Square'], ['4/3', 'Landscape 4:3'], ['3/2', 'Landscape 3:2'], ['16/9', 'Wide 16:9'],
+  ['21/9', 'Panorama'], ['3/4', 'Portrait 3:4'], ['4/5', 'Portrait 4:5'], ['9/16', 'Vertical 9:16'],
+];
+const IMAGE_SHAPE_TYPES = new Set(['image', 'video', 'gallery', 'slider', 'reviews', 'cards', 'compare']);
+const ITEMS_PER_ROW_TYPES = new Set(['gallery', 'slider', 'reviews', 'cards', 'vreviews']);
+
+function StyleTab({ node, device, onStyle, showDeco, widgetType }: { node: { id: string; style: SectionStyle }; device: SectionDevice; onStyle: NonNullable<SectionInspectorProps['onStyle']>; showDeco?: boolean; widgetType?: SectionWidget['type'] }) {
   const s = effectiveSectionStyle(node.style || {}, device);
   const patch = (p: Partial<SectionStyle>) => onStyle(node.id, p, device);
   const num = (key: keyof SectionStyle) => (e: React.ChangeEvent<HTMLInputElement>) => patch({ [key]: e.target.value === '' ? undefined : Number(e.target.value) } as Partial<SectionStyle>);
@@ -727,6 +739,16 @@ function StyleTab({ node, device, onStyle, showDeco }: { node: { id: string; sty
           </select>
         </Field>
       </div>
+      <Field label="Font">
+        <select className={input} value={s.font || ''} onChange={(e) => patch({ font: (e.target.value || undefined) as SectionStyle['font'] })}>
+          <option value="">Page default</option>
+          {SECTION_FONT_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
+      </Field>
+      <div className="mb-2.5 grid grid-cols-2 gap-2">
+        <Field label="Line height"><input type="number" step={0.05} min={0.8} max={3} className={input} value={s.lineHeight ?? ''} onChange={num('lineHeight')} /></Field>
+        <Field label="Letter spacing (px)"><input type="number" step={0.1} className={input} value={s.letterSpacing ?? ''} onChange={num('letterSpacing')} /></Field>
+      </div>
       <Field label="Alignment">
         <select className={input} value={s.align || ''} onChange={(e) => patch({ align: (e.target.value || undefined) as SectionStyle['align'] })}>
           <option value="">Default</option>
@@ -739,6 +761,30 @@ function StyleTab({ node, device, onStyle, showDeco }: { node: { id: string; sty
         <input type="checkbox" checked={!!s.italic} onChange={(e) => patch({ italic: e.target.checked || undefined })} />
         Italic
       </label>
+      {widgetType && IMAGE_SHAPE_TYPES.has(widgetType) && (
+        <Field label={`Image shape on ${device}`}>
+          <select className={input} value={s.ratio || ''} onChange={(e) => patch({ ratio: e.target.value || undefined })}>
+            {IMAGE_SHAPE_OPTIONS.map(([v, label]) => <option key={v || 'default'} value={v}>{label}</option>)}
+          </select>
+        </Field>
+      )}
+      {widgetType && ITEMS_PER_ROW_TYPES.has(widgetType) && (
+        <Field label={`Items per row on ${device}`}>
+          <select className={input} value={s.cols ?? ''} onChange={(e) => patch({ cols: e.target.value === '' ? undefined : Number(e.target.value) })}>
+            <option value="">Default</option>
+            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </Field>
+      )}
+      {widgetType === 'icon-box' && (
+        <Field label={`Icon position on ${device}`}>
+          <select className={input} value={s.layout || ''} onChange={(e) => patch({ layout: (e.target.value || undefined) as SectionStyle['layout'] })}>
+            <option value="">Default</option>
+            <option value="stack">On top</option>
+            <option value="row">Beside</option>
+          </select>
+        </Field>
+      )}
       <Field label="Padding (top / right / bottom / left, px)">
         <div className="grid grid-cols-4 gap-1">
           <input type="number" className={input} placeholder="T" value={s.padT ?? ''} onChange={num('padT')} />
@@ -765,6 +811,40 @@ function StyleTab({ node, device, onStyle, showDeco }: { node: { id: string; sty
       <div className="mb-2.5 grid grid-cols-2 gap-2">
         <Field label="Border width (px)"><input type="number" className={input} value={s.borderW ?? ''} onChange={num('borderW')} /></Field>
         <Field label="Border color"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.borderColor || '#e5e7eb'} onChange={str('borderColor')} /></Field>
+      </div>
+      <div className="mb-2.5 grid grid-cols-2 gap-2">
+        <Field label="Min height (px)"><input type="number" className={input} value={s.minH ?? ''} onChange={num('minH')} /></Field>
+        <Field label="Opacity (%)"><input type="number" min={0} max={100} className={input} value={s.opacity ?? ''} onChange={num('opacity')} /></Field>
+      </div>
+      <label className={cn(checkboxLabel, 'mb-2.5')}>
+        <input type="checkbox" checked={!!s.hide} onChange={(e) => patch({ hide: e.target.checked || undefined })} />
+        Hide on {device}
+      </label>
+
+      <div className="mb-2.5 border-t pt-2.5">
+        <p className="mb-2 text-xs font-medium">Color overrides (for widgets that follow the theme's accent/surface colors)</p>
+        <div className="grid grid-cols-3 gap-2">
+          <Field label="Accent"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.accent || '#e5e7eb'} onChange={str('accent')} /></Field>
+          <Field label="Accent text"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.accentText || '#ffffff'} onChange={str('accentText')} /></Field>
+          <Field label="Surface"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.surface || '#ffffff'} onChange={str('surface')} /></Field>
+        </div>
+      </div>
+
+      <div className="mb-2.5 border-t pt-2.5">
+        <p className="mb-2 text-xs font-medium">Background image</p>
+        <ImageField label="Image" value={s.bgImage || ''} onChange={(v) => patch({ bgImage: v || undefined })} />
+        {s.bgImage && (
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Field label="Overlay darkness (%)"><input type="number" min={0} max={100} className={input} value={s.overlay ?? ''} onChange={num('overlay')} /></Field>
+            <Field label="Blur (px)"><input type="number" min={0} max={40} className={input} value={s.bgBlur ?? ''} onChange={num('bgBlur')} /></Field>
+          </div>
+        )}
+        {s.bgImage && (
+          <label className={cn(checkboxLabel, 'mt-2')}>
+            <input type="checkbox" checked={!!s.parallax} onChange={(e) => patch({ parallax: e.target.checked || undefined })} />
+            Parallax (background stays fixed while the page scrolls)
+          </label>
+        )}
       </div>
 
       <div className="mb-2.5 border-t pt-2.5">
@@ -997,7 +1077,7 @@ export default function SectionInspector({ content, selectedId, onProp, onStyle,
         </div>
       )}
       {tab === 'style' && onStyle
-        ? <StyleTab node={node} device={device} onStyle={onStyle} showDeco={!!foundSection} />
+        ? <StyleTab node={node} device={device} onStyle={onStyle} showDeco={!!foundSection} widgetType={foundWidget?.widget.type} />
         : contentFields}
     </>
   );

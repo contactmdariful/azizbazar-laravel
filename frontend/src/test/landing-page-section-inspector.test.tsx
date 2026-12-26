@@ -533,6 +533,85 @@ describe('SectionInspector', () => {
       fireEvent.change(screen.getByLabelText('Delay (s)'), { target: { value: '0.3' } });
       expect(onStyle).toHaveBeenCalledWith('w1', { animDelay: 0.3 }, 'desktop');
     });
+
+    it('editing font/line-height/letter-spacing, min height/opacity, hide, and the accent/surface colour overrides all call onStyle', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+
+      fireEvent.change(screen.getByLabelText('Font'), { target: { value: 'anek' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { font: 'anek' }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Line height'), { target: { value: '1.4' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { lineHeight: 1.4 }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Letter spacing (px)'), { target: { value: '0.5' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { letterSpacing: 0.5 }, 'desktop');
+
+      fireEvent.change(screen.getByLabelText('Min height (px)'), { target: { value: '200' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { minH: 200 }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Opacity (%)'), { target: { value: '80' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { opacity: 80 }, 'desktop');
+      fireEvent.click(screen.getByText('Hide on desktop'));
+      expect(onStyle).toHaveBeenCalledWith('w1', { hide: true }, 'desktop');
+
+      fireEvent.change(screen.getByLabelText('Accent'), { target: { value: '#123456' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { accent: '#123456' }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Accent text'), { target: { value: '#abcdef' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { accentText: '#abcdef' }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Surface'), { target: { value: '#fafafa' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { surface: '#fafafa' }, 'desktop');
+    });
+
+    it('setting a background image reveals overlay/blur/parallax, which call onStyle', () => {
+      const onStyle = vi.fn();
+      const w = widget('w1', 'heading', { text: 'শিরোনাম' });
+      w.style = { bgImage: 'https://example.com/bg.jpg' };
+      const c = page([section('s1', [col('c1', 12, [w])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      fireEvent.change(screen.getByLabelText('Overlay darkness (%)'), { target: { value: '40' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { overlay: 40 }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Blur (px)'), { target: { value: '8' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { bgBlur: 8 }, 'desktop');
+      fireEvent.click(screen.getByText('Parallax (background stays fixed while the page scrolls)'));
+      expect(onStyle).toHaveBeenCalledWith('w1', { parallax: true }, 'desktop');
+    });
+
+    it('does not show overlay/blur/parallax until a background image is set', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={vi.fn()} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      expect(screen.queryByLabelText('Overlay darkness (%)')).toBeNull();
+      expect(screen.queryByLabelText('Blur (px)')).toBeNull();
+    });
+
+    it('does not show image shape / items-per-row for a widget type that does not read them', () => {
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'x' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={vi.fn()} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      expect(screen.queryByLabelText('Image shape on desktop')).toBeNull();
+      expect(screen.queryByLabelText('Items per row on desktop')).toBeNull();
+    });
+
+    it('shows image shape and items-per-row for a widget type that reads them, and calls onStyle', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'gallery', { images: [] })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      fireEvent.change(screen.getByLabelText('Image shape on desktop'), { target: { value: '16/9' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { ratio: '16/9' }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Items per row on desktop'), { target: { value: '4' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { cols: 4 }, 'desktop');
+    });
+
+    it('shows icon position only for icon-box widgets', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'icon-box', {})])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      fireEvent.change(screen.getByLabelText('Icon position on desktop'), { target: { value: 'row' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { layout: 'row' }, 'desktop');
+    });
   });
 
   describe('Column width and the section column-layout preset grid', () => {
