@@ -93,6 +93,8 @@ final class Hooks
             if ($n['status'] === 'cancelled' && $n['pickup_status'] === 'picked_up' && $n['return_status'] === 'none') { $n['return_status'] = 'expected'; }
             if ($n['status'] === 'returned' && $n['return_status'] === 'none') { $n['return_status'] = 'expected'; }
             if ($n['status'] === 'delivered' && $n['pickup_status'] !== 'picked_up') { $n['pickup_status'] = 'picked_up'; $n['pickup_source'] = 'delivery'; }
+            // Finance: delivered orders count on the day they were delivered; a delivery undone (returned) keeps its date for the record.
+            if ($n['status'] === 'delivered' && empty($n['delivered_at'])) { $n['delivered_at'] = Ctx::now(); }
         }
         if ($n['consignment_id'] !== null && $o['consignment_id'] === null) {
             if ($n['fulfillment_status'] !== 'label_created') { $n['fulfillment_status'] = 'label_created'; }

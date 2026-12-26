@@ -163,6 +163,7 @@ export function MoneyCell({ order, money }: { order: { total: number | string; d
           {money.cost > 0 && <Line label="Cost" value={formatMoneyTk(money.cost)} minus />}
           {money.courier > 0 && <Line label={money.courier_estimated ? 'Courier*' : 'Courier'} value={formatMoneyTk(money.courier)} minus />}
           {money.cod_fee > 0 && <Line label="COD fee*" value={formatMoneyTk(money.cod_fee)} minus />}
+          {(money.reseller ?? 0) > 0 && <Line label="Reseller" value={formatMoneyTk(money.reseller ?? 0)} minus />}
           {money.profit !== null && (
             <div className={cn('flex items-baseline justify-between gap-3 font-semibold', money.profit < 0 ? 'text-red-600' : 'text-emerald-600')}>
               <span>{money.expected ? 'Exp. profit' : 'Profit'}</span>

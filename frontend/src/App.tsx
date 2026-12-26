@@ -282,6 +282,7 @@ const App = () => (
                       }
                     />
                     <Route path="/admin/profile" element={<Navigate to="/admin/my-profile" replace />} />
+                    <Route path="/admin/products/new" element={<Navigate to="/admin/products" replace />} />
                     <Route path="/admin/landing-pages/settings" element={<Navigate to="/admin/landing-pages/ai-settings" replace />} />
                     <Route path="/admin/couriers" element={<Navigate to="/admin/settings?tab=couriers" replace />} />
                     <Route path="/admin/webhook-logs" element={<Navigate to="/admin/settings?tab=webhook-logs" replace />} />

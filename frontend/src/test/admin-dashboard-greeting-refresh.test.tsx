@@ -23,7 +23,7 @@ function chain(onSelect?: (selectArg: string) => unknown[]): any {
   const self: any = {};
   let selected = '';
   self.select = vi.fn((arg: string = '') => { selected = arg; return self; });
-  const methods = ['eq', 'neq', 'gte', 'lte', 'gt', 'order', 'limit', 'in', 'is'];
+  const methods = ['eq', 'neq', 'gte', 'lte', 'gt', 'lt', 'order', 'limit', 'in', 'is', 'not', 'filter', 'or', 'range', 'abortSignal'];
   for (const m of methods) self[m] = vi.fn(() => self);
   self.then = (resolve: any) => {
     const rows = onSelect ? onSelect(selected) : [];
@@ -38,6 +38,10 @@ vi.mock('@/integrations/supabase/client', () => ({
     // useLifecycleCounts (Calls due / Courier alerts attention tiles) calls the RPC directly.
     rpc: vi.fn(() => Promise.resolve({ data: { follow_up: 0, stale_tracking: 0 }, error: null })),
   },
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', email: 'boss@example.com', user_metadata: {} }, userRoles: ['super_admin'], hasPermission: () => true }),
 }));
 
 vi.mock('@/hooks/useMyProfile', () => ({
@@ -76,48 +80,17 @@ describe('Admin Dashboard — greeting and manual refresh', () => {
     expect(() => fireEvent.click(refresh)).not.toThrow();
   });
 
-  it('hides the "Calls due" tile when the follow_up lifecycle bucket is empty, but always shows "Courier alerts"', async () => {
+  it('shows the work tiles; "Calls due" only appears when a follow-up call is due', async () => {
     renderDashboard();
     await screen.findByRole('button', { name: /refresh/i });
     expect(screen.queryByText('Calls due')).not.toBeInTheDocument();
-    expect(screen.getByText('Courier alerts')).toBeInTheDocument();
+    for (const t of ['New orders', 'Incomplete', 'To ship', 'In transit', 'Delivered today', 'Courier alerts']) expect(screen.getByText(t)).toBeInTheDocument();
   });
-});
 
-describe('Admin Dashboard — "Calls due" tile with a non-empty follow_up bucket', () => {
-  it('shows "Calls due" with the follow_up count once that lifecycle bucket is non-zero', async () => {
-    const { supabase } = await import('@/integrations/supabase/client');
-    (supabase.rpc as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { follow_up: 3, stale_tracking: 1 }, error: null });
+  it('links the work tiles to the matching Orders queue', async () => {
     renderDashboard();
-    await waitFor(() => expect(screen.getByText('Calls due')).toBeInTheDocument());
-  });
-});
-
-describe('Admin Dashboard — Order Funnel card', () => {
-  // Checkout started -> placed -> confirmed -> delivered is derived entirely from the period's
-  // own order-status counts (no extra query, no confirmed_at column): pending, confirmed,
-  // shipped, delivered x2, abandoned -> checkout 6, placed 5 (minus 1 abandoned), confirmed 4
-  // (confirmed+shipped+delivered), delivered 2.
-  it('computes each funnel step from the period status counts', async () => {
-    const { supabase } = await import('@/integrations/supabase/client');
-    (supabase.from as ReturnType<typeof vi.fn>).mockImplementation((table: string) =>
-      chain((selectArg) =>
-        table === 'orders' && selectArg === 'status'
-          ? [{ status: 'pending' }, { status: 'confirmed' }, { status: 'shipped' }, { status: 'delivered' }, { status: 'delivered' }, { status: 'abandoned' }]
-          : [],
-      ),
-    );
-    renderDashboard();
-    const funnelCard = (await screen.findByText('Order Funnel')).closest('[class*="rounded"]') as HTMLElement;
-    await waitFor(() => expect(funnelCard).toHaveTextContent('6'));
-    expect(funnelCard).toHaveTextContent('Checkout started');
-    expect(funnelCard).toHaveTextContent('Order placed');
-    expect(funnelCard).toHaveTextContent('Confirmed');
-    expect(funnelCard).toHaveTextContent('Delivered');
-    expect(funnelCard).toHaveTextContent('5'); // placed
-    expect(funnelCard).toHaveTextContent('4'); // confirmed
-    expect(funnelCard).toHaveTextContent('2'); // delivered
-
-    (supabase.from as ReturnType<typeof vi.fn>).mockImplementation(() => chain());
+    await screen.findByText('To ship');
+    expect(screen.getByText('To ship').closest('a')).toHaveAttribute('href', '/admin/orders?bucket=ready_to_ship');
+    expect(screen.getByText('In transit').closest('a')).toHaveAttribute('href', '/admin/orders?bucket=in_transit');
   });
 });

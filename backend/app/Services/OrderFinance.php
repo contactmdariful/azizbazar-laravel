@@ -88,22 +88,43 @@ final class OrderFinance
     }
 
     /**
-     * Attach a 'money' breakdown to each order row. $rows must be plain arrays each containing at least
-     * id/status/shipping_zone/shipping_cost/total/courier_delivery_charge/courier_return_charge/
-     * advance_payment_status/advance_payment_amount (i.e. the same shape admin_orders_page already selects).
+     * Attach a 'money' breakdown to each order row (Orders list). Uses the same per-order rules as the
+     * reports (FinanceReport::compute): real courier/COD charges when recorded, restocked return units
+     * not counted as cost, and on reseller orders the reseller's profit is taken off Aziz Bazar's profit.
      */
     public static function attach(array $rows): array
     {
         if (! $rows) {
             return $rows;
         }
-        $cfg = self::config();
         $ids = array_column($rows, 'id');
-        $goods = DB::table('order_items')->whereIn('order_id', $ids)
-            ->selectRaw('order_id, sum(coalesce(cost_price,0) * quantity) goods')
-            ->groupBy('order_id')->pluck('goods', 'order_id');
+        $fin = collect(FinanceReport::rows(fn ($q) => $q->whereIn('o.id', $ids)))->keyBy('id');
         foreach ($rows as &$row) {
-            $row['money'] = self::compute($row, (float) ($goods[$row['id']] ?? 0), $cfg);
+            $f = $fin[$row['id']] ?? null;
+            if (! $f) {
+                continue;
+            }
+            $cancelled = in_array($row['status'] ?? '', ['cancelled', 'abandoned'], true);
+            $row['money'] = [
+                'items' => $f['kind'] === 'returned' ? round(max(0.0, (float) $f['total'] - (float) ($row['shipping_cost'] ?? 0)), 2) : $f['sales'],
+                'delivery' => $f['kind'] === 'returned' ? round((float) ($row['shipping_cost'] ?? 0), 2) : $f['customer_shipping'],
+                'cost' => round($f['goods_cost'] + $f['extra_cost'], 2),
+                'courier' => $cancelled ? 0.0 : (float) ($f['courier_charge'] ?? 0),
+                'courier_estimated' => ! $f['courier_charge_known'] && ! $cancelled,
+                'cod_fee' => $cancelled ? 0.0 : $f['cod_charge'],
+                'reseller' => $f['reseller_share'],
+                'profit' => $cancelled ? null : $f['profit'],
+                'expected' => $f['kind'] === 'pipeline' || (! $cancelled && $f['kind'] === 'other'),
+            ];
+            if ($f['kind'] === 'other' && ! $cancelled) {
+                // Pending orders: what it should earn once delivered (same rule as the pipeline).
+                $p = FinanceReport::compute(array_merge($row, ['status' => 'confirmed', 'goods' => $f['goods_cost'], 'extra' => $f['extra_cost'],
+                    'missing_cost' => 0, 'delivered_at' => null, 'cod_collected' => null, 'cod_charge' => null]), self::config());
+                $row['money']['courier'] = (float) $p['courier_charge'];
+                $row['money']['cod_fee'] = $p['cod_charge'];
+                $row['money']['reseller'] = $p['reseller_share'];
+                $row['money']['profit'] = $p['profit'];
+            }
         }
 
         return $rows;

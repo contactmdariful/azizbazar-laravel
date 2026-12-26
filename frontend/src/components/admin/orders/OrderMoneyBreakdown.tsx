@@ -16,6 +16,8 @@ export type OrderMoney = {
   courier: number;
   courier_estimated: boolean;
   cod_fee: number;
+  /** Reseller orders: the reseller's profit, paid out to them. */
+  reseller?: number;
   profit: number | null;
   expected: boolean;
 };
@@ -39,6 +41,9 @@ export function OrderMoneyBreakdown({ money, className }: { money: OrderMoney | 
       )}
       {money.cod_fee > 0 && (
         <div className="flex justify-between gap-2"><span className="text-muted-foreground">COD fee*</span><span className="text-red-600 dark:text-red-400">-{formatMoneyTk(money.cod_fee)}</span></div>
+      )}
+      {(money.reseller ?? 0) > 0 && (
+        <div className="flex justify-between gap-2"><span className="text-muted-foreground">Reseller</span><span className="text-red-600 dark:text-red-400">-{formatMoneyTk(money.reseller ?? 0)}</span></div>
       )}
       <div className="flex justify-between gap-2 font-semibold pt-0.5 border-t">
         <span>{money.profit === null ? '—' : money.expected ? 'Exp. profit' : 'Profit'}</span>

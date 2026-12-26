@@ -20,12 +20,18 @@ final class Rpc
         'receive_selected_order_return' => ReturnRpc::class, 'inspect_return_item' => ReturnRpc::class, 'apply_return_disposition' => ReturnRpc::class,
         'request_reseller_withdrawal' => ResellerRpc::class, 'process_reseller_withdrawal' => ResellerRpc::class,
         'pickup_reconciliation' => ReportRpc::class, 'logistics_report' => ReportRpc::class, 'courier_outcomes_report' => ReportRpc::class,
+        'admin_dashboard_summary' => FinanceRpc::class, 'admin_finance_report' => FinanceRpc::class, 'admin_finance_series' => FinanceRpc::class,
+        'admin_finance_breakdown' => FinanceRpc::class, 'admin_finance_closings' => FinanceRpc::class, 'admin_finance_close' => FinanceRpc::class,
+        'admin_courier_payments' => FinanceRpc::class, 'admin_orders_finance' => FinanceRpc::class, 'admin_order_finance' => FinanceRpc::class,
+        'staff_set_courier_charge' => FinanceRpc::class,
         'get_purchase_notifications' => ReportRpc::class, 'pn_district' => ReportRpc::class, 'order_has_pickup_evidence' => ReportRpc::class,
     ];
     /** Only the store notification feed is open to anonymous visitors (as before). */
     private const ANON_OK = ['get_purchase_notifications', 'pn_district'];
     /** Staff only when called over the API. The methods themselves stay unguarded because webhooks and jobs call them directly. */
-    private const STAFF_ONLY = ['admin_orders_page', 'admin_orders_list', 'record_courier_event'];
+    private const STAFF_ONLY = ['admin_orders_page', 'admin_orders_list', 'record_courier_event', 'admin_dashboard_summary', 'admin_finance_report',
+        'admin_finance_series', 'admin_finance_breakdown', 'admin_finance_closings', 'admin_finance_close', 'admin_courier_payments', 'admin_orders_finance',
+        'admin_order_finance', 'staff_set_courier_charge'];
 
     public static function call(string $fn, array $args, Access $access): array
     {
