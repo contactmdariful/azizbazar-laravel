@@ -146,6 +146,30 @@ describe('SectionPageRenderer -- structure and implemented widgets', () => {
   });
 });
 
+describe('SectionPageRenderer -- loop/hover/stagger/deco style effects', () => {
+  it('adds the loop and hover effect classes to a widget, column and section alike', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'text', { text: 'x' }, { loop: 'pulse', hover: 'lift' })])], { loop: 'float', hover: 'glow' })]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    expect(container.querySelector('[data-id="w1"]')).toHaveClass('lp2-l-pulse', 'lp2-h-lift');
+    expect(container.querySelector('section[data-id="s1"]')).toHaveClass('lp2-l-float', 'lp2-h-glow');
+  });
+
+  it('sets data-stg on a widget/column/section whose style has stagger on, and leaves it off otherwise', () => {
+    const c = page([section('s1', [col('c1', 12, [widget('w1', 'icon-list', { items: [] }, { stagger: true }), widget('w2', 'text', { text: 'y' })])], { stagger: true })]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    expect(container.querySelector('[data-id="w1"]')).toHaveAttribute('data-stg', '');
+    expect(container.querySelector('[data-id="w2"]')).not.toHaveAttribute('data-stg');
+    expect(container.querySelector('section[data-id="s1"]')).toHaveAttribute('data-stg', '');
+  });
+
+  it('adds the lp2-d-{deco} class to a section with a deco style, and none without one', () => {
+    const c = page([section('s1', [col('c1', 12, [])], { deco: 'hero' }), section('s2', [col('c2', 12, [])])]);
+    const { container } = render(<SectionPageRenderer content={c} />);
+    expect(container.querySelector('section[data-id="s1"]')).toHaveClass('lp2-d-hero');
+    expect((container.querySelector('section[data-id="s2"]') as HTMLElement).className).not.toContain('lp2-d-');
+  });
+});
+
 describe('SectionPageRenderer -- batch 2 widgets', () => {
   it('renders a badge with its text and colours', () => {
     const c = page([section('s1', [col('c1', 12, [widget('w1', 'badge', { text: 'নতুন' })])])]);

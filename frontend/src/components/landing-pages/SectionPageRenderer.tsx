@@ -135,7 +135,13 @@ const fx = (s: SectionStyle) => [s.loop ? `lp2-l-${s.loop}` : '', s.hover ? `lp2
 /** Structural + animation CSS shared by every page. Widget-specific decorative CSS (price cards,
  *  offer banners, comparison tables, ...) is added alongside each of those widget types in a later
  *  slice, once that widget is actually implemented -- there is no point shipping CSS for markup
- *  this file doesn't render yet. */
+ *  this file doesn't render yet.
+ *
+ *  Section deco backgrounds (`.lp2-d-*`, read from `style.deco`) are ported in spirit from Zabely's
+ *  own `.lp-d-*` classes (Render.tsx) -- same subtle dotted-noise-plus-gradient idea, but built from
+ *  this page's own CSS custom properties (--lp-accent/--lp-surface/--lp-bg/--lp-deep/--lp-text)
+ *  instead of Zabely's hardcoded brand hex, so every Aziz Bazar page gets its own theme's colors
+ *  rather than Zabely's. */
 const CSS = `
 @keyframes lp2-fade{from{opacity:0}to{opacity:1}}
 @keyframes lp2-up{from{opacity:0;transform:translateY(34px)}to{opacity:1;transform:none}}
@@ -170,6 +176,15 @@ const CSS = `
 .lp2-h-lift:hover{transform:translateY(-8px);box-shadow:0 18px 40px rgba(0,0,0,.2)}.lp2-h-scale:hover{transform:scale(1.05)}
 .lp2-h-glow:hover{box-shadow:0 0 0 3px var(--lp-accent),0 10px 30px color-mix(in srgb,var(--lp-accent) 45%,transparent)}.lp2-h-tilt:hover{transform:rotate(-2deg) scale(1.03)}
 @media (prefers-reduced-motion:reduce){[data-anim]{opacity:1!important;animation:none!important}.lp2-l-pulse,.lp2-l-float,.lp2-l-shake,.lp2-l-glow,.lp2-l-swing,.lp2-l-spin,.lp2-l-heartbeat,.lp2-l-wobble{animation:none}}
+[data-stg]:not(.lp2-in)>:last-child>*{opacity:0}
+[data-stg].lp2-in>:last-child>*{animation:lp2-up .55s ease-out both}
+[data-stg].lp2-in>:last-child>:nth-child(2){animation-delay:.12s}[data-stg].lp2-in>:last-child>:nth-child(3){animation-delay:.24s}[data-stg].lp2-in>:last-child>:nth-child(4){animation-delay:.36s}[data-stg].lp2-in>:last-child>:nth-child(5){animation-delay:.48s}[data-stg].lp2-in>:last-child>:nth-child(6){animation-delay:.60s}[data-stg].lp2-in>:last-child>:nth-child(7){animation-delay:.72s}[data-stg].lp2-in>:last-child>:nth-child(8){animation-delay:.84s}[data-stg].lp2-in>:last-child>:nth-child(9){animation-delay:.96s}[data-stg].lp2-in>:last-child>:nth-child(10){animation-delay:1.08s}[data-stg].lp2-in>:last-child>:nth-child(11){animation-delay:1.20s}[data-stg].lp2-in>:last-child>:nth-child(12){animation-delay:1.32s}
+@media (prefers-reduced-motion:reduce){[data-stg]>:last-child>*{opacity:1!important;animation:none!important}}
+.lp2-d-hero,.lp2-d-dots,.lp2-d-load,.lp2-d-offer{position:relative;background-repeat:repeat;background-image:radial-gradient(circle,color-mix(in srgb,var(--lp-text) 14%,transparent) 1.1px,transparent 1.2px);background-size:26px 26px}
+.lp2-d-hero{background-image:radial-gradient(circle at 88% 12%,color-mix(in srgb,var(--lp-accent) 10%,transparent),transparent 36%),radial-gradient(circle at 8% 95%,color-mix(in srgb,var(--lp-deep) 20%,transparent),transparent 42%),radial-gradient(circle,color-mix(in srgb,var(--lp-text) 11%,transparent) 1.1px,transparent 1.2px),linear-gradient(120deg,var(--lp-surface) 0%,var(--lp-bg) 100%);overflow:hidden}
+.lp2-d-dots{background-image:radial-gradient(circle,color-mix(in srgb,var(--lp-text) 11%,transparent) 1.1px,transparent 1.2px),linear-gradient(180deg,var(--lp-surface),var(--lp-bg))}
+.lp2-d-load{background-image:repeating-linear-gradient(90deg,color-mix(in srgb,var(--lp-text) 18%,transparent) 0 2px,transparent 2px 24px),radial-gradient(circle at 20% 50%,color-mix(in srgb,#fff 60%,transparent),transparent 55%),linear-gradient(120deg,var(--lp-surface) 0%,var(--lp-bg) 100%);border-top:1px solid color-mix(in srgb,var(--lp-text) 14%,transparent);border-bottom:1px solid color-mix(in srgb,var(--lp-text) 14%,transparent)}
+.lp2-d-offer{background-image:radial-gradient(circle at 85% 0%,color-mix(in srgb,var(--lp-accent) 9%,transparent),transparent 42%),radial-gradient(circle,color-mix(in srgb,var(--lp-text) 11%,transparent) 1.1px,transparent 1.2px),linear-gradient(var(--lp-surface),var(--lp-surface))}
 .lp2-root{container-type:inline-size;position:relative;margin:0 auto;-webkit-text-size-adjust:100%}
 .lp2-root *{box-sizing:border-box}
 .lp2-root img{max-width:100%;display:block}
@@ -981,7 +996,7 @@ function ColumnView({ col, ctx }: { col: SectionColumn; ctx: SectionRenderCtx })
   const sel = e?.selected === col.id;
   const [over, setOver] = useState(false);
   return (
-    <div className={`lp2-col ${sel ? 'lp2-sel' : ''} ${fx(col.style)}`} data-anim={col.style.anim} data-id={col.id} data-lp2={e ? 'column' : undefined}
+    <div className={`lp2-col ${sel ? 'lp2-sel' : ''} ${fx(col.style)}`} data-anim={col.style.anim} data-stg={col.style.stagger ? '' : undefined} data-id={col.id} data-lp2={e ? 'column' : undefined}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(col.id); } : undefined}
       style={{ gridColumn: `span ${col.span}`, justifyContent: justify, gap: 14, position: 'relative', ...colCss, ...(over ? { outline: '2px dashed #2563eb', outlineOffset: -2 } : {}) }}
       onDragOver={e ? (ev) => { ev.preventDefault(); setOver(true); } : undefined}
@@ -1006,7 +1021,7 @@ function WidgetBox({ w, ctx }: { w: SectionWidget; ctx: SectionRenderCtx }) {
   const inline = w.type === 'button' || w.type === 'badge' || (w.type === 'image' && !!w.style.maxW);
   const e = ctx.edit;
   return (
-    <div data-id={w.id} data-lp2={e ? 'widget' : undefined} className={`${e?.selected === w.id ? 'lp2-sel' : ''} ${fx(w.style)}`} data-anim={w.style.anim}
+    <div data-id={w.id} data-lp2={e ? 'widget' : undefined} className={`${e?.selected === w.id ? 'lp2-sel' : ''} ${fx(w.style)}`} data-anim={w.style.anim} data-stg={w.style.stagger ? '' : undefined}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(w.id); } : undefined}
       style={{ position: 'relative', ...css, ...(inline ? { display: 'flex', justifyContent: 'var(--jc, center)' } : {}) }}>
       {e && e.selected === w.id && <EditToolbar id={w.id} label={w.type.replace('-', ' ')} edit={e} grip />}
@@ -1022,7 +1037,7 @@ function SectionView({ s, ctx }: { s: Section; ctx: SectionRenderCtx }) {
   const e = ctx.edit;
   const sel = e?.selected === s.id;
   return (
-    <section data-id={s.id} data-lp2={e ? 'section' : undefined} className={`${sel ? 'lp2-sel' : ''} ${fx(s.style)}`} data-anim={s.style.anim}
+    <section data-id={s.id} data-lp2={e ? 'section' : undefined} className={`${sel ? 'lp2-sel' : ''} ${fx(s.style)} ${s.style.deco ? `lp2-d-${s.style.deco}` : ''}`} data-anim={s.style.anim} data-stg={s.style.stagger ? '' : undefined}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(s.id); } : undefined}
       style={{ position: 'relative', ...css, ...(blur ? { overflow: 'hidden', isolation: 'isolate' } : {}) }}>
       {blur && <div aria-hidden style={{ position: 'absolute', inset: -24, zIndex: 0, backgroundImage: `url("${img}")`, backgroundSize: 'cover', backgroundPosition: 'center 58%', transform: 'scale(1.06)', opacity: .24, filter: `blur(${s.style.bgBlur}px)`, pointerEvents: 'none' }} />}
@@ -1063,7 +1078,7 @@ export default function SectionPageRenderer({ content, checkout, products, combo
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = rootRef.current; if (!root) return;
-    const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-anim]'));
+    const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-anim],[data-stg]'));
     if (typeof IntersectionObserver === 'undefined') { targets.forEach((el) => el.classList.add('lp2-in')); return; }
     const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('lp2-in'); io.unobserve(en.target); } }), { threshold: 0.12 });
     targets.forEach((el) => { if (!el.classList.contains('lp2-in')) io.observe(el); });

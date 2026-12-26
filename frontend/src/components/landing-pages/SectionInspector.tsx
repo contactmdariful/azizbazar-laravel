@@ -3,11 +3,13 @@
 // 31-type-specific props, via ContentFields below), or a section/column (Content = layout: a
 // section's max width/column gap/mobile reverse order/column-count-and-width presets, a column's
 // vertical align and its own width on the current device). Style is universal across all three
-// (color, background, spacing, border, shadow, gradient, entrance/endless/hover motion effects),
-// via the already-tested patchSectionStyleFor/effectiveSectionStyle ops (sectionOps.ts), applied to
-// the currently-previewed device exactly like the device switcher above this panel already drives
-// the canvas itself. `stagger` and `deco` (SectionStyle fields the public renderer does not read
-// yet) are deliberately left out -- a control for them would do nothing when touched.
+// (color, background, spacing, border, shadow, gradient, entrance/endless/hover motion effects,
+// staggering a widget's own children in one by one), via the already-tested
+// patchSectionStyleFor/effectiveSectionStyle ops (sectionOps.ts), applied to the currently-previewed
+// device exactly like the device switcher above this panel already drives the canvas itself. A
+// section's Style tab also gets a "Decorative background" (`deco`) picker -- SectionPageRenderer.tsx
+// now renders all of these; see its CSS comment for why `deco`'s colors are Aziz Bazar's own theme
+// tokens rather than a straight copy of Zabely's hardcoded brand hex.
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -701,7 +703,7 @@ const SHADOW_OPTIONS: { value: NonNullable<SectionStyle['shadow']>; label: strin
  *  device's own override on tablet/mobile -- see effectiveSectionStyle/patchSectionStyleFor), so
  *  switching the canvas's device-preview button while this tab is open edits that device, not
  *  always desktop. */
-function StyleTab({ node, device, onStyle }: { node: { id: string; style: SectionStyle }; device: SectionDevice; onStyle: NonNullable<SectionInspectorProps['onStyle']> }) {
+function StyleTab({ node, device, onStyle, showDeco }: { node: { id: string; style: SectionStyle }; device: SectionDevice; onStyle: NonNullable<SectionInspectorProps['onStyle']>; showDeco?: boolean }) {
   const s = effectiveSectionStyle(node.style || {}, device);
   const patch = (p: Partial<SectionStyle>) => onStyle(node.id, p, device);
   const num = (key: keyof SectionStyle) => (e: React.ChangeEvent<HTMLInputElement>) => patch({ [key]: e.target.value === '' ? undefined : Number(e.target.value) } as Partial<SectionStyle>);
@@ -855,6 +857,23 @@ function StyleTab({ node, device, onStyle }: { node: { id: string; style: Sectio
             </select>
           </Field>
         </div>
+        <label className={cn(checkboxLabel, 'mt-2')}>
+          <input type="checkbox" checked={!!s.stagger} onChange={(e) => patch({ stagger: e.target.checked || undefined })} />
+          Items come in one by one (lists, cards, gallery, steps)
+        </label>
+        {showDeco && (
+          <div className="mt-2">
+            <Field label="Decorative background">
+              <select className={input} value={s.deco || ''} onChange={(e) => patch({ deco: (e.target.value || undefined) as SectionStyle['deco'] })}>
+                <option value="">None</option>
+                <option value="hero">Hero (soft gradient + dotted texture)</option>
+                <option value="dots">Dotted texture</option>
+                <option value="load">Bordered band with dotted texture</option>
+                <option value="offer">Offer (accent glow + dotted texture)</option>
+              </select>
+            </Field>
+          </div>
+        )}
       </div>
     </>
   );
@@ -978,7 +997,7 @@ export default function SectionInspector({ content, selectedId, onProp, onStyle,
         </div>
       )}
       {tab === 'style' && onStyle
-        ? <StyleTab node={node} device={device} onStyle={onStyle} />
+        ? <StyleTab node={node} device={device} onStyle={onStyle} showDeco={!!foundSection} />
         : contentFields}
     </>
   );
