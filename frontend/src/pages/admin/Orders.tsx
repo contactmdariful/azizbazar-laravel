@@ -66,6 +66,8 @@ import CreateOrderModal from '@/components/admin/CreateOrderModal';
 import CustomerCourierRating from '@/components/admin/CustomerCourierRating';
 import ShippingConfirmModal from '@/components/admin/ShippingConfirmModal';
 import ShippingLabelButton from '@/components/admin/ShippingLabelButton';
+import SourceBadge, { type SourceFields } from '@/components/admin/orders/SourceBadge';
+import OrderQuickEdit from '@/components/admin/orders/OrderQuickEdit';
 import { ConsignmentLine, CustomerCell, MoneyCell, ProductCell, PurchaseLine, SourceBadges, StatusCell } from '@/components/admin/orders/OrderRowCells';
 import LifecycleSummaryCards from '@/components/admin/lifecycle/LifecycleSummaryCards';
 import { allowedNextStatuses, BUCKETS, BucketKey, operationalStage } from '@/lib/orderLifecycle';
@@ -163,6 +165,8 @@ const Orders = () => {
   // Every general-dropdown cancellation records why (see CancelReasonDialog). Zabely parity.
   const [cancelReasonOrderId, setCancelReasonOrderId] = useState<string | null>(null);
   const [bucket, setBucket] = useState<BucketKey>('all');
+  // Customer name opens the quick edit popup (Zabely); its Details button opens the full order.
+  const [quickEditOrder, setQuickEditOrder] = useState<Order | null>(null);
   const [courierFilter, setCourierFilter] = useState('all');
   const [zoneFilter, setZoneFilter] = useState('all');
   const [resellerFilter, setResellerFilter] = useState('all');
@@ -1151,7 +1155,8 @@ const Orders = () => {
                     <TableCell className="align-top">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium">{order.order_number}</span>
-                        <SourceBadges fromLanding={!!order.landing_page_id} fromFacebook={!!trackingMap.get(order.id)?.fbc} />
+                        <SourceBadges fromLanding={!!order.landing_page_id} fromFacebook={!(order as { src_channel?: string }).src_channel?.startsWith('facebook') && !!trackingMap.get(order.id)?.fbc} />
+                        <SourceBadge order={order as SourceFields} />
                         {orderLocksMap.has(order.id) && <OrderLockBadge lock={orderLocksMap.get(order.id)!} />}
                         {isPendingAdvancePayment && (
                           <Badge variant="destructive" className="text-xs animate-pulse flex items-center gap-1">
@@ -1172,7 +1177,7 @@ const Orders = () => {
                         const live = liveRatings[uniquePhones.indexOf(key)];
                         return (
                           <CustomerCell order={order as never} rating={ratingMap.get(key)} ratingLabel={courierRatingBadgeLabel(live?.data, !!live?.isPending)}
-                            onRating={() => setRatingDetailPhone(order.customer_phone)} onOpen={() => setSelectedOrder(order)} />
+                            onRating={() => setRatingDetailPhone(order.customer_phone)} onOpen={() => setQuickEditOrder(order)} />
                         );
                       })()}
                     </TableCell>
@@ -1792,6 +1797,8 @@ const Orders = () => {
         onClose={() => setMetaHistory(null)}
         onRetry={sendPurchase}
       />
+      <OrderQuickEdit order={quickEditOrder as never} open={!!quickEditOrder} onOpenChange={(o) => { if (!o) setQuickEditOrder(null); }}
+        onOpenDetails={() => { const o = quickEditOrder; setQuickEditOrder(null); if (o) setSelectedOrder(o); }} />
     </AdminLayout>
   );
 };

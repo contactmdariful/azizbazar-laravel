@@ -1,0 +1,96 @@
+import { useQuery } from '@tanstack/react-query';
+import SourceBadge from '@/components/admin/orders/SourceBadge';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, Pencil } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { UserCog } from 'lucide-react';
+import { useOrderLock } from '@/hooks/useOrderLock';
+import AdminLayout from '@/components/admin/AdminLayout';
+import OrderDetails from '@/components/admin/OrderDetails';
+import OrderQuickEdit from '@/components/admin/orders/OrderQuickEdit';
+import ConsignmentLine from '@/components/admin/orders/ConsignmentLine';
+import { Button } from '@/components/ui/button';
+import { supabase } from '@/integrations/supabase/client';
+import { format } from '@/lib/bdDate';
+import type { Order } from '@/types/database';
+import { isUuid, orderPath, showAddress } from '@/lib/adminPaths';
+
+/**
+ * Full order page (/admin/orders/:id): customer, items and the bill first; courier, profit,
+ * timeline and the rest beside/below. Same editing as before — only the place changed.
+ */
+export default function OrderDetailPage() {
+  // The address carries the order number (/admin/orders/514); an incomplete order (no number yet) or an old link uses the id.
+  const { id: param } = useParams<{ id: string }>();
+  const byId = isUuid(param);
+  const navigate = useNavigate();
+  const [quickEdit, setQuickEdit] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  // Under 'admin-orders' so every save that refreshes the list refreshes this page too.
+  const { data: order, isLoading, error } = useQuery({
+    queryKey: ['admin-orders', 'detail', param],
+    enabled: !!param,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('orders').select('*').eq(byId ? 'id' : 'order_number', param!).maybeSingle();
+      if (error) throw error;
+      return data as unknown as Order | null;
+    },
+  });
+  const id = order?.id ?? (byId ? param : undefined);
+  const lock = useOrderLock(id);
+  useEffect(() => { if (order) showAddress(orderPath(order)); }, [order?.id, order?.order_number]);
+  // Another staff member has this order open: it is read-only here (inert = no clicks, no typing, no tabbing in).
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    if (lock.locked) el.setAttribute('inert', ''); else el.removeAttribute('inert');
+  }, [lock.locked, id]);
+
+  return (
+    <AdminLayout hideBreadcrumb>
+      <div className="mx-auto w-full max-w-7xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button variant="outline" size="icon" className="shrink-0" aria-label="Back to orders"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/admin/orders'))}>
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <div className="min-w-0">
+              <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">Order #{order?.order_number ?? '…'}{order && <SourceBadge order={order as any} />}</h1>
+              {order && (
+                <p className="text-sm text-muted-foreground">
+                  {format(new Date(order.created_at), 'dd MMM yyyy, hh:mm a')} · {order.customer_name}
+                </p>
+              )}
+              {order?.consignment_id && <ConsignmentLine id={order.consignment_id} tracking={order.tracking_code} />}
+            </div>
+          </div>
+          {order && !order.is_deleted && !lock.locked && (
+            <Button variant="outline" className="gap-1.5" onClick={() => setQuickEdit(true)}><Pencil className="h-4 w-4" />Quick edit</Button>
+          )}
+        </div>
+
+        {lock.holder && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+            <span className="flex items-center gap-2"><UserCog className="h-4 w-4 shrink-0" /><span><b>{lock.holder.user_name}</b> এই অর্ডারে কাজ করছেন। এখন আপনি শুধু দেখতে পারবেন।</span></span>
+            <Button size="sm" variant="outline" onClick={() => void lock.takeOver()}>Take over</Button>
+            {lock.error && <span className="w-full text-xs text-red-700">{lock.error}</span>}
+          </div>
+        )}
+        {isLoading ? (
+          <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+        ) : error || !order ? (
+          <div className="rounded-lg border p-10 text-center">
+            <p className="font-medium">{error ? 'Could not load this order.' : 'Order not found.'}</p>
+            <Link to="/admin/orders" className="mt-2 inline-block text-sm text-primary hover:underline">Back to orders</Link>
+          </div>
+        ) : (
+          <div ref={body} className={lock.locked ? 'opacity-60' : undefined}>
+            <OrderDetails order={order} />
+          </div>
+        )}
+      </div>
+      <OrderQuickEdit order={order ?? null} open={quickEdit} onOpenChange={setQuickEdit} onOpenDetails={() => setQuickEdit(false)} />
+    </AdminLayout>
+  );
+}

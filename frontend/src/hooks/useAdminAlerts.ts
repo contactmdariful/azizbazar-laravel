@@ -37,8 +37,9 @@ export function useAdminAlerts() {
         supabase.from('product_variants').select('id, products!inner(is_active)')
           .eq('products.is_active', true).lte('stock', LOW_STOCK_THRESHOLD).limit(LOW_STOCK_CAP),
         supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'abandoned').eq('is_deleted', false),
-        supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('is_deleted', false)
-          .not('follow_up_at', 'is', null).lte('follow_up_at', new Date().toISOString()),
+        // Aziz Bazar: follow-ups are order notes with a follow-up time (order_courier_notes).
+        supabase.from('order_courier_notes').select('order_id').eq('requires_follow_up', true).is('resolved_at', null)
+          .lte('follow_up_at', new Date().toISOString()).limit(500),
       ]);
       const lowRows = stock.error ? [] : stock.data || [];
       return {
@@ -46,7 +47,7 @@ export function useAdminAlerts() {
         lowStock: lowRows.length,
         lowStockCapped: lowRows.length >= LOW_STOCK_CAP,
         incompleteTotal: incompleteAll.error ? 0 : incompleteAll.count || 0,
-        followUpDue: due.error ? 0 : due.count || 0,
+        followUpDue: due.error ? 0 : new Set(((due.data || []) as { order_id: string }[]).map((r) => r.order_id)).size,
       };
     },
   });

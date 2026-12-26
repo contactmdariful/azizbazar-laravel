@@ -1,6 +1,6 @@
 import { useAdminCourierRatings, courierRatingBadgeLabel } from '@/hooks/useAdminCourierRatings';
 import { courierPhoneKey } from '@/lib/courierRating';
-import OrderProfitCard from '@/components/admin/lifecycle/OrderProfitCard';
+import OrderFinancePanel from '@/components/admin/finance/OrderFinancePanel';
 import OrderConfirmContact from '@/components/admin/OrderConfirmContact';
 import OrderHoldControl from '@/components/admin/OrderHoldControl';
 import OrderAiReview from '@/components/admin/OrderAiReview';
@@ -1379,7 +1379,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
       )}
 
       {order.status !== 'abandoned' && <OrderLifecyclePanel orderId={order.id} readOnly={lockedByOther} />}
-      {order.status !== 'abandoned' && <OrderProfitCard orderId={order.id} />}
+      {order.status !== 'abandoned' && <OrderFinancePanel orderId={order.id} status={order.status} />}
 
       {/* Meta Info */}
       <div className="text-sm text-muted-foreground">

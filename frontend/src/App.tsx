@@ -86,6 +86,7 @@ const AdminDashboard = lazyRetry(() => import("./pages/admin/Dashboard"));
 const AdminProducts = lazyRetry(() => import("./pages/admin/Products"));
 const AdminProductEditor = lazyRetry(() => import("./pages/admin/ProductEditor"));
 const AdminMetaEvents = lazyRetry(() => import("./pages/admin/MetaEvents"));
+const AdminOrderDetail = lazyRetry(() => import("./pages/admin/OrderDetailPage"));
 const AdminOrders = lazyRetry(() => import("./pages/admin/Orders"));
 const AdminCustomers = lazyRetry(() => import("./pages/admin/Customers"));
 const AdminBanners = lazyRetry(() => import("./pages/admin/Banners"));
@@ -227,6 +228,7 @@ const App = () => (
                         </ProtectedRoute>
                       }
                     />
+                    <Route path="/admin/orders/:id" element={<ProtectedRoute><AdminOrderDetail /></ProtectedRoute>} />
                     <Route path="/admin/meta-events" element={<ProtectedRoute><AdminMetaEvents /></ProtectedRoute>} />
                     <Route path="/admin/products/new" element={<ProtectedRoute><AdminProductEditor /></ProtectedRoute>} />
                     <Route path="/admin/products/:id/edit" element={<ProtectedRoute><AdminProductEditor /></ProtectedRoute>} />
