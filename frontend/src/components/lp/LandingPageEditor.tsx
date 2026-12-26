@@ -22,7 +22,7 @@ import InlineOrder from './InlineOrder';
 import { MOCK_PRODUCT } from './TemplatePreview';
 import Inspector, { Gradient } from './Inspector';
 import { ColorField, ImageField, NumField, Row } from './fields';
-import { AiRewrite, BlocksPanel, HistoryDialog, PublishDialog } from './EditorExtras';
+import { AiAssistant, AiRewrite, BlocksPanel, HistoryDialog, PublishDialog } from './EditorExtras';
 
 /**
  * The landing page editor: Zabely's editor (Add / Layers / Page tabs, live canvas with inline text editing and
@@ -40,7 +40,7 @@ const WICON: Record<WidgetType, string> = { heading: 'Award', text: 'Feather', i
 const SECTION_LAYOUTS: number[][] = [[12], [6, 6], [4, 4, 4], [8, 4], [4, 8], [3, 3, 3, 3]];
 const DEVICES = { desktop: { w: 1200, icon: Monitor, label: 'Desktop' }, tablet: { w: 768, icon: Tablet, label: 'Tablet' }, mobile: { w: 390, icon: Smartphone, label: 'Mobile' } } as const;
 
-type Meta = { id: string; slug: string; title: string; status: 'draft' | 'published'; seo_title: string; seo_description: string; noindex: boolean; combo: string; mode: 'builder2' | 'html' };
+type Meta = { id: string; slug: string; title: string; status: 'draft' | 'published' | 'scheduled'; publishAt: string | null; savedSlug: string; seo_title: string; seo_description: string; noindex: boolean; combo: string; mode: 'builder2' | 'html' };
 
 function useCatalog() {
   return useQuery({
@@ -70,7 +70,9 @@ function useProductImages(ids: string[]) {
 }
 
 export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { pageId: string; onBack: () => void; isStaff?: boolean }) {
-  const { data, isLoading, error } = useQuery({ queryKey: ['landing-page-v3', pageId], queryFn: () => lpApi.get(pageId), staleTime: Infinity, refetchOnWindowFocus: false });
+  // gcTime 0: the editor must always open what is saved on the server. A cached copy would bring back the
+  // page as it was before the last save, and the next save would then overwrite the newer work with it.
+  const { data, isLoading, error } = useQuery({ queryKey: ['landing-page-v3', pageId], queryFn: () => lpApi.get(pageId), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
   const { data: catalog = [] } = useCatalog();
   const { data: ai } = useQuery({ queryKey: ['landing-ai-status'], queryFn: lpApi.aiStatus, enabled: isStaff, staleTime: 60_000, retry: false });
   const aiOn = !!ai?.status?.enabled;
@@ -100,7 +102,7 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
     loaded.current = true;
     const p: AzizPage & { custom_html?: string | null } = data.page as any;
     setMeta({
-      id: p.id, slug: p.slug, title: p.title || '', status: p.status === 'published' ? 'published' : 'draft',
+      id: p.id, slug: p.slug, title: p.title || '', status: p.status === 'published' || p.status === 'scheduled' ? p.status : 'draft', publishAt: p.publish_at || null, savedSlug: p.slug,
       seo_title: p.seo_title || '', seo_description: p.seo_description || '', noindex: !!Number(p.noindex),
       combo: p.combo_price != null ? String(Number(p.combo_price)) : '', mode: p.mode === 'html' ? 'html' : 'builder2',
     });
@@ -127,22 +129,27 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
   const touchMeta = (patch: Partial<Meta>) => { setMeta((m) => (m ? { ...m, ...patch } : m)); setDirty(true); };
 
   const save = useMutation({
-    mutationFn: async (then?: 'publish' | 'unpublish') => {
+    mutationFn: async (then?: 'publish' | 'unpublish' | { at: string }) => {
       if (!meta || !content) throw new Error('Not loaded');
       if (!meta.title.trim()) throw new Error('Page name is required');
-      await lpApi.update({
-        id: meta.id, title: meta.title.trim(), tree: content, mode: meta.mode, custom_html: html || null, custom_css: css || null,
+      const saved = (await lpApi.update({
+        slug: meta.slug, id: meta.id, title: meta.title.trim(), tree: content, mode: meta.mode, custom_html: html || null, custom_css: css || null,
         seo_title: meta.seo_title || null, seo_description: meta.seo_description || null, noindex: meta.noindex, combo_price: comboPrice,
-      });
+      })).page;
       await lpApi.setProducts(meta.id, linked);
       if (then === 'publish') return (await lpApi.publish(meta.id)).page;
       if (then === 'unpublish') return (await lpApi.unpublish(meta.id)).page;
-      return null;
+      if (then) return (await lpApi.publish(meta.id, then.at)).page;
+      return saved;
     },
     onSuccess: (p, then) => {
-      if (p) setMeta((m) => (m ? { ...m, status: p.status === 'published' ? 'published' : 'draft' } : m));
+      if (p) setMeta((m) => (m ? {
+        ...m, slug: p.slug || m.slug, savedSlug: p.slug || m.savedSlug,
+        // A plain save keeps the live / scheduled state; only the publish buttons change it.
+        ...(then ? { status: p.status, publishAt: p.status === 'scheduled' ? (then as { at: string }).at : null } : {}),
+      } : m));
       setDirty(false); setPublishOpen(false);
-      toast.success(then === 'publish' ? 'Saved and live' : then === 'unpublish' ? 'Unpublished' : 'Saved');
+      toast.success(then === 'publish' ? 'Saved and live' : then === 'unpublish' ? 'Unpublished' : then ? 'Scheduled' : 'Saved');
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -225,7 +232,8 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
   // ---------- left panel
   const leftPanel = (
     <Tabs defaultValue="add" className="flex min-h-0 flex-1 flex-col">
-      <TabsList className="m-2 grid grid-cols-3"><TabsTrigger value="add">Add</TabsTrigger><TabsTrigger value="layers">Layers</TabsTrigger><TabsTrigger value="page">Page</TabsTrigger></TabsList>
+      <TabsList className={`m-2 grid ${aiOn ? 'grid-cols-4' : 'grid-cols-3'}`}><TabsTrigger value="add">Add</TabsTrigger><TabsTrigger value="layers">Layers</TabsTrigger><TabsTrigger value="page">Page</TabsTrigger>{aiOn && <TabsTrigger value="ai">AI</TabsTrigger>}</TabsList>
+      {aiOn && <TabsContent value="ai" className="min-h-0 flex-1 overflow-y-auto px-3 pb-6"><AiAssistant content={content} selected={selected} onApply={commit} /></TabsContent>}
       <TabsContent value="add" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-6">
         {PALETTE.map((g) => (
           <div key={g.group}>
@@ -266,7 +274,8 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
       </TabsContent>
       <TabsContent value="page" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-6">
         <Row label="Page name"><Input value={meta.title} onChange={(e) => touchMeta({ title: e.target.value })} className="h-8 text-sm" /></Row>
-        <Row label="URL"><div className="flex items-center gap-1 text-xs text-muted-foreground">/lp/<span className="truncate font-medium text-foreground">{meta.slug}</span></div></Row>
+        <Row label="URL"><div className="flex items-center gap-1 text-xs text-muted-foreground">/lp/<Input aria-label="Page URL" value={meta.slug} onChange={(e) => touchMeta({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} className="h-8 text-sm" /></div></Row>
+        {meta.slug !== meta.savedSlug && meta.status !== 'draft' && <p className="text-xs text-amber-600">Changing the URL breaks links you have already shared.</p>}
         <div className="space-y-2 rounded-lg border p-2"><p className="text-xs font-semibold">Products</p>
           {linked.length === 0 && <p className="text-xs text-destructive">No product yet. Add one so the price and order form work.</p>}
           {linked.map((l, i) => (
@@ -309,6 +318,8 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
   );
 
   const live = meta.status === 'published';
+  const scheduled = meta.status === 'scheduled';
+  const scheduledFor = meta.publishAt ? new Date(meta.publishAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' }) : '';
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background">
       {/* top bar */}
@@ -316,18 +327,18 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
         <Button variant="ghost" size="icon" onClick={() => { if (!dirty || confirm('Leave without saving?')) onBack(); }} title="Back"><ArrowLeft className="h-4 w-4" /></Button>
         <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setLeftOpen(true)} title="Tools"><PanelLeft className="h-4 w-4" /></Button>
         <span className="hidden max-w-[220px] truncate text-sm font-semibold sm:block">{meta.title}</span>
-        <span className={`hidden rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline ${live ? 'bg-emerald-100 text-emerald-700' : 'bg-muted text-muted-foreground'}`}>{live ? 'Live' : 'Draft'}</span>
+        <span className={`hidden rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline ${live ? 'bg-emerald-100 text-emerald-700' : 'bg-muted text-muted-foreground'}`} title={scheduled ? `Goes live ${scheduledFor}` : undefined}>{live ? 'Live' : scheduled ? 'Scheduled' : 'Draft'}</span>
         <div className="mx-auto flex items-center gap-1">
           {(Object.keys(DEVICES) as (keyof typeof DEVICES)[]).map((k) => { const I = DEVICES[k].icon; return <Button key={k} size="icon" variant={device === k ? 'default' : 'ghost'} className="h-8 w-8" title={DEVICES[k].label} onClick={() => setDevice(k)}><I className="h-4 w-4" /></Button>; })}
           <span className="mx-1 h-5 w-px bg-border" />
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={undo} disabled={!h.past.length} title="Undo (Ctrl+Z)"><Undo2 className="h-4 w-4" /></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={redo} disabled={!h.future.length} title="Redo"><Redo2 className="h-4 w-4" /></Button>
         </div>
-        <Button size="sm" variant="outline" asChild className="hidden sm:inline-flex"><a href={`${window.location.origin}/lp/${meta.slug}`} target="_blank" rel="noreferrer"><Eye className="mr-1 h-4 w-4" />View</a></Button>
+        <Button size="sm" variant="outline" asChild className="hidden sm:inline-flex"><a href={`${window.location.origin}/lp/${meta.savedSlug}`} target="_blank" rel="noreferrer"><Eye className="mr-1 h-4 w-4" />View</a></Button>
         <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate(undefined)}>{save.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save{dirty ? ' •' : ''}</Button>
         <Button size="icon" variant="ghost" className="h-8 w-8" title="Version history" onClick={() => setHistoryOpen(true)}><HistoryIcon className="h-4 w-4" /></Button>
-        {live
-          ? <Button size="sm" disabled={save.isPending} variant="secondary" onClick={() => save.mutate('unpublish')}><EyeOff className="mr-1 h-4 w-4" />Unpublish</Button>
+        {live || scheduled
+          ? <Button size="sm" disabled={save.isPending} variant="secondary" onClick={() => save.mutate('unpublish')}><EyeOff className="mr-1 h-4 w-4" />{scheduled ? 'Cancel schedule' : 'Unpublish'}</Button>
           : <Button size="sm" disabled={save.isPending} onClick={() => setPublishOpen(true)}>Publish</Button>}
       </div>
 
@@ -377,7 +388,7 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
       </div>
       <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} busy={save.isPending}
         items={auditPage(content, { product_id: linked.length ? linked[0].product_id : null, seo_title: meta.seo_title, seo_description: meta.seo_description, mode: htmlMode ? 'html' : 'builder' })}
-        onPublish={() => save.mutate('publish')} />
+        onPublish={(status, publishAt) => save.mutate(status === 'scheduled' && publishAt ? { at: publishAt } : 'publish')} />
       <HistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} pageId={meta.id}
         onRestore={(r) => { commit(() => r.content); setCss(r.custom_css || ''); setSelected(null); }} />
     </div>

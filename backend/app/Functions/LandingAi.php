@@ -27,6 +27,16 @@ final class LandingAi
 {
     public const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
+    public const STYLE_KEYS = ['color', 'size', 'weight', 'align', 'italic', 'lineHeight', 'letterSpacing', 'bg', 'bgImage', 'overlay',
+        'padT', 'padR', 'padB', 'padL', 'marT', 'marB', 'radius', 'borderW', 'borderColor', 'shadow', 'maxW', 'minH', 'hide', 'accent',
+        'accentText', 'surface', 'cols', 'ratio', 'layout', 'opacity', 'gradA', 'gradB', 'gradC', 'gradAngle', 'gradType', 'textGrad',
+        'anim', 'animDur', 'animDelay', 'loop', 'hover'];
+
+    private const ICONS = ['Award', 'BadgeCheck', 'Banknote', 'Box', 'Check', 'CheckCircle2', 'Clock', 'Crown', 'Droplets', 'Feather', 'Flame',
+        'Gem', 'Gift', 'Hand', 'Handshake', 'Heart', 'Home', 'Leaf', 'Lock', 'MapPin', 'Medal', 'Package', 'Percent', 'Phone', 'Recycle',
+        'RefreshCcw', 'Rocket', 'Ruler', 'Shield', 'ShieldCheck', 'Smile', 'Sparkles', 'Star', 'Sun', 'Tag', 'ThumbsUp', 'Timer', 'Truck',
+        'Wallet', 'Wand2', 'Wind', 'Wrench', 'Zap'];
+
     private const DEFAULTS = [
         'enabled' => false, 'model' => self::DEFAULT_MODEL, 'monthly_budget_usd' => 10.0, 'daily_limit' => 60,
         'in_per_mtok' => 3.0, 'out_per_mtok' => 15.0,
@@ -62,6 +72,14 @@ final class LandingAi
             }
 
             return self::generate($b, $uid);
+        }
+        // Zabely's "Write the page with AI" (two parts) and the editor's assistant tab.
+        if ($action === 'copy' || $action === 'assist') {
+            if ($block = self::blockedReason()) {
+                return FunctionContext::fail($block, 429);
+            }
+
+            return $action === 'copy' ? self::copy($b, $uid) : self::assist($b, $uid);
         }
         if ($action === 'rewrite') {
             if ($block = self::blockedReason()) {
@@ -436,4 +454,141 @@ TXT;
 
         return $tree;
     }
+
+    // ---------------------------------------------------------------- page copy and assistant (ported from Zabely)
+
+    private static function copy(array $b, string $uid): array
+    {
+        $part = ($b['part'] ?? 'a') === 'b' ? 'b' : 'a';
+        $brief = self::clean($b['brief'] ?? '', 1200);
+        $tone = self::clean($b['tone'] ?? '', 60);
+        $facts = self::productFacts(($b['product_id'] ?? null) ?: null);
+        $icons = implode(', ', self::ICONS);
+        $ask = $part === 'a'
+            ? <<<TXT
+Return JSON with these keys:
+"headline" (max 60 chars, the main promise), "subheadline" (max 140), "badge" (max 24, a small label above the headline),
+"benefits": 4 to 6 objects {"icon": one of [$icons], "title" (max 30), "text" (max 90)},
+"features": 3 or 4 objects {"title" (max 40), "text" (max 120)},
+"cta" (button text, max 20), "offer_line" (max 80, mentions {price} if natural), "urgency_line" (max 80, honest, no fake counts),
+"trust": 3 or 4 short strings (max 28 each) such as delivery or return facts that are true for cash-on-delivery shopping in Bangladesh.
+TXT
+            : <<<'TXT'
+Return JSON with these keys:
+"steps": 3 objects {"title" (max 30), "text" (max 90)} showing how to order or how to use the product,
+"faq": 5 or 6 objects {"q" (max 90), "a" (max 220)} with real questions a buyer would ask (delivery, payment on delivery, quality, return),
+"closing_title" (max 60), "closing_text" (max 140),
+"seo_title" (max 60), "seo_description" (max 150).
+Do not write customer reviews.
+TXT;
+        $user = "Product facts:\n{$facts}\n\nSeller's notes (offer, audience): ".($brief !== '' ? $brief : 'none')."\nTone: ".($tone !== '' ? $tone : 'friendly and trustworthy')."\n\n{$ask}";
+        try {
+            [$text] = self::claude(self::RULES, $user, 1800, 'copy', $uid);
+            $raw = self::parseJson($text);
+        } catch (\RuntimeException $e) {
+            return FunctionContext::fail($e->getMessage(), 502);
+        }
+
+        $str = fn ($k, $n) => self::clean($raw[$k] ?? '', $n);
+        $list = function (string $k, int $max, callable $map) use ($raw): array {
+            $out = [];
+            foreach (array_slice(is_array($raw[$k] ?? null) ? $raw[$k] : [], 0, $max) as $it) {
+                if (is_array($it)) {
+                    $out[] = $map($it);
+                } elseif (is_string($it)) {
+                    $out[] = $map(['_' => $it]);
+                }
+            }
+
+            return $out;
+        };
+        $copy = $part === 'a' ? [
+            'headline' => $str('headline', 80), 'subheadline' => $str('subheadline', 200), 'badge' => $str('badge', 40),
+            'benefits' => $list('benefits', 6, fn ($i) => ['icon' => in_array($i['icon'] ?? '', self::ICONS, true) ? $i['icon'] : 'Sparkles', 'title' => self::clean($i['title'] ?? '', 50), 'text' => self::clean($i['text'] ?? '', 140)]),
+            'features' => $list('features', 4, fn ($i) => ['title' => self::clean($i['title'] ?? '', 60), 'text' => self::clean($i['text'] ?? '', 180)]),
+            'cta' => $str('cta', 30), 'offer_line' => $str('offer_line', 120), 'urgency_line' => $str('urgency_line', 120),
+            'trust' => $list('trust', 4, fn ($i) => self::clean($i['_'] ?? '', 40)),
+        ] : [
+            'steps' => $list('steps', 3, fn ($i) => ['title' => self::clean($i['title'] ?? '', 50), 'text' => self::clean($i['text'] ?? '', 140)]),
+            'faq' => $list('faq', 6, fn ($i) => ['q' => self::clean($i['q'] ?? '', 140), 'a' => self::clean($i['a'] ?? '', 320)]),
+            'closing_title' => $str('closing_title', 90), 'closing_text' => $str('closing_text', 200),
+            'seo_title' => $str('seo_title', 70), 'seo_description' => $str('seo_description', 170),
+        ];
+
+        return FunctionContext::ok(['part' => $part, 'copy' => $copy]);
+    }
+
+    private static function assist(array $b, string $uid): array
+    {
+        $instr = self::clean($b['instruction'] ?? '', 600);
+        $outline = json_encode($b['outline'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($instr === '' || ! is_string($outline) || strlen($outline) > 60_000) {
+            return FunctionContext::fail('Write what you want changed', 422);
+        }
+        $selected = self::clean($b['selected'] ?? '', 60);
+        $keys = implode(', ', self::STYLE_KEYS);
+        $system = <<<TXT
+You edit a landing page in a visual builder by returning editing steps. You never write HTML or code.
+The page outline lists sections and widgets with their ids, types, main text and current style.
+Return ONE JSON object: {"summary": "one short sentence in the language the user wrote", "ops": [ ... ]} with at most 25 ops. Each op is one of:
+ {"op":"style","id":"<node id>","device":"desktop"|"tablet"|"mobile","patch":{<style fields>}}   (device "desktop" is the base look; tablet/mobile only override it)
+ {"op":"props","id":"<widget id>","patch":{<content fields such as text, label, url>}}
+ {"op":"remove","id":"<node id>"}
+ {"op":"move_section","id":"<section id>","to":<new position, 0 = top>}
+ {"op":"duplicate","id":"<node id>"}
+Style fields allowed: $keys.
+Sizes are numbers (px, or a plain number for weight/opacity 0-1); colours are #rrggbb; align is left|center|right; hide is true|false.
+Only use ids from the outline. If the request cannot be done with these ops, return {"summary":"…why…","ops":[]}. Be conservative: change only what was asked.
+TXT;
+        $user = "Page outline (JSON):\n{$outline}\n\nSelected item id: ".($selected ?: 'none')."\n\nRequest: {$instr}";
+        try {
+            [$text] = self::claude($system, $user, 1800, 'assist', $uid);
+            $raw = self::parseJson($text);
+        } catch (\RuntimeException $e) {
+            return FunctionContext::fail($e->getMessage(), 502);
+        }
+
+        $ops = [];
+        foreach (array_slice(is_array($raw['ops'] ?? null) ? $raw['ops'] : [], 0, 25) as $o) {
+            if (! is_array($o) || ! is_string($o['op'] ?? null) || ! is_string($o['id'] ?? null) || strlen($o['id']) > 60) {
+                continue;
+            }
+            $id = $o['id'];
+            switch ($o['op']) {
+                case 'style':
+                    $dev = in_array($o['device'] ?? 'desktop', ['desktop', 'tablet', 'mobile'], true) ? ($o['device'] ?? 'desktop') : 'desktop';
+                    $patch = [];
+                    foreach ((is_array($o['patch'] ?? null) ? $o['patch'] : []) as $k => $v) {
+                        if (in_array($k, self::STYLE_KEYS, true) && (is_numeric($v) || is_bool($v) || (is_string($v) && mb_strlen($v) <= 200 && ! str_contains($v, '<')))) {
+                            $patch[$k] = $v;
+                        }
+                    }
+                    if ($patch) {
+                        $ops[] = ['op' => 'style', 'id' => $id, 'device' => $dev, 'patch' => $patch];
+                    }
+                    break;
+                case 'props':
+                    $patch = [];
+                    foreach ((is_array($o['patch'] ?? null) ? $o['patch'] : []) as $k => $v) {
+                        if (is_string($k) && strlen($k) <= 40 && (is_numeric($v) || is_bool($v) || (is_string($v) && mb_strlen($v) <= 2000 && ! str_contains($v, '<')))) {
+                            $patch[$k] = $v;
+                        }
+                    }
+                    if ($patch) {
+                        $ops[] = ['op' => 'props', 'id' => $id, 'patch' => $patch];
+                    }
+                    break;
+                case 'move_section':
+                    $ops[] = ['op' => 'move_section', 'id' => $id, 'to' => max(0, min(200, (int) ($o['to'] ?? 0)))];
+                    break;
+                case 'remove':
+                case 'duplicate':
+                    $ops[] = ['op' => $o['op'], 'id' => $id];
+                    break;
+            }
+        }
+
+        return FunctionContext::ok(['summary' => self::clean($raw['summary'] ?? '', 300), 'ops' => $ops]);
+    }
+
 }

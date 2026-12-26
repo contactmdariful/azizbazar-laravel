@@ -1,19 +1,27 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, Loader2, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, Loader2, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { blockSection, lpApi } from '@/lib/lp/azizApi';
+import { blockSection, lpApi, type AiOp } from '@/lib/lp/azizApi';
+import { applyAiOps, describeOps, outlineOf } from '@/lib/lp/aiOps';
+import { Textarea } from '@/components/ui/textarea';
 import type { AuditItem } from '@/lib/lp/audit';
 import type { PageContent, Section } from '@/lib/lp/model';
 
 const when = (iso: string) => new Date(/[zZ]$|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
 
-/** Checklist before going live (same checks as Zabely's). */
-export function PublishDialog({ open, onClose, items, busy, onPublish }: { open: boolean; onClose: () => void; items: AuditItem[]; busy: boolean; onPublish: () => void }) {
+/** Checklist before going live, plus "publish now" or "schedule" (the time is Bangladesh time). */
+export function PublishDialog({ open, onClose, items, busy, onPublish }: {
+  open: boolean; onClose: () => void; items: AuditItem[]; busy: boolean;
+  onPublish: (status: 'published' | 'scheduled', publishAt?: string) => void;
+}) {
+  const [at, setAt] = useState('');
   const errors = items.filter((i) => i.level === 'error'), warns = items.filter((i) => i.level === 'warn');
+  const iso = at ? new Date(`${at}:00+06:00`).toISOString() : '';
+  const future = !!iso && new Date(iso).getTime() > Date.now();
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
@@ -25,9 +33,15 @@ export function PublishDialog({ open, onClose, items, busy, onPublish }: { open:
           </ul>
         )}
         {errors.length > 0 && <p className="text-xs text-muted-foreground">Fix the red items before publishing. You can still save as a draft.</p>}
+        <div className="space-y-2 rounded-lg border p-3">
+          <p className="flex items-center gap-1.5 text-sm font-semibold"><CalendarClock className="h-4 w-4" />Or publish later</p>
+          <Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="h-9" />
+          <p className="text-xs text-muted-foreground">Bangladesh time. The page goes live by itself at that time.</p>
+          <Button size="sm" variant="outline" disabled={busy || !future || errors.length > 0} onClick={() => onPublish('scheduled', iso)}>Schedule</Button>
+        </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy || errors.length > 0} onClick={onPublish}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{warns.length ? 'Publish anyway' : 'Publish now'}</Button>
+          <Button disabled={busy || errors.length > 0} onClick={() => onPublish('published')}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{warns.length ? 'Publish anyway' : 'Publish now'}</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -36,7 +50,7 @@ export function PublishDialog({ open, onClose, items, busy, onPublish }: { open:
 
 /** Earlier saved versions of the page. Restoring puts the old version in the editor, where it can be undone. */
 export function HistoryDialog({ open, onClose, pageId, onRestore }: { open: boolean; onClose: () => void; pageId: string; onRestore: (r: { content: PageContent; custom_css: string | null }) => void }) {
-  const { data, isLoading } = useQuery({ queryKey: ['landing-revisions', pageId], queryFn: () => lpApi.revisions(pageId), enabled: open });
+  const { data, isLoading } = useQuery({ queryKey: ['landing-revisions', pageId], queryFn: () => lpApi.revisions(pageId), enabled: open, staleTime: 0, gcTime: 0 });
   const restore = useMutation({
     mutationFn: (id: string) => lpApi.revision(id),
     onSuccess: (r) => {
@@ -90,6 +104,35 @@ export function BlocksPanel({ selectedSection, onInsert, canSave }: { selectedSe
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={selectedSection ? 'Name for the selected section' : 'Select a section first'} className="h-8 text-xs" disabled={!selectedSection} />
         <Button size="sm" variant="outline" className="h-7 w-full text-xs" disabled={!selectedSection || !name.trim() || save.isPending} onClick={() => save.mutate()}>Save selected section as block</Button>
       </div>
+    </div>
+  );
+}
+
+/** The assistant tab: describe a change, look at the suggested edits, then apply them. */
+export function AiAssistant({ content, selected, onApply }: { content: PageContent; selected: string | null; onApply: (fn: (c: PageContent) => PageContent) => void }) {
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<{ summary: string; ops: AiOp[] } | null>(null);
+  const ask = useMutation({
+    mutationFn: () => lpApi.aiAssist({ instruction: text.trim(), outline: outlineOf(content), selected }),
+    onSuccess: (r) => setResult({ summary: r.summary, ops: r.ops }),
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const lines = result ? describeOps(content, result.ops) : [];
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">Tell the assistant what to change, for example “মোবাইলে হেডিং ছোট করো” or “অফার সেকশনটা উপরে নাও”. You review its edits before they are applied.</p>
+      <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="What should change?" className="text-sm" />
+      <Button size="sm" className="w-full" disabled={!text.trim() || ask.isPending} onClick={() => { setResult(null); ask.mutate(); }}>{ask.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1 h-4 w-4" />}Ask the assistant</Button>
+      {result && (
+        <div className="space-y-2 rounded-lg border bg-muted/40 p-2">
+          <p className="text-sm">{result.summary}</p>
+          {lines.length > 0 ? <ul className="list-disc space-y-0.5 pl-4 text-xs">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : <p className="text-xs text-muted-foreground">No edits suggested.</p>}
+          {lines.length > 0 && (
+            <div className="flex gap-2">
+              <Button size="sm" className="h-7 flex-1" onClick={() => { const n = result.ops.length; onApply((c) => applyAiOps(c, result.ops).content); setResult(null); setText(''); toast.success(`${n} edit${n > 1 ? 's' : ''} applied. Use Undo to go back.`); }}>Apply</Button>
+              <Button size="sm" variant="outline" className="h-7 flex-1" onClick={() => setResult(null)}>Discard</Button>
+            </div>)}
+        </div>)}
     </div>
   );
 }

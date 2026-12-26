@@ -1107,6 +1107,7 @@
       "mode": "text",
       "owner_reseller_id": "uuid",
       "owner_type": "text",
+      "publish_at": "datetime",
       "published_at": "datetime",
       "slug": "text",
       "status": "text",

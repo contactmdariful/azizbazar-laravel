@@ -1144,12 +1144,14 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     }
     case 'matrix': {
       const heads: string[] = p.heads || [];
-      const cell = (v: string) => { const t = (v || '').trim(); return t === '+' || t === '✓' ? <span className="lp-mx-y">✓</span> : t === '-' || t === '−' || t === '✗' ? <span className="lp-mx-n">✕</span> : t; };
+      // {name}, {price} … are filled in on the live page; the editor shows them as typed.
+      const tk = (v: string) => (ctx.edit ? v || '' : sub(v, ctx.product));
+      const cell = (v: string) => { const t = tk(v).trim(); return t === '+' || t === '✓' ? <span className="lp-mx-y">✓</span> : t === '-' || t === '−' || t === '✗' ? <span className="lp-mx-n">✕</span> : t; };
       return (
         <div className="lp-mx">
-          <div className="lp-mx-r lp-mx-h"><div className="lp-mx-c">{p.corner || ''}</div>{[0, 1, 2].map((i) => <div key={i} className={`lp-mx-c ${i === 0 ? 'hl' : ''}`}>{heads[i] || ''}</div>)}</div>
+          <div className="lp-mx-r lp-mx-h"><div className="lp-mx-c">{tk(p.corner)}</div>{[0, 1, 2].map((i) => <div key={i} className={`lp-mx-c ${i === 0 ? 'hl' : ''}`}>{tk(heads[i])}</div>)}</div>
           {(p.rows || []).map((r: any, i: number) => (
-            <div key={i} className="lp-mx-r"><div className="lp-mx-c">{r.l}</div>{(['a', 'b', 'c'] as const).map((k, j) => <div key={k} className={`lp-mx-c ${j === 0 ? 'hl' : ''}`}>{cell(r[k])}</div>)}</div>
+            <div key={i} className="lp-mx-r"><div className="lp-mx-c">{tk(r.l)}</div>{(['a', 'b', 'c'] as const).map((k, j) => <div key={k} className={`lp-mx-c ${j === 0 ? 'hl' : ''}`}>{cell(r[k])}</div>)}</div>
           ))}
         </div>
       );
@@ -1174,7 +1176,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'html': return e ? <div style={{ padding: 20, background: '#0001', borderRadius: 12, textAlign: 'center' }}>Custom HTML block (shown on the live page)</div> : <CustomHtmlFrame html={p.code || ''} />;
     case 'checkout':
       if (e && ctx.checkout) return <div style={{ pointerEvents: 'none' }}>{ctx.checkout(w)}</div>;
-      if (e || !ctx.checkout) return <div id="order" style={{ padding: 28, border: '2px dashed #2563eb88', borderRadius: 16, textAlign: 'center', color: t.text, background: t.surface }}><strong>Order form</strong><br /><span style={{ opacity: .7, fontSize: 14 }}>The real order form (name, phone, address, delivery area, coupon, total) appears here on the live page.</span></div>;
+      if (e || !ctx.checkout) return <div id="order" style={{ padding: 28, border: '2px dashed #2563eb88', borderRadius: 16, textAlign: 'center', color: t.text, background: t.surface }}><strong>Order form</strong><br /><span style={{ opacity: .7, fontSize: 14 }}>The real order form (name, phone, address, delivery area, total) appears here on the live page.</span></div>;
       return <>{ctx.checkout(w)}</>;
     default: return null;
   }

@@ -13,10 +13,9 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { LandingPageBuilder } from './LandingPageBuilder';
-import { LandingPageTemplatePicker } from './LandingPageTemplatePicker';
 import LandingPageEditor from '@/components/lp/LandingPageEditor';
 import { contentFromTemplate } from '@/lib/lp/presets';
-import { TemplatePicker } from '@/components/lp/TemplatePicker';
+import { TemplatePicker, type PickExtra } from '@/components/lp/TemplatePicker';
 import type { PageContent } from '@/lib/lp/model';
 
 async function fn(action: string, body: Record<string, any> = {}) {
@@ -26,16 +25,12 @@ async function fn(action: string, body: Record<string, any> = {}) {
   return data;
 }
 
-type StatusTab = 'all' | 'published' | 'draft' | 'trash';
+type StatusTab = 'all' | 'published' | 'draft' | 'scheduled' | 'trash';
 
 export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [editing, setEditing] = useState<string | null>(searchParams.get('edit'));
-  // The old flat-block editor/templates are kept reachable (a real "AI-generate a page" feature
-  // lives only here so far) but are no longer the default "new page" entry point -- see
-  // `creatingV2Picker` below, which now owns `?new=1` and the main "New page" button.
-  const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<StatusTab>('all');
   const [q, setQ] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -58,22 +53,16 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   // mode (we just chose it), and cleared on `onBack`, so that race never shows the wrong editor.
   const [editingModeOverride, setEditingModeOverride] = useState<'builder' | 'builder2' | null>(null);
 
-  const onCreated = (pageId: string) => {
-    setCreating(false);
-    refetch();
-    setEditingModeOverride('builder');
-    setEditing(pageId);
-  };
 
   const [creatingV2, setCreatingV2] = useState(false);
   // "New page" now defaults straight to the Zabely-cloned (section-model) editor -- `?new=1`
   // (the sidebar's own "New Page" quick-link) used to open the old flat-block picker; it opens
   // this one instead now, since a fresh page should always start from Zabely's own template set.
   const [creatingV2Picker, setCreatingV2Picker] = useState(searchParams.get('new') === '1');
-  const createV2 = async (content?: PageContent, title?: string, productId?: string) => {
+  const createV2 = async (content?: PageContent, title?: string, productId?: string, extra?: PickExtra) => {
     setCreatingV2(true);
     try {
-      const r = await fn('create', { title: title || 'নতুন পেজ', mode: 'builder2', tree: content || contentFromTemplate('blank') });
+      const r = await fn('create', { title: title || 'নতুন পেজ', mode: 'builder2', tree: content || contentFromTemplate('blank'), ...extra });
       // Zabely parity: its "New landing page" dialog lets you pick a product up front, in the same
       // screen as the name/template. This app's v2 pages support many products per page (managed in
       // the builder's own Products panel), so rather than narrowing that to one page-level field, an
@@ -163,7 +152,8 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const filtered = useMemo(() => {
     let pages: any[] = data?.pages || [];
     if (tab === 'published') pages = pages.filter((p) => p.status === 'published');
-    else if (tab === 'draft') pages = pages.filter((p) => p.status !== 'published');
+    else if (tab === 'draft') pages = pages.filter((p) => p.status === 'draft');
+    else if (tab === 'scheduled') pages = pages.filter((p) => p.status === 'scheduled');
     const needle = q.trim().toLowerCase();
     if (needle) pages = pages.filter((p) => p.title?.toLowerCase().includes(needle) || p.slug?.toLowerCase().includes(needle));
     return pages;
@@ -173,6 +163,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
     { key: 'all', label: 'All' },
     { key: 'published', label: 'Live' },
     { key: 'draft', label: 'Draft' },
+    { key: 'scheduled', label: 'Scheduled' },
     { key: 'trash', label: 'Trash' },
   ];
 
@@ -208,15 +199,9 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
       {creatingV2Picker && (
         <div className="space-y-2">
-          <TemplatePicker onPick={(content, title, productId) => createV2(content, title, productId)} busy={creatingV2} initialTpl={searchParams.get('tpl') || 'classic'} />
-          {isAdmin && (
-            <button type="button" className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => { setCreatingV2Picker(false); setCreating(true); }}>
-              অথবা পুরাতন ব্লক-এডিটর থেকে শুরু করুন (AI দিয়ে পেজ তৈরি করতে)
-            </button>
-          )}
+          <TemplatePicker onPick={(content, title, productId, extra) => createV2(content, title, productId, extra)} canUseAi={isAdmin} busy={creatingV2} initialTpl={searchParams.get('tpl') || 'classic'} />
         </div>
       )}
-      {creating && <LandingPageTemplatePicker onCreated={onCreated} showAiStart={isAdmin} />}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-1 overflow-x-auto rounded-md border p-0.5">
@@ -257,7 +242,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
                       a list than plain text, matching Zabely's live admin list. */}
                   {!isTrash && (
                     <Badge variant={p.status === 'published' ? 'default' : 'secondary'} className="shrink-0 px-1.5 py-0 text-[10px]">
-                      {p.status === 'published' ? 'Published' : 'Draft'}
+                      {p.status === 'published' ? 'Published' : p.status === 'scheduled' ? 'Scheduled' : 'Draft'}
                     </Badge>
                   )}
                 </div>

@@ -210,7 +210,7 @@ final class LandingPages
     {
         $page = self::find(self::s($b['id'] ?? null, 40));
         if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
-        $row = Writer::update('landing_pages', ['id' => $page->id], ['deleted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'status' => 'draft']);
+        $row = Writer::update('landing_pages', ['id' => $page->id], ['deleted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'status' => 'draft', 'publish_at' => null]);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
 
@@ -269,6 +269,20 @@ final class LandingPages
         return $n ? "{$slug}-{$n}" : $slug;
     }
 
+    /** A URL the editor typed: same character set the /lp/ route accepts. */
+    private static function cleanSlug(mixed $v): string
+    {
+        return mb_substr(trim(preg_replace('/[^a-z0-9]+/', '-', mb_strtolower(self::s($v, 200))), '-'), 0, 140);
+    }
+
+    /** Live = published, or scheduled and its time has come. Trashed pages are never live. */
+    private static function isLive(object $page): bool
+    {
+        if (! empty($page->deleted_at)) { return false; }
+        if ($page->status === 'published') { return true; }
+        return $page->status === 'scheduled' && ! empty($page->publish_at) && $page->publish_at <= now()->utc()->format('Y-m-d H:i:s');
+    }
+
     /** Server-side JSON size cap on a page's block tree, independent of/in addition to any client-side limit. */
     private const MAX_TREE_BYTES = 600 * 1024;
 
@@ -317,8 +331,10 @@ final class LandingPages
         $q = DB::table('landing_pages')->orderByDesc('created_at');
         if ($trash) { $q->whereNotNull('deleted_at'); } else { $q->whereNull('deleted_at'); }
         if (! $isStaff) { $q->where('owner_type', 'reseller')->where('owner_reseller_id', $reseller->id); }
-        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'mode', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at', 'views', 'tree']);
+        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'mode', 'combo_price', 'published_at', 'publish_at', 'deleted_at', 'created_at', 'updated_at', 'views', 'tree']);
         // `v2`: the page was made in the section (Zabely-style) editor, so it opens there even in "paste your own HTML" mode.
+        // A scheduled page whose time has passed is shown as published; `publish_at` is sent as UTC.
+        $pages = $pages->map(function ($p) { if ($p->status === 'scheduled' && self::isLive($p)) { $p->status = 'published'; } $p->publish_at = self::utcIso($p->publish_at); return $p; });
         $pages = $pages->map(function ($p) { $p->v2 = is_string($p->tree) && preg_match('/^\s*\{\s*"v"\s*:\s*2\b/', $p->tree) === 1; unset($p->tree); return $p; });
         $limit = null;
         if (! $isStaff) {
@@ -328,6 +344,11 @@ final class LandingPages
             $limit = $plan ? $plan->landing_page_limit : 0;
         }
         return FunctionContext::ok(['pages' => $pages->all(), 'is_premium' => $isStaff ? true : \App\Functions\ManageSubscriptions::isPremiumActive($reseller->id), 'landing_page_limit' => $limit, 'count' => $pages->count()]);
+    }
+
+    private static function utcIso(?string $v): ?string
+    {
+        return $v ? str_replace(' ', 'T', substr($v, 0, 19)).'Z' : null;
     }
 
     private static function get(array $b, bool $isStaff, ?object $reseller): array
@@ -344,6 +365,8 @@ final class LandingPages
         // load. publicGet() already decoded correctly; get() did not. Fixed to match.
         $page->tree = json_decode($page->tree ?? '[]', true) ?: [];
         $page->theme = json_decode($page->theme ?? 'null', true);
+        if ($page->status === 'scheduled' && self::isLive($page)) { $page->status = 'published'; }
+        $page->publish_at = self::utcIso($page->publish_at);
         return FunctionContext::ok(['page' => $page, 'products' => $products->all()]);
     }
 
@@ -361,10 +384,12 @@ final class LandingPages
         [$customHtml, $customCss] = self::sanitizeCustomCode($b['custom_html'] ?? null, $b['custom_css'] ?? null);
         if ($customHtml !== null && strlen($customHtml) > self::MAX_CUSTOM_HTML_BYTES) { return FunctionContext::fail('Custom HTML is too large'); }
         if ($customCss !== null && strlen($customCss) > self::MAX_CUSTOM_CSS_BYTES) { return FunctionContext::fail('Custom CSS is too large'); }
+        // An optional URL chosen in the "New page" screen; a taken or reserved one gets a number added.
+        $wanted = self::cleanSlug($b['slug'] ?? null);
         $row = Writer::insert('landing_pages', [
             'owner_type' => $isStaff ? 'admin' : 'reseller',
             'owner_reseller_id' => $isStaff ? null : $reseller->id,
-            'slug' => self::slugify($title),
+            'slug' => self::slugify($wanted !== '' ? $wanted : $title),
             'title' => $title,
             'status' => 'draft',
             'tree' => json_encode($b['tree'] ?? []),
@@ -411,6 +436,16 @@ final class LandingPages
             if ($t === '') { return FunctionContext::fail('Title is required'); }
             $changes['title'] = $t;
         }
+        if (array_key_exists('slug', $b) && self::s($b['slug'], 200) !== $page->slug) {
+            $slug = self::cleanSlug($b['slug']);
+            if ($slug === '') { return FunctionContext::fail('The URL needs English letters or numbers'); }
+            if ($slug !== $page->slug) {
+                if (in_array($slug, self::RESERVED_SLUGS, true) || DB::table('landing_pages')->where('slug', $slug)->where('id', '!=', $page->id)->exists()) {
+                    return FunctionContext::fail('This URL is already used. Choose another one.');
+                }
+                $changes['slug'] = $slug;
+            }
+        }
         if (array_key_exists('tree', $b)) { $changes['tree'] = json_encode($b['tree']); }
         if (array_key_exists('theme', $b)) { $changes['theme'] = $b['theme'] === null ? null : json_encode($b['theme']); }
         if (array_key_exists('combo_price', $b)) {
@@ -440,6 +475,13 @@ final class LandingPages
     {
         $page = self::find(self::s($b['id'] ?? null, 40));
         if (! $page || ! self::ownsPage($page, $isStaff, $reseller)) { return FunctionContext::fail('Not found', 404); }
+        // "Publish later": a future publish_at stores the page as 'scheduled'; it goes live by itself then.
+        $publishAt = null;
+        if ($status === 'published' && self::s($b['publish_at'] ?? null, 40) !== '') {
+            try { $at = \Illuminate\Support\Carbon::parse(self::s($b['publish_at'], 40))->utc(); } catch (\Throwable) { return FunctionContext::fail('That publish time is not valid'); }
+            if (! $at->isFuture()) { return FunctionContext::fail('Pick a publish time in the future'); }
+            $publishAt = $at->format('Y-m-d H:i:s');
+        }
         if ($status === 'published' && $page->owner_type === 'reseller') {
             // Re-check premium at publish time too — a page built while premium stays viewable if it
             // later lapses, but a lapsed reseller cannot (re)publish new/edited pages. See setProducts
@@ -450,7 +492,10 @@ final class LandingPages
         }
         $hasProducts = DB::table('landing_page_products')->where('landing_page_id', $page->id)->exists();
         if ($status === 'published' && ! $hasProducts) { return FunctionContext::fail('Attach at least one product before publishing'); }
-        $row = Writer::update('landing_pages', ['id' => $page->id], ['status' => $status, 'published_at' => $status === 'published' ? now()->utc()->format('Y-m-d H:i:s.u') : $page->published_at]);
+        $changes = $publishAt !== null
+            ? ['status' => 'scheduled', 'publish_at' => $publishAt]
+            : ['status' => $status, 'publish_at' => null, 'published_at' => $status === 'published' ? now()->utc()->format('Y-m-d H:i:s.u') : $page->published_at];
+        $row = Writer::update('landing_pages', ['id' => $page->id], $changes);
         return FunctionContext::ok(['success' => true, 'page' => $row]);
     }
 
@@ -502,12 +547,23 @@ final class LandingPages
         return ['inside_dhaka' => (float) ($r['inside_dhaka'] ?? 60), 'outside_dhaka' => (float) ($r['outside_dhaka'] ?? 120)];
     }
 
+    private static function canPreview(object $page, FunctionContext $c): bool
+    {
+        if (! $c->user) { return false; }
+        if ($c->isStaff()) { return $c->access()->hasPermission('landing.view'); }
+        $reseller = DB::table('resellers')->where('user_id', $c->user->getKey())->first();
+        return $reseller && $reseller->status === 'approved' && self::ownsPage($page, false, $reseller);
+    }
+
     public static function publicGet(array $b, FunctionContext $c): array
     {
         $slug = self::s($b['slug'] ?? null, 150);
         if ($slug === '') { return FunctionContext::fail('Not found', 404); }
-        $page = DB::table('landing_pages')->where('slug', $slug)->where('status', 'published')->whereNull('deleted_at')->first();
+        $page = DB::table('landing_pages')->where('slug', $slug)->whereNull('deleted_at')->first();
         if (! $page) { return FunctionContext::fail('Not found', 404); }
+        // A page that is not live yet is visible only to the people who can edit it ("View" in the editor).
+        $live = self::isLive($page);
+        if (! $live && ! self::canPreview($page, $c)) { return FunctionContext::fail('Not found', 404); }
         // A premium reseller's page is paused (treated as not-found publicly) the moment their
         // subscription lapses — the conservative choice: existing orders/links stop working rather
         // than silently keep serving a benefit the reseller no longer pays for. Admin pages are
@@ -515,14 +571,14 @@ final class LandingPages
         if ($page->owner_type === 'reseller' && ! \App\Functions\ManageSubscriptions::isPremiumActive($page->owner_reseller_id)) {
             return FunctionContext::fail('This page is currently unavailable', 404);
         }
-        $v = self::resolveVariant($page, $c, self::s($b['ab'] ?? null, 10));
+        $v = self::resolveVariant($page, $c, $live ? self::s($b['ab'] ?? null, 10) : 'off');
         $render = $v['page'];
         // Once-per-session view counting (spec requirement): the very first load of a session is
         // either this call itself (API-only client) or LandingPageSeoController's server-render call
         // (bootstrap-embedding client) — either way, exactly one call counts. The frontend passes
         // count_view:false for any same-session re-fetch of a page it has already counted (e.g. a
         // React Query refetch after window refocus), so a reload-heavy visitor isn't counted twice.
-        if (($b['count_view'] ?? true)) { self::trackView($page->id, $v['variant']); }
+        if ($live && ($b['count_view'] ?? true)) { self::trackView($page->id, $v['variant']); }
         $products = DB::table('landing_page_products as lpp')->join('products as p', 'p.id', '=', 'lpp.product_id')
             ->where('lpp.landing_page_id', $render->id)->where('p.is_active', true)->orderBy('lpp.sort_order')
             ->get(['p.id', 'p.name_en', 'p.slug', 'p.price', 'p.compare_price', 'lpp.quantity', 'lpp.display_price']);
@@ -551,6 +607,7 @@ final class LandingPages
                 'og_image' => $render->og_image, 'noindex' => (bool) $render->noindex,
                 'mode' => $render->mode ?? 'builder', 'custom_html' => $render->custom_html,
                 'custom_css' => $render->custom_css,
+                'live' => $live,
             ],
             'products' => $products->values()->all(),
             // Site-wide defaults (sticky order bar, floating WhatsApp/Call buttons, auto pixel events,
@@ -573,8 +630,8 @@ final class LandingPages
     private static function checkout(array $b, FunctionContext $c): array
     {
         $slug = self::s($b['slug'] ?? null, 150);
-        $page = DB::table('landing_pages')->where('slug', $slug)->where('status', 'published')->first();
-        if (! $page) { return FunctionContext::fail('This page is no longer available', 404); }
+        $page = DB::table('landing_pages')->where('slug', $slug)->first();
+        if (! $page || ! self::isLive($page)) { return FunctionContext::fail('This page is no longer available', 404); }
         $reseller = null;
         if ($page->owner_type === 'reseller') {
             if (! \App\Functions\ManageSubscriptions::isPremiumActive($page->owner_reseller_id)) { return FunctionContext::fail('This page is currently unavailable', 404); }
@@ -750,7 +807,7 @@ final class LandingPages
             $delivered = (clone $q)->whereIn('status', ['delivered', 'partial_delivered'])->count();
             $revenue = (float) (clone $q)->whereNotIn('status', ['abandoned', 'cancelled'])->sum('total');
             $pages[] = [
-                'id' => $p->id, 'title' => $p->title, 'slug' => $p->slug, 'live' => $p->status === 'published', 'views' => $views,
+                'id' => $p->id, 'title' => $p->title, 'slug' => $p->slug, 'live' => self::isLive($p), 'views' => $views,
                 'orders' => $all, 'cancelled' => $cancelled, 'delivered' => $delivered, 'revenue' => round($revenue, 2),
                 'conversion' => $views > 0 ? round($all / $views * 100, 2) : null,
                 'template' => $p->template_id ? ($templates[$p->template_id] ?? null) : null,
