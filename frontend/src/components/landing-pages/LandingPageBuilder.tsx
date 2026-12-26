@@ -643,7 +643,7 @@ export function LandingPageBuilder({ pageId, isAdmin, onBack }: { pageId: string
         mode, custom_html: customHtml || null, custom_css: customCss || null,
       });
       await fn('set_products', { id: pageId, products: products.map((p, i) => ({ product_id: p.product_id, quantity: p.quantity, display_price: p.display_price, sort_order: i })) });
-      if (publish) { const r = await fn(publish); setStatus(r.page.status); }
+      if (publish) { const r = await fn(publish, { id: pageId }); setStatus(r.page.status); }
     } catch (e: any) {
       alert(e?.message || 'Could not save');
     } finally { setSaving(false); }

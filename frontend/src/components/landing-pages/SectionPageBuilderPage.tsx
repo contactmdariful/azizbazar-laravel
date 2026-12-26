@@ -3,6 +3,7 @@
 // v1 (Block[]) editor. A `builder2`-mode page stores its content in the SAME `tree` column as a
 // v1 page -- `mode` alone tells every reader (this page, LandingPagePublic.tsx, the Laravel
 // backend) which shape to expect (see LandingPages.php's VALID_MODES comment).
+import { functionError } from '@/lib/functionError';
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -21,14 +22,14 @@ interface SelectedProduct { product_id: string; name_en: string; price: number; 
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
-  if (error) throw error;
+  if (error) throw await functionError(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
 
 async function aiFn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-ai', { body: { action, ...body } });
-  if (error) throw error;
+  if (error) throw await functionError(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
@@ -146,7 +147,7 @@ export function SectionPageBuilderPage({ pageId, onBack }: { pageId: string; onB
         combo_price: comboPrice === '' ? null : Number(comboPrice),
       });
       await fn('set_products', { id: pageId, products: products.map((p, i) => ({ product_id: p.product_id, quantity: p.quantity, display_price: p.display_price, sort_order: i })) });
-      if (publish) { const r = await fn(publish); setStatus(r.page.status === 'published' ? 'published' : 'draft'); }
+      if (publish) { const r = await fn(publish, { id: pageId }); setStatus(r.page.status === 'published' ? 'published' : 'draft'); }
       toast.success('সেভ হয়েছে');
       refetch();
     } catch (e: any) {

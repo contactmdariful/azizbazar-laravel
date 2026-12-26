@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { functionError } from '@/lib/functionError';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -20,7 +21,7 @@ import type { SectionPageContent } from './sectionModel';
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
-  if (error) throw error;
+  if (error) throw await functionError(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }

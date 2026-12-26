@@ -213,6 +213,7 @@ describe('SectionPageBuilderPage -- Products panel + publish audit', () => {
     fireEvent.change(screen.getByText('+ Add product…').closest('select')!, { target: { value: 'prod-1' } });
     fireEvent.click(screen.getByText('Publish'));
     await waitFor(() => expect(invokeCalls.some((c) => c.fn === 'landing-pages' && c.body.action === 'publish')).toBe(true));
+    expect(invokeCalls.find((c) => c.body.action === 'publish')?.body.id).toBe('p1');
     (window.confirm as any).mockRestore();
   });
 });
