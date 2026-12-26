@@ -1,4 +1,4 @@
-# Deploy report 2026-12-26T20:17:11Z commit b69ff51
+# Deploy report 2026-12-26T20:31:22Z commit b187a79
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -7,7 +7,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Running migrations.  
 
-  2026_12_27_000002_zabely_finance_tables ...................... 149.80ms DONE
+  2026_12_27_000003_zabely_product_fields ....................... 44.53ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -18,7 +18,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Events cached successfully.  
 
-MIGRATIONS: 114 ran
+MIGRATIONS: 115 ran
 CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
