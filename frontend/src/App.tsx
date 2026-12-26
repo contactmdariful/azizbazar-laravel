@@ -83,6 +83,7 @@ const AdminLogin = lazyRetry(() => import("./pages/admin/Login"));
 const AdminResetPassword = lazyRetry(() => import("./pages/admin/ResetPassword"));
 const AdminDashboard = lazyRetry(() => import("./pages/admin/Dashboard"));
 const AdminProducts = lazyRetry(() => import("./pages/admin/Products"));
+const AdminProductEditor = lazyRetry(() => import("./pages/admin/ProductEditor"));
 const AdminOrders = lazyRetry(() => import("./pages/admin/Orders"));
 const AdminCustomers = lazyRetry(() => import("./pages/admin/Customers"));
 const AdminBanners = lazyRetry(() => import("./pages/admin/Banners"));
@@ -223,6 +224,8 @@ const App = () => (
                         </ProtectedRoute>
                       }
                     />
+                    <Route path="/admin/products/new" element={<ProtectedRoute><AdminProductEditor /></ProtectedRoute>} />
+                    <Route path="/admin/products/:id/edit" element={<ProtectedRoute><AdminProductEditor /></ProtectedRoute>} />
                     <Route
                       path="/admin/orders"
                       element={
@@ -282,7 +285,6 @@ const App = () => (
                       }
                     />
                     <Route path="/admin/profile" element={<Navigate to="/admin/my-profile" replace />} />
-                    <Route path="/admin/products/new" element={<Navigate to="/admin/products" replace />} />
                     <Route path="/admin/landing-pages/settings" element={<Navigate to="/admin/landing-pages/ai-settings" replace />} />
                     <Route path="/admin/couriers" element={<Navigate to="/admin/settings?tab=couriers" replace />} />
                     <Route path="/admin/webhook-logs" element={<Navigate to="/admin/settings?tab=webhook-logs" replace />} />

@@ -254,7 +254,7 @@ final class ManageResellers
                 $o = Writer::insert('orders', $row);
                 foreach ($lines as $l) {
                     DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o['id'], 'product_id' => $l['p']->id, 'product_name' => $l['p']->name_en, 'product_price' => $l['rp'], 'quantity' => $l['qty'],
-                        'size' => $l['size'], 'color' => $l['color'], 'total' => $l['rp'] * $l['qty'], 'cost_price' => $l['p']->cost_price ?? null]);
+                        'size' => $l['size'], 'color' => $l['color'], 'total' => $l['rp'] * $l['qty'], 'cost_price' => $l['p']->cost_price ?? null, 'extra_cost' => $l['p']->extra_cost ?? null]);
                     if ($l['variant']) {
                         $cur = DB::table('product_variants')->where('id', $l['variant']->id)->lockForUpdate()->first();
                         Writer::update('product_variants', ['id' => $cur->id], ['stock' => max(0, $cur->stock - $l['qty'])]);

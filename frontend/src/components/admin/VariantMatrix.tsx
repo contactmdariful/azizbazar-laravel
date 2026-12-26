@@ -3,8 +3,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
 import { useColors } from '@/hooks/useColors';
-import { Loader2, Package, Palette } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { Loader2, Package, Palette, ImagePlus, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { getOptimizedImageUrl } from '@/lib/imageUtils';
+import { PUBLIC_IMAGE_CACHE_CONTROL } from '@/lib/publicImageCache';
+import { prepareImageUpload } from '@/lib/prepareImageUpload';
 
 export interface VariantStock {
   sizeId: string | null;
@@ -13,6 +19,7 @@ export interface VariantStock {
   colorName: string | null;
   colorHex: string | null;
   stock: number;
+  imageUrl: string | null;
 }
 
 interface VariantMatrixProps {
@@ -26,6 +33,7 @@ const VariantMatrix = ({ variants, onChange }: VariantMatrixProps) => {
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [enableColors, setEnableColors] = useState(false);
   const [defaultStock, setDefaultStock] = useState(0);
+  const [uploadingFor, setUploadingFor] = useState<string | null>(null);
 
   // Initialize selections from existing variants
   useEffect(() => {
@@ -56,6 +64,7 @@ const VariantMatrix = ({ variants, onChange }: VariantMatrixProps) => {
           colorName: color?.name || null,
           colorHex: color?.hex_code || null,
           stock: existing?.stock || 0,
+          imageUrl: existing?.imageUrl || null,
         });
       });
     } else {
@@ -67,6 +76,7 @@ const VariantMatrix = ({ variants, onChange }: VariantMatrixProps) => {
         colorName: null,
         colorHex: null,
         stock: defaultStock,
+        imageUrl: null,
       });
     }
 
@@ -87,6 +97,45 @@ const VariantMatrix = ({ variants, onChange }: VariantMatrixProps) => {
     onChange(newVariants);
   };
 
+  const handleImageUpload = async (colorId: string, file: File) => {
+    setUploadingFor(colorId);
+    try {
+      const uploadImage = await prepareImageUpload(file);
+      const filePath = `variants/${colorId}-${Date.now()}.webp`;
+      const { error: uploadError } = await supabase.storage
+        .from('product-images')
+        .upload(filePath, uploadImage, { cacheControl: PUBLIC_IMAGE_CACHE_CONTROL, contentType: 'image/webp', upsert: true });
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('product-images')
+        .getPublicUrl(filePath);
+
+      const newVariants = variants.map(v => {
+        if (v.colorId === colorId) {
+          return { ...v, imageUrl: publicUrl };
+        }
+        return v;
+      });
+      onChange(newVariants);
+      toast.success('Image uploaded');
+    } catch (err: any) {
+      toast.error('Upload failed: ' + err.message);
+    } finally {
+      setUploadingFor(null);
+    }
+  };
+
+  const removeImage = (colorId: string) => {
+    const newVariants = variants.map(v => {
+      if (v.colorId === colorId) {
+        return { ...v, imageUrl: null };
+      }
+      return v;
+    });
+    onChange(newVariants);
+  };
+
   const toggleColor = (colorId: string) => {
     setSelectedColors(prev => 
       prev.includes(colorId) 
@@ -99,6 +148,11 @@ const VariantMatrix = ({ variants, onChange }: VariantMatrixProps) => {
     if (colorId === null) return defaultStock;
     const variant = variants.find(v => v.colorId === colorId);
     return variant?.stock || 0;
+  };
+
+  const getImageUrl = (colorId: string): string | null => {
+    const variant = variants.find(v => v.colorId === colorId);
+    return variant?.imageUrl || null;
   };
 
   const totalStock = enableColors && selectedColors.length > 0
@@ -165,10 +219,10 @@ const VariantMatrix = ({ variants, onChange }: VariantMatrixProps) => {
         </div>
       )}
 
-      {/* Stock Input */}
+      {/* Stock & Image Input */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <Label className="text-base font-semibold">Stock</Label>
+          <Label className="text-base font-semibold">Stock & Variant Images</Label>
           <Badge variant="outline" className="gap-1">
             <Package className="h-3 w-3" />
             Total: {totalStock}
@@ -176,25 +230,68 @@ const VariantMatrix = ({ variants, onChange }: VariantMatrixProps) => {
         </div>
         
         {enableColors && selectedColors.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {selectedColors.map(colorId => {
               const color = colors?.find(c => c.id === colorId);
+              const imageUrl = getImageUrl(colorId);
+              const isUploading = uploadingFor === colorId;
               return (
-                <div key={colorId} className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
+                <div key={colorId} className="p-3 rounded-lg border border-border space-y-2">
+                  <div className="flex items-center gap-2">
                     <span 
-                      className="w-4 h-4 rounded-full border border-border" 
+                      className="w-5 h-5 rounded-full border border-border" 
                       style={{ backgroundColor: color?.hex_code }}
                     />
-                    <Label className="text-xs font-medium">{color?.name}</Label>
+                    <Label className="text-sm font-semibold">{color?.name}</Label>
                   </div>
-                  <Input
-                    type="number"
-                    min="0"
-                    value={getStock(colorId)}
-                    onChange={(e) => updateStock(colorId, parseInt(e.target.value) || 0)}
-                    className="h-9 text-sm"
-                  />
+                  
+                  {/* Image upload area */}
+                  <div className="flex items-center gap-3">
+                    {imageUrl ? (
+                      <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-border">
+                        <img 
+                          src={getOptimizedImageUrl(imageUrl, 80)} 
+                          alt={color?.name || ''} 
+                          className="w-full h-full object-cover" 
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeImage(colorId)}
+                          className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full p-0.5"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="w-16 h-16 rounded-lg border-2 border-dashed border-border flex items-center justify-center cursor-pointer hover:border-primary/50 transition-colors">
+                        {isUploading ? (
+                          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                        ) : (
+                          <ImagePlus className="h-5 w-5 text-muted-foreground" />
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleImageUpload(colorId, file);
+                          }}
+                          disabled={isUploading}
+                        />
+                      </label>
+                    )}
+                    <div className="flex-1">
+                      <Label className="text-xs text-muted-foreground">Stock</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        value={getStock(colorId)}
+                        onChange={(e) => updateStock(colorId, parseInt(e.target.value) || 0)}
+                        className="h-9 text-sm"
+                      />
+                    </div>
+                  </div>
                 </div>
               );
             })}

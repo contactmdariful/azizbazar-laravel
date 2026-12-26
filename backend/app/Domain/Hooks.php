@@ -16,11 +16,33 @@ final class Hooks
             'orders' => $op === 'insert' ? self::ordersBeforeInsert($new) : ($op === 'update' ? self::ordersBeforeUpdate($old, $new) : self::ordersBeforeDelete($old)),
             'purchase_notification_settings', 'purchase_notification_entries' => $op !== 'delete' ? self::validatePurchaseNotification($table, $new) : null,
             'reseller_tutorials' => $op !== 'delete' ? self::validateTutorial($new) : null,
+            'order_items' => $op === 'insert' ? self::orderItemCosts($new) : null,
             'courier_tracking_events', 'inventory_movements' => $op !== 'insert' ? throw new DomainException('History records cannot be changed or deleted') : null,
             'order_events' => $op === 'update' || ($op === 'delete' && ($old['order_id'] ?? null) !== Ctx::get('app.purging_order'))
                 ? throw new DomainException('History records cannot be changed or deleted') : null,
             default => null,
         };
+    }
+
+    /**
+     * Purchase cost is staff-only, so the shop cannot read it. The cost snapshot on a new order line
+     * (cost_price, extra_cost) therefore comes from the product here, unless staff entered it themselves.
+     */
+    private static function orderItemCosts(array &$n): void
+    {
+        if (empty($n['product_id'])) {
+            return;
+        }
+        $staff = Ctx::access()->isStaff();
+        if ($staff && ($n['cost_price'] ?? null) !== null && array_key_exists('extra_cost', $n) && $n['extra_cost'] !== null) {
+            return;
+        }
+        $p = DB::table('products')->where('id', $n['product_id'])->first(['cost_price', 'extra_cost']);
+        if (! $p) {
+            return;
+        }
+        if (! $staff || ($n['cost_price'] ?? null) === null) { $n['cost_price'] = $p->cost_price; }
+        if (! $staff || ($n['extra_cost'] ?? null) === null) { $n['extra_cost'] = $p->extra_cost; }
     }
 
     public static function after(string $table, string $op, ?array $old, array $new): void

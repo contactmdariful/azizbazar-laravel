@@ -1,71 +1,134 @@
-import BogoSettings from '@/components/admin/BogoSettings';
-import { useState, useRef, useEffect } from 'react';
-import { isImageSizeOk, MAX_IMAGE_SIZE_KB } from "@/lib/file-size";
-import { MAX_PRODUCT_VIDEO_MB } from '@/lib/productVideo';
-import { makeMainImage, sortProductImages } from '@/lib/productImages';
+import { useState, useRef, useEffect, useMemo, lazy, Suspense } from 'react';
+import { adminThumbUrl } from '@/lib/adminThumb';
+import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/activityLogger';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import RichTextEditor from './RichTextEditor';
-import { sanitizeDescriptionHtml } from '@/lib/richDescriptionSanitize';
+import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Plus, X, Upload, Image as ImageIcon, Trash2, FolderOpen, Video, Star } from 'lucide-react';
+import { format } from '@/lib/bdDate';
+import { Loader2, Plus, X, Upload, Image as ImageIcon, Trash2, FolderOpen, ArrowLeft, ExternalLink, Star, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
 import { ProductWithDetails, Category } from '@/types/database';
 import MediaLibraryModal from './MediaLibraryModal';
 import VariantMatrix, { VariantStock } from './VariantMatrix';
-import { useProductVariants, useSaveProductVariants } from '@/hooks/useProductVariants';
-import { useProductSpecifications, useSaveProductSpecifications, ProductSpec } from '@/hooks/useProductSpecifications';
+import { saveProductRelations } from '@/lib/adminProductSave';
+import { PUBLIC_IMAGE_CACHE_CONTROL } from '@/lib/publicImageCache';
+import { prepareImageUpload } from '@/lib/prepareImageUpload';
 import { useActiveBrands, useCreateBrand } from '@/hooks/useBrands';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 
+// TipTap is heavy; load it only when the product form opens (never on the storefront).
+const ProductDescriptionEditor = lazy(() => import('./description/ProductDescriptionEditor'));
+import { descriptionHtmlUpdate } from '@/lib/richDescription';
+import { productFormSnapshot } from '@/lib/productFormSnapshot';
+import { normalizeTiers } from '@/lib/quantityTiers';
+import type { Json } from '@/integrations/supabase/types';
+import { CrossSellPicker, QuantityTiersEditor } from './ProductOffersFields';
+import BogoSettings from '@/components/admin/BogoSettings';
+
+/**
+ * Zabely's product-page extras (short description, key benefits, warranty & offer timer, FAQ,
+ * quantity price tiers, cross-sell). They show on the shop's product page and change prices at
+ * checkout, which Aziz Bazar's shop does not read yet, so they stay hidden until it does.
+ */
+const SHOP_EXTRAS = false;
+
 interface ProductFormProps {
   product?: ProductWithDetails | null;
-  onSuccess: () => void;
+  /** Called after a successful save with the product id and whether it was created. */
+  onSuccess: (productId: string, created: boolean) => void;
+  /** 'page' adds the top action bar (Back, Active, View, Save) and unsaved-change guards. */
+  variant?: 'dialog' | 'page';
+  /** Page mode: where "Back" goes. */
+  backTo?: string;
 }
 
-const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
-  const [formData, setFormData] = useState({
+function initialFormData(product?: ProductWithDetails | null) {
+  return {
     name_en: product?.name_en || '',
     slug: product?.slug || '',
     description_en: product?.description_en || '',
+    // Aziz Bazar's shop shows description_en (HTML); the editor writes there.
+    description_html: product?.description_en || '',
+    short_description: product?.short_description || '',
     price: product?.price?.toString() || '',
     compare_price: product?.compare_price?.toString() || '',
     cost_price: product?.cost_price?.toString() || '',
+    extra_cost: product?.extra_cost?.toString() || '',
     sku: product?.sku || '',
     video_url: product?.video_url || '',
     is_active: product?.is_active ?? true,
     is_featured: product?.is_featured ?? false,
     free_delivery: product?.free_delivery ?? false,
-    bogo_enabled: (product as any)?.bogo_enabled ?? false,
-    bogo_free_product_id: (product as any)?.bogo_free_product_id || '',
-    bogo_ends_at: (product as any)?.bogo_ends_at ? String((product as any).bogo_ends_at).slice(0,10) : '',
+    bogo_enabled: product?.bogo_enabled ?? false,
+    bogo_free_product_id: product?.bogo_free_product_id || '',
+    bogo_ends_at: product?.bogo_ends_at ? String(product.bogo_ends_at).slice(0, 10) : '',
     brand_id: product?.brand_id || '',
+    // Dhaka wall time for <input type="datetime-local">.
+    offer_ends_at: product?.offer_ends_at ? format(new Date(product.offer_ends_at), "yyyy-MM-dd'T'HH:mm") : '',
+    warranty_text: product?.warranty_text || '',
+    warranty_terms: product?.warranty_terms || '',
+    faqs: (product?.faqs || []).map((f) => ({ q: f.q || '', a: f.a || '' })),
+    highlights: (product?.highlights || []).join('\n'),
+    quantity_tiers: (product?.quantity_tiers || []).map((t) => ({ qty: String(t.qty), price: String(t.price) })),
+    cross_sell_ids: product?.cross_sell_ids || [],
+  };
+}
+
+function snapshotFromProduct(product?: ProductWithDetails | null): string {
+  return productFormSnapshot({
+    form: initialFormData(product),
+    simpleStock: product?.variants?.find(v => !v.size_id && !v.color_id)?.stock?.toString() || '0',
+    variants: (product?.variants || []).map(v => ({ sizeId: v.size_id, colorId: v.color_id, stock: v.stock, imageUrl: v.image_url || null })),
+    specs: (product?.specifications || []).map(s => ({ spec_key: s.spec_key, spec_value: s.spec_value })),
+    categories: product?.categories?.map((c) => c.id) || [],
+    images: product?.images?.map((i) => ({ url: i.image_url, alt: i.alt_text || '' })) || [],
   });
+}
+
+/** A folded part of the product form: its title and a short status show; the fields open on click. */
+function Fold({ title, meta, children }: { title: string; meta: string; children: React.ReactNode }) {
+  return (
+    <details className="group py-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-sm font-semibold font-bangla">
+        <span>{title} <span className="font-normal text-muted-foreground">· {meta}</span></span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
+      </summary>
+      <div className="space-y-4 pt-3">{children}</div>
+    </details>
+  );
+}
+
+const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/products' }: ProductFormProps) => {
+  const [formData, setFormData] = useState(() => initialFormData(product));
+  const [formInstance] = useState(() => Math.random().toString(36).slice(2, 8));
+
+  // Aziz Bazar: reseller price for this product (product_reseller_prices).
+  const [resellerPrice, setResellerPrice] = useState('');
+  const [suggestedSellingPrice, setSuggestedSellingPrice] = useState('');
+  const [savedReseller, setSavedReseller] = useState('|');
+  useEffect(() => {
+    if (!product?.id) return;
+    supabase.from('product_reseller_prices').select('reseller_price, suggested_selling_price').eq('product_id', product.id).maybeSingle()
+      .then(({ data }) => {
+        const rp = data ? String(data.reseller_price) : '';
+        const sp = data?.suggested_selling_price != null ? String(data.suggested_selling_price) : '';
+        setResellerPrice(rp); setSuggestedSellingPrice(sp); setSavedReseller(`${rp}|${sp}`);
+      });
+  }, [product?.id]);
 
   // Calculate profit margin
   const sellingPrice = parseFloat(formData.price) || 0;
-  const costPrice = parseFloat(formData.cost_price) || 0;
+  const costPrice = (parseFloat(formData.cost_price) || 0) + (parseFloat(formData.extra_cost) || 0);
   const profitAmount = sellingPrice - costPrice;
   const profitMargin = sellingPrice > 0 ? (profitAmount / sellingPrice) * 100 : 0;
-
-  const [resellerPrice, setResellerPrice] = useState('');
-  const [suggestedSellingPrice, setSuggestedSellingPrice] = useState('');
-  useEffect(() => {
-    if (!product?.id) return;
-    (supabase as any).from('product_reseller_prices').select('reseller_price, suggested_selling_price')
-      .eq('product_id', product.id).maybeSingle()
-      .then(({ data }: any) => {
-        if (data) {
-          setResellerPrice(String(data.reseller_price));
-          setSuggestedSellingPrice(data.suggested_selling_price != null ? String(data.suggested_selling_price) : '');
-        }
-      });
-  }, [product?.id]);
 
   // Simple stock for products without variants
   const [simpleStock, setSimpleStock] = useState<string>(
@@ -74,13 +137,11 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
 
   // Variant state
   const [variants, setVariants] = useState<VariantStock[]>([]);
-  const { data: existingVariants } = useProductVariants(product?.id || '');
-  const saveVariantsMutation = useSaveProductVariants();
+  const existingVariants = product?.variants;
 
   // Specifications state
   const [specs, setSpecs] = useState<Array<{ spec_key: string; spec_value: string }>>([]);
-  const { data: existingSpecs } = useProductSpecifications(product?.id || '');
-  const saveSpecsMutation = useSaveProductSpecifications();
+  const existingSpecs = product?.specifications;
 
   // Initialize variants from existing product
   useEffect(() => {
@@ -92,6 +153,7 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
         colorName: v.color?.name || null,
         colorHex: v.color?.hex_code || null,
         stock: v.stock,
+        imageUrl: v.image_url || null,
       })));
     }
   }, [existingVariants]);
@@ -109,13 +171,28 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
 
   const [imageUrl, setImageUrl] = useState('');
   const [images, setImages] = useState<{ url: string; alt: string }[]>(
-    sortProductImages(product?.images || []).map((i) => ({ url: i.image_url, alt: i.alt_text || '' }))
+    product?.images?.map((i) => ({ url: i.image_url, alt: i.alt_text || '' })) || []
   );
   const [isUploading, setIsUploading] = useState(false);
   const [mediaLibraryOpen, setMediaLibraryOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { toast } = useToast();
+
+  // Unsaved-change tracking (page mode): compare against the loaded/saved product.
+  const currentSnapshot = productFormSnapshot({
+    form: formData, simpleStock, variants, specs, categories: selectedCategories, images,
+  });
+  const savedSnapshot = useRef<string | null>(null);
+  const productSnapshot = useMemo(() => snapshotFromProduct(product), [product]);
+  useEffect(() => { savedSnapshot.current = null; }, [productSnapshot]);
+  const dirty = currentSnapshot !== (savedSnapshot.current ?? productSnapshot) || `${resellerPrice}|${suggestedSellingPrice}` !== savedReseller;
+  useEffect(() => {
+    if (variant !== 'page' || !dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [variant, dirty]);
   const queryClient = useQueryClient();
 
   const { data: activeBrands } = useActiveBrands();
@@ -164,7 +241,8 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
     if (excludeId) {
       query = query.neq('id', excludeId);
     }
-    const { data } = await query.maybeSingle();
+    const { data, error } = await query.maybeSingle();
+    if (error) throw error;
     return !!data;
   };
 
@@ -178,7 +256,7 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
       let slug = formData.slug || generateSlug(formData.name_en);
       
       // Check if slug exists and make it unique if needed
-      const slugExists = await checkSlugExists(slug, product?.id);
+      const slugExists = slug !== product?.slug && await checkSlugExists(slug, product?.id);
       if (slugExists) {
         slug = generateSlug(formData.name_en, true);
       }
@@ -186,10 +264,15 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
       const productData = {
         name_en: formData.name_en,
         slug,
-        description_en: formData.description_en ? sanitizeDescriptionHtml(formData.description_en) : null,
+        // Sanitized editor HTML goes to description_en (what the shop shows); unchanged text is not rewritten.
+        ...(() => {
+          const d = descriptionHtmlUpdate(formData.description_html, product?.description_en);
+          return 'description_html' in d ? { description_en: d.description_html } : {};
+        })(),
         price: parseFloat(formData.price),
         compare_price: formData.compare_price ? parseFloat(formData.compare_price) : null,
         cost_price: formData.cost_price ? parseFloat(formData.cost_price) : 0,
+        extra_cost: formData.extra_cost ? parseFloat(formData.extra_cost) : 0,
         sku: formData.sku || null,
         video_url: formData.video_url || null,
         is_active: formData.is_active,
@@ -199,6 +282,17 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
         bogo_free_product_id: formData.bogo_free_product_id || null,
         bogo_ends_at: formData.bogo_ends_at ? new Date(formData.bogo_ends_at + 'T23:59:59').toISOString() : null,
         brand_id: formData.brand_id || null,
+        ...(SHOP_EXTRAS ? {
+        short_description: formData.short_description.trim() || null,
+        offer_ends_at: formData.offer_ends_at ? new Date(`${formData.offer_ends_at}:00+06:00`).toISOString() : null,
+        warranty_text: formData.warranty_text.trim() || null,
+        warranty_terms: formData.warranty_terms.trim() || null,
+        faqs: formData.faqs.map((f) => ({ q: f.q.trim(), a: f.a.trim() })).filter((f) => f.q && f.a),
+        highlights: formData.highlights.split('\n').map((h) => h.trim()).filter(Boolean).slice(0, 8),
+        quantity_tiers: normalizeTiers(formData.quantity_tiers.map((t) => ({ qty: Number(t.qty), price: Number(t.price) })))
+          .filter((t) => t.price < (parseFloat(formData.price) || Infinity)) as unknown as Json,
+        cross_sell_ids: formData.cross_sell_ids.filter((x) => x !== product?.id).slice(0, 6),
+        } : {}),
       };
 
       let productId = product?.id;
@@ -213,93 +307,48 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
         const { data, error } = await supabase
           .from('products')
           .insert(productData)
-          .select()
+          .select('id')
           .single();
         if (error) throw error;
         productId = data.id;
       }
 
-      // Save variants or simple stock
-      const hasVariants = variants.length > 0;
-      if (hasVariants) {
-        // Save variants using the mutation
-        await saveVariantsMutation.mutateAsync({
-          productId: productId!,
-          variants: variants.map(v => ({
-            size_id: v.sizeId,
-            color_id: v.colorId,
-            stock: v.stock,
-          })),
-        });
-      } else {
-        // Simple stock lives on a single size/colour-less variant, updated in place
-        const stockVal = parseInt(simpleStock) || 0;
-        await saveVariantsMutation.mutateAsync({
-          productId: productId!,
-          variants: [{ size_id: null, color_id: null, stock: stockVal }],
-        });
-      }
-
-      // Save reseller price (+ optional suggested selling price shown to resellers as a reference only)
+      if (!productId) throw new Error('Product save returned no ID');
+      // Reseller price (+ optional suggested selling price shown to resellers as a reference only).
       if (resellerPrice.trim()) {
-        const { error: rpErr } = await (supabase as any).from('product_reseller_prices')
-          .upsert({
-            product_id: productId,
-            reseller_price: parseFloat(resellerPrice),
-            suggested_selling_price: suggestedSellingPrice.trim() ? parseFloat(suggestedSellingPrice) : null,
-          });
+        const { error: rpErr } = await supabase.from('product_reseller_prices').upsert({
+          product_id: productId,
+          reseller_price: parseFloat(resellerPrice),
+          suggested_selling_price: suggestedSellingPrice.trim() ? parseFloat(suggestedSellingPrice) : null,
+        });
         if (rpErr) throw rpErr;
       } else if (product) {
-        await (supabase as any).from('product_reseller_prices').delete().eq('product_id', productId);
+        const { error: rpErr } = await supabase.from('product_reseller_prices').delete().eq('product_id', productId);
+        if (rpErr) throw rpErr;
       }
-
-      // Save specifications
-      await saveSpecsMutation.mutateAsync({
-        productId: productId!,
-        specs: specs
-          .filter(s => s.spec_key.trim() && s.spec_value.trim())
-          .map((s, idx) => ({
-            spec_key: s.spec_key.trim(),
-            spec_value: s.spec_value.trim(),
-            sort_order: idx,
-          })),
+      await saveProductRelations(productId, product, {
+        variants: variants.length > 0 ? variants.map(v => ({ size_id: v.sizeId, color_id: v.colorId, stock: v.stock, image_url: v.imageUrl }))
+          : [{ size_id: null, color_id: null, stock: parseInt(simpleStock) || 0 }],
+        categories: selectedCategories,
+        images,
+        specs: specs.filter(s => s.spec_key.trim() && s.spec_value.trim()).map((s, sort_order) => ({ spec_key: s.spec_key.trim(), spec_value: s.spec_value.trim(), sort_order })),
       });
-
-      // Update categories
-      await supabase.from('product_categories').delete().eq('product_id', productId);
-      if (selectedCategories.length > 0) {
-        const { error: catError } = await supabase.from('product_categories').insert(
-          selectedCategories.map((catId) => ({
-            product_id: productId,
-            category_id: catId,
-          }))
-        );
-        if (catError) throw catError;
-      }
-
-      // Update images
-      const { error: deleteImagesError } = await supabase.from('product_images').delete().eq('product_id', productId);
-      if (deleteImagesError) throw deleteImagesError;
-      if (images.length > 0) {
-        const { error: imgError } = await supabase.from('product_images').insert(
-          images.map((img, idx) => ({
-            product_id: productId,
-            image_url: img.url,
-            alt_text: img.alt || null,
-            sort_order: idx,
-          }))
-        );
-        if (imgError) throw imgError;
-      }
+      return productId;
     },
-    onSuccess: () => {
+    onSuccess: (productId) => {
+      // Refetch in the background; the edit page keeps showing the form meanwhile.
+      queryClient.invalidateQueries({ queryKey: ['admin-product-detail', productId] });
+      savedSnapshot.current = currentSnapshot;
+      setSavedReseller(`${resellerPrice}|${suggestedSellingPrice}`);
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['product'] });
-      queryClient.invalidateQueries({ queryKey: ['product-delivery'] });
+      queryClient.invalidateQueries({ queryKey: ['product-variants', productId] });
+      queryClient.invalidateQueries({ queryKey: ['product-specifications', productId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
       toast({ title: product ? 'Product updated' : 'Product created' });
-      logActivity({ action: product ? 'update' : 'create', entityType: 'product', entityId: product?.id, details: { name: product?.name_en } });
-      onSuccess();
+      logActivity({ action: product ? 'update' : 'create', entityType: 'product', entityId: productId, details: { name: formData.name_en } });
+      onSuccess(productId, !product);
     },
     onError: (error) => {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
@@ -308,50 +357,23 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
 
   const handleAddImage = () => {
     if (imageUrl) {
-      setImages([...images, { url: imageUrl, alt: '' }]);
+      setImages((prev) => [...prev, { url: imageUrl, alt: '' }]);
       setImageUrl('');
     }
   };
 
-  const handleRemoveImage = (index: number) => {
-    setImages(images.filter((_, i) => i !== index));
+  const moveImage = (from: number, to: number) => {
+    setImages((prev) => {
+      if (from === to || from < 0 || to < 0 || from >= prev.length || to >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
   };
 
-  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
-  const videoInputRef = useRef<HTMLInputElement>(null);
-
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (videoInputRef.current) videoInputRef.current.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('video/')) {
-      toast({ title: 'Invalid file type', description: `${file.name} is not a video`, variant: 'destructive' });
-      return;
-    }
-    if (file.size > MAX_PRODUCT_VIDEO_MB * 1024 * 1024) {
-      toast({ title: 'Video too large', description: `Please keep the video under ${MAX_PRODUCT_VIDEO_MB} MB.`, variant: 'destructive' });
-      return;
-    }
-    setIsUploadingVideo(true);
-    try {
-      const ext = (file.name.split('.').pop() || 'mp4').toLowerCase();
-      const filePath = `videos/${Date.now()}-${Math.random().toString(36).substring(2)}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from('product-images')
-        .upload(filePath, file, { contentType: file.type });
-      if (uploadError) {
-        toast({ title: 'Video upload failed', description: uploadError.message, variant: 'destructive' });
-        return;
-      }
-      const { data } = supabase.storage.from('product-images').getPublicUrl(filePath);
-      setFormData((prev) => ({ ...prev, video_url: data.publicUrl }));
-      toast({ title: 'Video uploaded', description: 'The video keeps its original shape on the product page.' });
-    } catch (error) {
-      console.error('Error uploading video:', error);
-      toast({ title: 'Upload error', description: 'Failed to upload video', variant: 'destructive' });
-    } finally {
-      setIsUploadingVideo(false);
-    }
+  const handleRemoveImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -369,15 +391,19 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
           continue;
         }
 
-        if (!isImageSizeOk(file)) continue;
+        // Validate file size (5MB max)
+        if (file.size > 5 * 1024 * 1024) {
+          toast({ title: 'File too large', description: `${file.name} exceeds 5MB limit`, variant: 'destructive' });
+          continue;
+        }
 
-        const fileExt = file.name.split('.').pop();
-        const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+        const uploadImage = await prepareImageUpload(file);
+        const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.webp`;
         const filePath = `${fileName}`;
 
         const { error: uploadError } = await supabase.storage
           .from('product-images')
-          .upload(filePath, file);
+          .upload(filePath, uploadImage, { cacheControl: PUBLIC_IMAGE_CACHE_CONTROL, contentType: 'image/webp' });
 
         if (uploadError) {
           console.error('Upload error:', uploadError);
@@ -393,7 +419,7 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
       }
 
       if (newImages.length > 0) {
-        setImages([...images, ...newImages]);
+        setImages((prev) => [...prev, ...newImages]);
         toast({ title: 'Images uploaded', description: `${newImages.length} image(s) uploaded successfully` });
       }
     } catch (error) {
@@ -417,94 +443,216 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
 
   return (
     <form
+      data-form-instance={formInstance}
       onSubmit={(e) => {
         e.preventDefault();
         mutation.mutate();
       }}
       className="space-y-6"
     >
-      <div className="grid gap-4 md:grid-cols-2">
+      {variant === 'page' && (
+        <div className="-mx-3 border-b px-3 pb-3 sm:-mx-4 sm:px-4 lg:-mx-6 lg:px-6">
+          <div className="flex min-h-[3rem] flex-wrap items-center gap-2 sm:gap-3">
+            <Button type="button" variant="ghost" size="sm" asChild className="px-2">
+              <Link
+                to={backTo}
+                onClick={(e) => {
+                  if (dirty && !window.confirm('সেভ না করা পরিবর্তন আছে। তবুও ফিরে যাবেন?')) e.preventDefault();
+                }}
+              >
+                <ArrowLeft className="mr-1 h-4 w-4" /> Products
+              </Link>
+            </Button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold sm:text-base">{formData.name_en || (product ? 'Edit product' : 'New product')}</p>
+              <p className="text-xs text-muted-foreground">
+                {mutation.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : product ? 'All changes saved' : 'Not saved yet'}
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm" title="Active products are visible on the website">
+              <Switch
+                checked={formData.is_active}
+                onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, is_active: checked }))}
+                aria-label="Active on website"
+              />
+              <Badge variant={formData.is_active ? 'default' : 'secondary'} className="hidden sm:inline-flex">
+                {formData.is_active ? 'Active' : 'Draft'}
+              </Badge>
+            </label>
+            {product?.slug && product.is_active && (
+              <Button type="button" variant="outline" size="sm" asChild className="hidden sm:inline-flex">
+                <a href={`/product/${product.slug}`} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="mr-1 h-4 w-4" /> View
+                </a>
+              </Button>
+            )}
+            <Button type="submit" size="sm" disabled={mutation.isPending}>
+              {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {product ? (formData.is_active ? 'Update' : 'Save draft') : (formData.is_active ? 'Publish' : 'Save draft')}
+            </Button>
+          </div>
+        </div>
+      )}
+      {/* Two columns (owner's choice, design A): what the product is on the left, settings in small cards on the right. */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0 space-y-6">
+      <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-4" data-section="basics">
         <div className="space-y-2">
-          <Label htmlFor="name_en">Name *</Label>
-          <Input
+          <Label htmlFor="name_en" className="text-sm font-semibold">Product name *</Label>
+          <Textarea
             id="name_en"
+            rows={2}
             value={formData.name_en}
-            onChange={(e) => setFormData({ ...formData, name_en: e.target.value })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, name_en: e.target.value.replace(/\n/g, ' ') }))}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+            className="min-h-[4.5rem] resize-none text-lg font-semibold leading-snug sm:text-xl font-bangla"
             required
           />
+          <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+            <span className="font-bangla">The full name shows, nothing is cut off</span>
+            <span>{formData.name_en.length} characters</span>
+          </div>
         </div>
-      </div>
+      {SHOP_EXTRAS && <div className="space-y-2">
+        <Label htmlFor="short_description">Short Description (দামের নিচে দেখাবে, ঐচ্ছিক)</Label>
+        <Textarea
+          id="short_description"
+          rows={3}
+          placeholder="যেমন: মজবুত স্টিল ফ্রেম, সহজে ভাঁজ করা যায়..."
+          value={formData.short_description}
+          onChange={(e) => setFormData((prev) => ({ ...prev, short_description: e.target.value }))}
+        />
+        <p className="text-xs text-muted-foreground">খালি রাখলে প্রোডাক্ট পেজে কিছুই দেখাবে না</p>
+      </div>}
+      </section>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="slug">Slug</Label>
-          <Input
-            id="slug"
-            value={formData.slug}
-            onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-            placeholder="auto-generated-from-name"
-          />
-          {(formData.name_en || formData.slug) && (
-            <p className="text-xs text-muted-foreground">
-              URL: /product/<span className="font-medium text-foreground">{formData.slug || generateSlug(formData.name_en)}</span>
-            </p>
-          )}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="sku">SKU</Label>
-          <Input
-            id="sku"
-            value={formData.sku}
-            onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-          />
-        </div>
-      </div>
-
-      {/* Video URL */}
-      <div className="space-y-2">
-        <Label htmlFor="video_url">Video (Optional)</Label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            id="video_url"
-            placeholder="YouTube, Facebook, Vimeo link — or upload a video file"
-            value={formData.video_url}
-            onChange={(e) => setFormData({ ...formData, video_url: e.target.value })}
-          />
+      <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-4" data-section="media">
+        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-base font-semibold">Photos & video</h2><span className="text-xs text-muted-foreground font-bangla">First photo is the main one · drag to reorder</span></div>
+        
+        {/* File Upload */}
+        <div className="border-2 border-dashed rounded-lg p-4 hover:border-primary/50 transition-colors">
           <input
-            ref={videoInputRef}
+            ref={fileInputRef}
             type="file"
-            accept="video/mp4,video/webm,video/quicktime"
+            accept="image/*"
+            multiple
+            onChange={handleFileUpload}
             className="hidden"
-            onChange={handleVideoUpload}
+            id="image-upload"
           />
+          <label
+            htmlFor="image-upload"
+            className="flex flex-col items-center justify-center cursor-pointer gap-2"
+          >
+            {isUploading ? (
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            ) : (
+              <Upload className="h-8 w-8 text-muted-foreground" />
+            )}
+            <span className="text-sm text-muted-foreground">
+              {isUploading ? 'Uploading...' : 'Click or drag images here to upload'}
+            </span>
+            <span className="text-xs text-muted-foreground">Max 5MB per image • JPG, PNG, WebP</span>
+          </label>
+        </div>
+
+        {/* Media Library + URL Input */}
+        <div className="flex gap-2">
           <Button
             type="button"
             variant="outline"
-            className="shrink-0"
-            disabled={isUploadingVideo}
-            onClick={() => videoInputRef.current?.click()}
+            onClick={() => setMediaLibraryOpen(true)}
           >
-            {isUploadingVideo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Video className="mr-2 h-4 w-4" />}
-            {isUploadingVideo ? 'Uploading...' : 'Upload video'}
+            <FolderOpen className="h-4 w-4 mr-1" />
+            Media Library
+          </Button>
+          <Input
+            placeholder="Or add image URL"
+            value={imageUrl}
+            onChange={(e) => setImageUrl(e.target.value)}
+            className="flex-1"
+          />
+          <Button type="button" onClick={handleAddImage} size="icon" disabled={!imageUrl}>
+            <Plus className="h-4 w-4" />
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Square (1:1) video? Upload the file here, or post it on YouTube as a normal video — the YouTube Shorts app crops videos to tall 9:16. Max {MAX_PRODUCT_VIDEO_MB} MB.
-        </p>
-      </div>
-      <div className="space-y-2">
-        <Label>Description</Label>
-        <RichTextEditor
-          value={formData.description_en}
-          onChange={(val) => setFormData({ ...formData, description_en: val })}
-          placeholder="Write product description..."
-        />
-      </div>
 
-      {/* Pricing Section */}
-      <div className="space-y-4">
-        <Label className="text-base font-semibold">Pricing</Label>
-        <div className="grid gap-4 md:grid-cols-4">
+        <MediaLibraryModal
+          open={mediaLibraryOpen}
+          onOpenChange={setMediaLibraryOpen}
+          multiple
+          defaultBucket="product-images"
+          onSelect={(urls) => {
+            setImages((prev) => [...prev, ...urls.map((url) => ({ url, alt: '' }))]);
+          }}
+        />
+
+        {/* Image order: the first photo is the main one (product page, cards, cart, ads). Drag a photo, use the
+            arrows, or "Set as main" to change the order; it is saved with the product. */}
+        {images.length > 0 && (
+          <>
+            <p className="text-xs text-muted-foreground">প্রথম ছবিটাই মূল ছবি। টেনে সরান, তীর দিয়ে আগে-পিছে করুন, বা ★ দিয়ে মূল ছবি করুন। তারপর Update চাপুন।</p>
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6" data-image-order>
+              {images.map((img, idx) => (
+                <div
+                  key={`${img.url}-${idx}`}
+                  draggable
+                  onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }}
+                  onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                  onDrop={(e) => { e.preventDefault(); const from = Number(e.dataTransfer.getData('text/plain')); if (Number.isInteger(from)) moveImage(from, idx); }}
+                  className={`group relative overflow-hidden rounded-lg border-2 bg-muted ${idx === 0 ? 'border-primary' : 'border-border'}`}
+                  data-image-index={idx}
+                >
+                  <div className="aspect-square cursor-grab active:cursor-grabbing">
+                    <img src={adminThumbUrl(img.url, 160)} alt={img.alt || `Product image ${idx + 1}`} decoding="async" draggable={false} className="h-full w-full object-cover" />
+                  </div>
+                  <GripVertical className="absolute left-1 top-1 h-4 w-4 rounded bg-background/80 text-muted-foreground" aria-hidden />
+                  {idx === 0 ? (
+                    <span className="absolute bottom-9 left-1 rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">Main</span>
+                  ) : null}
+                  <Button type="button" variant="destructive" size="icon" className="absolute right-1 top-1 h-6 w-6" aria-label={`Remove image ${idx + 1}`} onClick={() => handleRemoveImage(idx)}>
+                    <X className="h-3 w-3" />
+                  </Button>
+                  <div className="flex items-center justify-between gap-1 border-t bg-background p-1">
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Move image ${idx + 1} earlier`} disabled={idx === 0} onClick={() => moveImage(idx, idx - 1)}>
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Set image ${idx + 1} as main`} title="Set as main" disabled={idx === 0} onClick={() => moveImage(idx, 0)}>
+                      <Star className={`h-4 w-4 ${idx === 0 ? 'fill-primary text-primary' : ''}`} />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Move image ${idx + 1} later`} disabled={idx === images.length - 1} onClick={() => moveImage(idx, idx + 1)}>
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {images.length === 0 && (
+          <div className="flex items-center justify-center p-8 border rounded-lg bg-muted/50">
+            <div className="text-center text-muted-foreground">
+              <ImageIcon className="h-8 w-8 mx-auto mb-2" />
+              <p className="text-sm">No images added yet</p>
+            </div>
+          </div>
+        )}
+      <div className="space-y-2">
+        <Label htmlFor="video_url">Video URL (Optional)</Label>
+        <Input
+          id="video_url"
+          placeholder="YouTube, Vimeo, or direct video URL"
+          value={formData.video_url}
+          onChange={(e) => setFormData((prev) => ({ ...prev, video_url: e.target.value }))}
+        />
+        <p className="text-xs text-muted-foreground">Supports: YouTube, Vimeo, or direct MP4/WebM URLs</p>
+      </div>
+      </section>
+
+      <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-4" data-section="price">
+        <h2 className="text-base font-semibold">Pricing</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-2">
             <Label htmlFor="cost_price">Cost Price (ক্রয় মূল্য) ৳</Label>
             <Input
@@ -514,8 +662,21 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
               step="0.01"
               placeholder="0.00"
               value={formData.cost_price}
-              onChange={(e) => setFormData({ ...formData, cost_price: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, cost_price: e.target.value }))}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="extra_cost">Packaging & other ৳</Label>
+            <Input
+              id="extra_cost"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              value={formData.extra_cost}
+              onChange={(e) => setFormData((prev) => ({ ...prev, extra_cost: e.target.value }))}
+            />
+            <p className="text-xs text-muted-foreground">Per piece, if not already in cost price</p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="price">Selling Price (বিক্রয় মূল্য) ৳ *</Label>
@@ -525,7 +686,7 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
               min="0"
               step="0.01"
               value={formData.price}
-              onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, price: e.target.value }))}
               required
             />
           </div>
@@ -537,7 +698,7 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
               min="0"
               step="0.01"
               value={formData.compare_price}
-              onChange={(e) => setFormData({ ...formData, compare_price: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, compare_price: e.target.value }))}
               className={formData.compare_price && formData.price && parseFloat(formData.compare_price) <= parseFloat(formData.price) ? 'border-destructive' : ''}
             />
             {formData.compare_price && formData.price && parseFloat(formData.compare_price) <= parseFloat(formData.price) && (
@@ -552,130 +713,212 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
             </div>
           </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="reseller_price">Reseller Price ৳</Label>
-            <Input
-              id="reseller_price"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Only approved resellers see this"
-              value={resellerPrice}
-              onChange={(e) => setResellerPrice(e.target.value)}
-            />
+            <Input id="reseller_price" type="number" min="0" step="0.01" placeholder="Only approved resellers see this"
+              value={resellerPrice} onChange={(e) => setResellerPrice(e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="suggested_selling_price">Suggested Selling Price ৳</Label>
-            <Input
-              id="suggested_selling_price"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Shown to resellers as a reference only"
-              value={suggestedSellingPrice}
-              onChange={(e) => setSuggestedSellingPrice(e.target.value)}
-            />
+            <Input id="suggested_selling_price" type="number" min="0" step="0.01" placeholder="Shown to resellers as a reference only"
+              value={suggestedSellingPrice} onChange={(e) => setSuggestedSellingPrice(e.target.value)} />
           </div>
         </div>
-      </div>
+      {SHOP_EXTRAS && <QuantityTiersEditor tiers={formData.quantity_tiers} basePrice={parseFloat(formData.price) || 0}
+          onChange={(update) => setFormData((prev) => ({ ...prev, quantity_tiers: update(prev.quantity_tiers) }))} />}
+      </section>
 
-      {/* Status Toggles */}
-      <div className="flex flex-wrap items-center gap-6">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="is_active"
-            checked={formData.is_active}
-            onCheckedChange={(checked) =>
-              setFormData({ ...formData, is_active: checked as boolean })
-            }
-          />
-          <Label htmlFor="is_active">Active</Label>
-        </div>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="is_featured"
-            checked={formData.is_featured}
-            onCheckedChange={(checked) =>
-              setFormData({ ...formData, is_featured: checked as boolean })
-            }
-          />
-          <Label htmlFor="is_featured">Featured</Label>
-        </div>
-        <div className="flex items-center gap-2">
-          <Checkbox id="free_delivery" checked={formData.free_delivery}
-            onCheckedChange={checked => setFormData({ ...formData, free_delivery: checked === true })} />
-          <Label htmlFor="free_delivery">Free Delivery</Label>
-        </div>
-      </div>
-
-      <BogoSettings
-        enabled={formData.bogo_enabled}
-        freeProductId={formData.bogo_free_product_id}
-        endsAt={formData.bogo_ends_at}
-        onChange={(v) => setFormData({ ...formData, ...v })}
-      />
-
-      {/* Brand */}
+      <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-3" data-section="description">
       <div className="space-y-2">
+        <Label>Description</Label>
+        <Suspense fallback={<div className="flex h-40 items-center justify-center rounded-md border"><Loader2 className="h-5 w-5 animate-spin" /></div>}>
+          <ProductDescriptionEditor
+            value={product?.description_en}
+            legacyHtml={product?.description_en}
+            productId={product?.id ?? null}
+            onChange={(html) => setFormData((prev) => ({ ...prev, description_html: html }))}
+          />
+        </Suspense>
+      </div>
+      </section>
+
+      {variants.length > 0 && (
+        <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-3" data-section="variants">
+          <h2 className="text-base font-semibold">Variants & stock</h2>
+          <VariantMatrix variants={variants} onChange={setVariants} />
+        </section>
+      )}
+
+      <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 divide-y !py-1" data-section="more">
+        {SHOP_EXTRAS && <>
+        <Fold title="Key benefits" meta={formData.highlights.trim() ? `${formData.highlights.split('\n').filter((l) => l.trim()).length} added` : 'empty'}>
+        <div className="space-y-1.5">
+          <Label htmlFor="highlights">Key benefits (one per line)</Label>
+          <Textarea id="highlights" rows={5} maxLength={1200} value={formData.highlights}
+            placeholder={'যেমন:\n১০০% স্টেইনলেস স্টিল, মরিচা ধরে না\n৪ লেয়ার, মোট প্রায় ১৬ জোড়া জুতা'}
+            onChange={(e) => setFormData((prev) => ({ ...prev, highlights: e.target.value }))} />
+          <p className="text-xs text-muted-foreground font-bangla">প্রতি লাইনে একটি সুবিধা (সর্বোচ্চ ৮টি)। দাম আর ভরসার লাইনের ঠিক নিচে দেখাবে। শুধু সত্যি তথ্য লিখুন।</p>
+        </div>
+        </Fold>
+        <Fold title="Warranty & offer timer" meta={formData.warranty_text || formData.offer_ends_at ? 'set' : 'not set'}>
+        <div className="space-y-1.5">
+          <Label htmlFor="offer_ends_at">Offer ends (optional)</Label>
+          <Input id="offer_ends_at" type="datetime-local" value={formData.offer_ends_at}
+            onChange={(e) => setFormData((prev) => ({ ...prev, offer_ends_at: e.target.value }))} className="max-w-xs" />
+          <p className="text-xs text-muted-foreground font-bangla">সময় দিলে পেজে "অফার শেষ হবে" কাউন্টডাউন দেখাবে। না দিলে "লিমিটেড অফার" লেখা দেখাবে না।</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="warranty_text">Warranty (one line)</Label>
+          <Input id="warranty_text" maxLength={200} value={formData.warranty_text} placeholder="যেমন: স্টিলে মরিচা ধরলে লাইফটাইম গ্যারান্টি"
+            onChange={(e) => setFormData((prev) => ({ ...prev, warranty_text: e.target.value }))} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="warranty_terms">Warranty conditions</Label>
+          <Textarea id="warranty_terms" rows={2} maxLength={1000} value={formData.warranty_terms} placeholder="যেমন: ঘরের ভিতরে স্বাভাবিক ব্যবহারে প্রযোজ্য; নোনা পানি বা বাইরে রাখলে প্রযোজ্য নয়"
+            onChange={(e) => setFormData((prev) => ({ ...prev, warranty_terms: e.target.value }))} />
+        </div>
+        </Fold>
+        <Fold title="FAQ" meta={formData.faqs.length ? `${formData.faqs.length} added` : 'empty'}>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label>Questions & answers (FAQ)</Label>
+            <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+              onClick={() => setFormData((prev) => ({ ...prev, faqs: [...prev.faqs, { q: '', a: '' }] }))}>
+              <Plus className="mr-1 h-3 w-3" />Add question
+            </Button>
+          </div>
+          {formData.faqs.length === 0 && <p className="text-xs text-muted-foreground font-bangla">যেমন: কত জোড়া জুতা রাখা যায়? জোড়া লাগাতে হয়?</p>}
+          {formData.faqs.map((f, i) => (
+            <div key={i} className="space-y-1.5 rounded-md border bg-muted/30 p-2">
+              <div className="flex gap-2">
+                <Input value={f.q} placeholder="প্রশ্ন" maxLength={200} aria-label={`Question ${i + 1}`}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, faqs: prev.faqs.map((x, j) => (j === i ? { ...x, q: e.target.value } : x)) }))} />
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove question ${i + 1}`}
+                  onClick={() => setFormData((prev) => ({ ...prev, faqs: prev.faqs.filter((_, j) => j !== i) }))}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <Textarea value={f.a} rows={2} placeholder="উত্তর" maxLength={1000} aria-label={`Answer ${i + 1}`}
+                onChange={(e) => setFormData((prev) => ({ ...prev, faqs: prev.faqs.map((x, j) => (j === i ? { ...x, a: e.target.value } : x)) }))} />
+            </div>
+          ))}
+        </div>
+        </Fold>
+        </>}
+        <Fold title="Specifications" meta={specs.length ? `${specs.length} added` : 'empty'}>
+      <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <Label>Brand</Label>
-          <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowQuickBrand(true)}>
-            <Plus className="h-3 w-3 mr-1" /> Quick Add
+          <p className="text-sm text-muted-foreground font-bangla">e.g. material, size, weight</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSpecs([...specs, { spec_key: '', spec_value: '' }])}
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            Add Spec
           </Button>
         </div>
-        <Select
-          value={formData.brand_id}
-          onValueChange={(value) => setFormData({ ...formData, brand_id: value === 'none' ? '' : value })}
-        >
-          <SelectTrigger className="max-w-xs">
-            <SelectValue placeholder="Select brand (optional)" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">No Brand</SelectItem>
-            {activeBrands?.map((brand) => (
-              <SelectItem key={brand.id} value={brand.id}>
-                {brand.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {/* Quick Add Brand Dialog */}
-        <Dialog open={showQuickBrand} onOpenChange={setShowQuickBrand}>
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle>Quick Add Brand</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <Label>Brand Name *</Label>
-                <Input value={quickBrandName} onChange={(e) => setQuickBrandName(e.target.value)} placeholder="e.g., Nike" />
+        {specs.length > 0 ? (
+          <div className="space-y-2">
+            {specs.map((spec, idx) => (
+              <div key={idx} className="flex gap-2 items-center">
+                <Input
+                  placeholder="Key (e.g., RAM, Display)"
+                  value={spec.spec_key}
+                  onChange={(e) => {
+                    const updated = [...specs];
+                    updated[idx] = { ...updated[idx], spec_key: e.target.value };
+                    setSpecs(updated);
+                  }}
+                  className="flex-1"
+                />
+                <Input
+                  placeholder="Value (e.g., 8GB, 6.7 inch OLED)"
+                  value={spec.spec_value}
+                  onChange={(e) => {
+                    const updated = [...specs];
+                    updated[idx] = { ...updated[idx], spec_value: e.target.value };
+                    setSpecs(updated);
+                  }}
+                  className="flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSpecs(specs.filter((_, i) => i !== idx))}
+                  className="shrink-0"
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
               </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => { setShowQuickBrand(false); setQuickBrandName(''); }}>Cancel</Button>
-              <Button disabled={!quickBrandName || createBrand.isPending} onClick={async () => {
-                const slug = quickBrandName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-                try {
-                  const result = await createBrand.mutateAsync({ name: quickBrandName, slug, logo_url: null, is_active: true, sort_order: 0 });
-                  setFormData(prev => ({ ...prev, brand_id: result.id }));
-                  toast({ title: 'Brand created' });
-                  setShowQuickBrand(false);
-                  setQuickBrandName('');
-                } catch (err: any) {
-                  toast({ title: 'Error', description: err.message, variant: 'destructive' });
-                }
-              }}>
-                {createBrand.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Create
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground border rounded-lg p-4 text-center">
+            No specifications added. Click "Add Spec" to add product specifications like RAM, Display, Battery, etc.
+          </p>
+        )}
+      </div>
+        </Fold>
+      </section>
+
+      <div className="flex justify-end gap-2">
+        <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {product ? 'Update Product' : 'Create Product'}
+        </Button>
+      </div>
       </div>
 
-      {/* Categories */}
+      <aside className="min-w-0 space-y-6">
+        <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-3" data-section="status">
+          <h2 className="text-base font-semibold">Status</h2>
+          <label className="flex items-center justify-between gap-3 text-sm" htmlFor="is_active">
+            <span>Visible on site (Active)</span>
+            <Switch id="is_active" checked={formData.is_active} onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, is_active: checked }))} />
+          </label>
+          <label className="flex items-center justify-between gap-3 text-sm" htmlFor="is_featured">
+            <span>Featured</span>
+            <Switch id="is_featured" checked={formData.is_featured} onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, is_featured: checked }))} />
+          </label>
+          <label className="flex items-center justify-between gap-3 text-sm" htmlFor="free_delivery">
+            <span className="font-bangla">Free delivery (inside & outside Dhaka)</span>
+            <Switch id="free_delivery" checked={formData.free_delivery} onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, free_delivery: checked }))} />
+          </label>
+        </section>
+
+        <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-3" data-section="bogo">
+          <BogoSettings
+            enabled={formData.bogo_enabled}
+            freeProductId={formData.bogo_free_product_id}
+            endsAt={formData.bogo_ends_at}
+            onChange={(v) => setFormData((prev) => ({ ...prev, ...v }))}
+          />
+        </section>
+
+        <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-3" data-section="stock">
+          <h2 className="text-base font-semibold">Stock</h2>
+          {variants.length === 0 ? (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="simple_stock">Stock quantity</Label>
+                <Input id="simple_stock" type="number" min="0" value={simpleStock} onChange={(e) => setSimpleStock(e.target.value)} placeholder="0" />
+              </div>
+              <Button type="button" variant="outline" size="sm" className="w-full border-dashed"
+                onClick={() => setVariants([{ sizeId: null, sizeName: null, colorId: null, colorName: null, colorHex: null, stock: 0, imageUrl: null }])}>
+                <Plus className="mr-1 h-4 w-4" />Add sizes / colors
+              </Button>
+            </>
+          ) : (
+            <p className="text-sm font-bangla">Total stock: <span className="font-semibold">{variants.reduce((n, v) => n + (Number(v.stock) || 0), 0)}</span> · {variants.length} variants (edit them on the left)</p>
+          )}
+        </section>
+
+        <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-5" data-section="organize">
+          <h2 className="text-base font-semibold">Categories & brand</h2>
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <Label>Categories</Label>
@@ -753,221 +996,103 @@ const ProductForm = ({ product, onSuccess }: ProductFormProps) => {
           </DialogContent>
         </Dialog>
       </div>
-
-      {/* Stock & Variants */}
       <div className="space-y-2">
-        <Label className="text-base font-semibold">Stock & Variants</Label>
-        {variants.length === 0 ? (
-          <div className="border rounded-lg p-4 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="simple_stock">Stock Quantity (স্টক সংখ্যা)</Label>
-              <Input
-                id="simple_stock"
-                type="number"
-                min="0"
-                value={simpleStock}
-                onChange={(e) => setSimpleStock(e.target.value)}
-                placeholder="0"
-                className="max-w-xs"
-              />
-              <p className="text-xs text-muted-foreground">
-                সাধারণ প্রোডাক্টের জন্য স্টক সংখ্যা দিন। ভ্যারিয়েন্ট (সাইজ/কালার) যোগ করতে নিচে ক্লিক করুন।
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setVariants([{ sizeId: null, sizeName: null, colorId: null, colorName: null, colorHex: null, stock: 0 }])}
-            >
-              <Plus className="h-4 w-4 mr-1" />
-              Add Color/Size Variants
-            </Button>
-          </div>
-        ) : (
-          <div className="border rounded-lg p-4">
-            <VariantMatrix variants={variants} onChange={setVariants} />
-          </div>
-        )}
-      </div>
-
-      {/* Product Specifications */}
-      <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <Label className="text-base font-semibold">Specifications</Label>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setSpecs([...specs, { spec_key: '', spec_value: '' }])}
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Add Spec
+          <Label>Brand</Label>
+          <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowQuickBrand(true)}>
+            <Plus className="h-3 w-3 mr-1" /> Quick Add
           </Button>
         </div>
-        {specs.length > 0 ? (
-          <div className="space-y-2">
-            {specs.map((spec, idx) => (
-              <div key={idx} className="flex gap-2 items-center">
-                <Input
-                  placeholder="Key (e.g., RAM, Display)"
-                  value={spec.spec_key}
-                  onChange={(e) => {
-                    const updated = [...specs];
-                    updated[idx] = { ...updated[idx], spec_key: e.target.value };
-                    setSpecs(updated);
-                  }}
-                  className="flex-1"
-                />
-                <Input
-                  placeholder="Value (e.g., 8GB, 6.7 inch OLED)"
-                  value={spec.spec_value}
-                  onChange={(e) => {
-                    const updated = [...specs];
-                    updated[idx] = { ...updated[idx], spec_value: e.target.value };
-                    setSpecs(updated);
-                  }}
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setSpecs(specs.filter((_, i) => i !== idx))}
-                  className="shrink-0"
-                >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
-              </div>
+        <Select
+          value={formData.brand_id}
+          onValueChange={(value) => setFormData((prev) => ({ ...prev, brand_id: value === 'none' ? '' : value }))}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="Select brand (optional)" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">No Brand</SelectItem>
+            {activeBrands?.map((brand) => (
+              <SelectItem key={brand.id} value={brand.id}>
+                {brand.name}
+              </SelectItem>
             ))}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground border rounded-lg p-4 text-center">
-            No specifications added. Click "Add Spec" to add product specifications like RAM, Display, Battery, etc.
-          </p>
-        )}
-      </div>
+          </SelectContent>
+        </Select>
 
-      {/* Images */}
-      <div className="space-y-4">
-        <Label>Product Images</Label>
-        
-        {/* File Upload */}
-        <div className="border-2 border-dashed rounded-lg p-4 hover:border-primary/50 transition-colors">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={handleFileUpload}
-            className="hidden"
-            id="image-upload"
-          />
-          <label
-            htmlFor="image-upload"
-            className="flex flex-col items-center justify-center cursor-pointer gap-2"
-          >
-            {isUploading ? (
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            ) : (
-              <Upload className="h-8 w-8 text-muted-foreground" />
-            )}
-            <span className="text-sm text-muted-foreground">
-              {isUploading ? 'Uploading...' : 'Click or drag images here to upload'}
-            </span>
-            <span className="text-xs text-muted-foreground">Max {MAX_IMAGE_SIZE_KB / 1024}MB per image • JPG, PNG, WebP</span>
-          </label>
-        </div>
-
-        {/* Media Library + URL Input */}
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setMediaLibraryOpen(true)}
-          >
-            <FolderOpen className="h-4 w-4 mr-1" />
-            Media Library
-          </Button>
-          <Input
-            placeholder="Or add image URL"
-            value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-            className="flex-1"
-          />
-          <Button type="button" onClick={handleAddImage} size="icon" disabled={!imageUrl}>
-            <Plus className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <MediaLibraryModal
-          open={mediaLibraryOpen}
-          onOpenChange={setMediaLibraryOpen}
-          multiple
-          defaultBucket="product-images"
-          onSelect={(urls) => {
-            setImages([...images, ...urls.map((url) => ({ url, alt: '' }))]);
-          }}
-        />
-
-        {/* Image Preview */}
-        {images.length > 0 && (
-          <div className="grid grid-cols-4 md:grid-cols-6 gap-2">
-            {images.map((img, idx) => (
-              <div key={idx} className="relative group aspect-square">
-                <img
-                  src={img.url}
-                  alt={img.alt || `Product image ${idx + 1}`}
-                  className="h-full w-full object-cover rounded-md"
-                />
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="icon"
-                  className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                  onClick={() => handleRemoveImage(idx)}
-                >
-                  <X className="h-3 w-3" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label={`Set image ${idx + 1} as main`}
-                  title={idx === 0 ? 'Main image' : 'Set as main image'}
-                  aria-pressed={idx === 0}
-                  disabled={mutation.isPending || isUploading}
-                  className="absolute top-1 left-1 h-7 w-7 rounded-md bg-background text-primary"
-                  onClick={() => setImages((current) => makeMainImage(current, idx))}
-                >
-                  <Star className={`h-4 w-4 ${idx === 0 ? 'fill-current' : ''}`} />
-                </Button>
-                {idx === 0 && (
-                  <span className="absolute bottom-1 left-1 text-xs bg-primary text-primary-foreground px-1 rounded">
-                    Main
-                  </span>
-                )}
+        {/* Quick Add Brand Dialog */}
+        <Dialog open={showQuickBrand} onOpenChange={setShowQuickBrand}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Quick Add Brand</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label>Brand Name *</Label>
+                <Input value={quickBrandName} onChange={(e) => setQuickBrandName(e.target.value)} placeholder="e.g., Nike" />
               </div>
-            ))}
-          </div>
-        )}
-
-        {images.length === 0 && (
-          <div className="flex items-center justify-center p-8 border rounded-lg bg-muted/50">
-            <div className="text-center text-muted-foreground">
-              <ImageIcon className="h-8 w-8 mx-auto mb-2" />
-              <p className="text-sm">No images added yet</p>
             </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setShowQuickBrand(false); setQuickBrandName(''); }}>Cancel</Button>
+              <Button disabled={!quickBrandName || createBrand.isPending} onClick={async () => {
+                const slug = quickBrandName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+                try {
+                  const result = await createBrand.mutateAsync({ name: quickBrandName, slug, logo_url: null, is_active: true, sort_order: 0 });
+                  setFormData(prev => ({ ...prev, brand_id: result.id }));
+                  toast({ title: 'Brand created' });
+                  setShowQuickBrand(false);
+                  setQuickBrandName('');
+                } catch (err: any) {
+                  toast({ title: 'Error', description: err.message, variant: 'destructive' });
+                }
+              }}>
+                {createBrand.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                Create
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+        </section>
+
+        {SHOP_EXTRAS && <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5" data-section="cross-sell">
+        <CrossSellPicker selected={formData.cross_sell_ids} excludeId={product?.id}
+          onChange={(update) => setFormData((prev) => ({ ...prev, cross_sell_ids: update(prev.cross_sell_ids) }))} />
+        </section>}
+
+        <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 space-y-3" data-section="seo">
+          <h2 className="text-base font-semibold">Link & Google preview</h2>
+          <div className="space-y-0.5 rounded-lg border bg-muted/30 p-3">
+            <p className="truncate text-xs text-green-700">{typeof window !== 'undefined' ? window.location.host : ''}/product/{formData.slug || generateSlug(formData.name_en) || '…'}</p>
+            <p className="line-clamp-2 text-base leading-snug text-[#1a0dab] font-bangla">{formData.name_en || 'Product name'}</p>
+            <p className="line-clamp-2 text-xs text-muted-foreground font-bangla">{(SHOP_EXTRAS && (formData.short_description || formData.highlights.split('\n').find((l) => l.trim()))) || formData.description_html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || 'Add a description to show it here.'}</p>
           </div>
-        )}
+        <div className="space-y-2">
+          <Label htmlFor="slug">Slug</Label>
+          <Input
+            id="slug"
+            value={formData.slug}
+            onChange={(e) => setFormData((prev) => ({ ...prev, slug: e.target.value }))}
+            placeholder="auto-generated-from-name"
+          />
+          {(formData.name_en || formData.slug) && (
+            <p className="text-xs text-muted-foreground">
+              URL: /product/<span className="font-medium text-foreground">{formData.slug || generateSlug(formData.name_en)}</span>
+            </p>
+          )}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="sku">SKU</Label>
+          <Input
+            id="sku"
+            value={formData.sku}
+            onChange={(e) => setFormData((prev) => ({ ...prev, sku: e.target.value }))}
+          />
+        </div>
+        </section>
+      </aside>
       </div>
 
-      <div className="flex justify-end gap-2">
-        <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {product ? 'Update Product' : 'Create Product'}
-        </Button>
-      </div>
     </form>
   );
 };

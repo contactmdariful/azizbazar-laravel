@@ -2331,6 +2331,7 @@
       "color_id": "uuid",
       "created_at": "datetime",
       "id": "uuid",
+      "image_url": "text",
       "product_id": "uuid",
       "size_id": "uuid",
       "sku_suffix": "text",
@@ -2370,6 +2371,7 @@
     ],
     "nullable": [
       "color_id",
+      "image_url",
       "size_id",
       "sku_suffix"
     ],
@@ -2387,18 +2389,27 @@
       "compare_price": "float",
       "cost_price": "float",
       "created_at": "datetime",
+      "cross_sell_ids": "json",
       "description_en": "text",
+      "description_html": "text",
       "extra_cost": "float",
+      "faqs": "json",
       "free_delivery": "bool",
+      "highlights": "json",
       "id": "uuid",
       "is_active": "bool",
       "is_featured": "bool",
       "name_en": "text",
+      "offer_ends_at": "datetime",
       "price": "float",
+      "quantity_tiers": "json",
+      "short_description": "text",
       "sku": "text",
       "slug": "text",
       "updated_at": "datetime",
-      "video_url": "text"
+      "video_url": "text",
+      "warranty_terms": "text",
+      "warranty_text": "text"
     },
     "fks": [
       {
@@ -2428,10 +2439,19 @@
       "brand_id",
       "compare_price",
       "cost_price",
+      "cross_sell_ids",
       "description_en",
+      "description_html",
       "extra_cost",
+      "faqs",
+      "highlights",
+      "offer_ends_at",
+      "quantity_tiers",
+      "short_description",
       "sku",
-      "video_url"
+      "video_url",
+      "warranty_terms",
+      "warranty_text"
     ],
     "pk": [
       "id"

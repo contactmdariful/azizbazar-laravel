@@ -207,8 +207,17 @@ class Query implements PromiseLike<any> {
   filter(c: string, op: string, v: unknown) { return this.f(c, op, v); }
   match(obj: Record<string, unknown>) { Object.entries(obj).forEach(([k, v]) => this.f(k, 'eq', v)); return this; }
   or(expr: string) { this.req.or.push(expr); return this; }
-  order(col: string, o?: { ascending?: boolean; nullsFirst?: boolean }) { this.req.order.push({ col, asc: o?.ascending !== false, nullsFirst: o?.nullsFirst ?? null }); return this; }
-  limit(n: number) { this.req.limit = n; return this; }
+  // referencedTable: order/limit the rows of an embedded relation (sent as "alias.col" / embedLimit[alias]).
+  order(col: string, o?: { ascending?: boolean; nullsFirst?: boolean; referencedTable?: string; foreignTable?: string }) {
+    const ref = o?.referencedTable ?? o?.foreignTable;
+    this.req.order.push({ col: ref ? `${ref}.${col}` : col, asc: o?.ascending !== false, nullsFirst: o?.nullsFirst ?? null });
+    return this;
+  }
+  limit(n: number, o?: { referencedTable?: string; foreignTable?: string }) {
+    const ref = o?.referencedTable ?? o?.foreignTable;
+    if (ref) (this.req.embedLimit ??= {})[ref] = n; else this.req.limit = n;
+    return this;
+  }
   range(a: number, b: number) { this.req.range = [a, b]; return this; }
   single() { this.req.single = 'single'; return this; }
   maybeSingle() { this.req.single = 'maybe'; return this; }

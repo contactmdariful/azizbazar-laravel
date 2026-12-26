@@ -105,7 +105,7 @@ final class Gateway
     // ---------------------------------------------------------------- filters
     private function col(string $table, string $col): string
     {
-        if (! preg_match('/^\w+$/', $col) || Schema::kind($table, $col) === null) {
+        if (! preg_match('/^\w+$/', $col) || Schema::kind($table, $col) === null || in_array($col, $this->hiddenFor($table), true)) {
             throw new GatewayException("column $table.$col does not exist", '42703');
         }
         return "$table.$col";
@@ -211,7 +211,9 @@ final class Gateway
                 return ['data' => null, 'count' => $count, 'error' => null];
             }
         }
-        foreach ((array) ($req['order'] ?? []) as $o) {
+        [$ownOrder, $embedOrder] = $this->splitFilters($node, (array) ($req['order'] ?? []));
+        $embedLimit = is_array($req['embedLimit'] ?? null) ? $req['embedLimit'] : [];
+        foreach ($ownOrder as $o) {
             $c = $this->col($table, $o['col']);
             $dir = ($o['asc'] ?? true) ? 'asc' : 'desc';
             $nullsFirst = $o['nullsFirst'] ?? null;
@@ -227,7 +229,7 @@ final class Gateway
         }
         $rows = $q->get()->map(fn ($r) => (array) $r)->all();
         $rows = array_map(fn ($r) => $this->castOut($table, $r), $rows);
-        $rows = $this->loadEmbeds($table, $rows, $node, $embedFilters);
+        $rows = $this->loadEmbeds($table, $rows, $node, $embedFilters, $embedOrder, $embedLimit);
         $rows = array_map(fn ($r) => $this->project($r, $node), $rows);
         return $this->shape($rows, $req, $count);
     }
@@ -309,7 +311,8 @@ final class Gateway
         return $cands[0];
     }
 
-    private function loadEmbeds(string $table, array $rows, array $node, array $embedFilters): array
+    /** @param array<string,list<array>> $embedOrder alias => order entries; @param array<string,int> $embedLimit "alias" or "alias.sub" => max rows per parent */
+    private function loadEmbeds(string $table, array $rows, array $node, array $embedFilters, array $embedOrder = [], array $embedLimit = []): array
     {
         foreach ($node['embeds'] as $e) {
             $rel = $this->relation($table, $e);
@@ -324,9 +327,23 @@ final class Gateway
                 foreach ($ownF as $f) {
                     $this->applyFilter($q, $child, $f['col'], $f['op'], $f['val'] ?? null, (bool) ($f['not'] ?? false));
                 }
+                [$ownO, $subO] = $this->splitFilters($e['node'], $embedOrder[$e['alias']] ?? []);
+                foreach ($ownO as $o) {
+                    $c = $this->col($child, $o['col']);
+                    if (($o['nullsFirst'] ?? null) !== null) {
+                        $q->orderByRaw("($c is null) " . ($o['nullsFirst'] ? 'desc' : 'asc'));
+                    }
+                    $q->orderBy($c, ($o['asc'] ?? true) ? 'asc' : 'desc');
+                }
+                $subLimit = [];
+                foreach ($embedLimit as $k => $n) {
+                    if (str_starts_with((string) $k, $e['alias'] . '.')) { $subLimit[substr((string) $k, strlen($e['alias']) + 1)] = $n; }
+                }
                 $crow = array_map(fn ($r) => $this->castOut($child, (array) $r), $q->get()->all());
-                $crow = $this->loadEmbeds($child, $crow, $e['node'], $subF);
+                $crow = $this->loadEmbeds($child, $crow, $e['node'], $subF, $subO, $subLimit);
+                $max = isset($embedLimit[$e['alias']]) ? max(0, (int) $embedLimit[$e['alias']]) : null;
                 foreach ($crow as $r) {
+                    if ($max !== null && count($byKey[$r[$rel['ccol']]] ?? []) >= $max) { continue; }
                     $byKey[$r[$rel['ccol']]][] = $r;
                 }
             }
@@ -370,8 +387,19 @@ final class Gateway
     }
 
     // ---------------------------------------------------------------- casting
+    /** Columns only staff may read or filter on (purchase cost). */
+    public const STAFF_COLUMNS = ['products' => ['cost_price', 'extra_cost'], 'order_items' => ['cost_price', 'extra_cost']];
+
+    private function hiddenFor(string $table): array
+    {
+        return isset(self::STAFF_COLUMNS[$table]) && ! $this->access->isStaff() ? self::STAFF_COLUMNS[$table] : [];
+    }
+
     public function castOut(string $table, array $row): array
     {
+        foreach ($this->hiddenFor($table) as $c) {
+            unset($row[$c]);
+        }
         $cols = Schema::table($table)['columns'];
         foreach ($row as $k => $v) {
             if ($v === null) {

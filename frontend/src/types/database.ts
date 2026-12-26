@@ -53,6 +53,22 @@ export interface Product {
   brand_id: string | null;
   created_at: string;
   updated_at: string;
+  /** Packaging & other cost per piece (staff only). */
+  extra_cost?: number | null;
+  /** Buy-one-get-one: the free product and until when. */
+  bogo_enabled?: boolean;
+  bogo_free_product_id?: string | null;
+  bogo_ends_at?: string | null;
+  /** Zabely product-page extras (saved; the shop does not show them yet). */
+  description_html?: string | null;
+  short_description?: string | null;
+  offer_ends_at?: string | null;
+  warranty_text?: string | null;
+  warranty_terms?: string | null;
+  faqs?: { q: string; a: string }[] | null;
+  highlights?: string[] | null;
+  quantity_tiers?: { qty: number; price: number }[] | null;
+  cross_sell_ids?: string[] | null;
 }
 
 export interface ProductImage {
@@ -88,6 +104,8 @@ export interface ProductVariant {
   color_id: string | null;
   stock: number;
   sku_suffix: string | null;
+  /** Photo for this size/colour (optional). */
+  image_url?: string | null;
   created_at: string;
   size?: Size | null;
   color?: Color | null;
