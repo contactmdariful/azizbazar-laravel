@@ -1,13 +1,11 @@
-# Deploy report 2026-12-26T21:05:07Z commit 872dc24
+# Deploy report 2026-12-26T21:17:22Z commit 3994cbb
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Running migrations.  
-
-  2026_12_27_000006_create_whatsapp_messages .................... 20.81ms DONE
+   INFO  Nothing to migrate.  
 
 
    INFO  Configuration cached successfully.  
