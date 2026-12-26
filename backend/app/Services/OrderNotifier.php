@@ -146,6 +146,10 @@ final class OrderNotifier
             $publicNew = $o && time() - strtotime($o->created_at . ' UTC') < 900 && $cnt === 0;
             if ($o && ! $publicNew && $cnt > 0) { return ['status' => 200, 'body' => ['message' => 'Already notified']]; }
         }
+        // WhatsApp copy of the order message (queued; independent of SMS and never throws).
+        if ($publicNew || $trusted) {
+            \App\Services\WhatsApp\WhatsAppOrders::notify($p + ['order_created' => $publicNew], $trusted || $publicNew);
+        }
         if (! $publicNew && ! $trusted) {
             return $status === 'pending' ? ['status' => 200, 'body' => ['message' => 'Skipped']] : ['status' => 401, 'body' => ['error' => 'Admin access required']];
         }

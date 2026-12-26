@@ -35,6 +35,7 @@ import GoogleAdsSettings from '@/components/admin/settings/tracking/GoogleAdsSet
 import GtmSettings from '@/components/admin/settings/tracking/GtmSettings';
 import TiktokSettings from '@/components/admin/settings/tracking/TiktokSettings';
 import UtmSettings from '@/components/admin/settings/tracking/UtmSettings';
+import WhatsAppSettings from '@/components/admin/settings/WhatsAppSettings';
 import OrderFinanceSettings from '@/components/admin/settings/OrderFinanceSettings';
 import { Json } from '@/integrations/supabase/types';
 import { generateCronSetupSql } from '@/hooks/useCronSetup';
@@ -1756,6 +1757,7 @@ const Settings = () => {
         {activeTab === 'gtm' && <GtmSettings />}
         {activeTab === 'tiktok' && <TiktokSettings />}
         {activeTab === 'utm' && <UtmSettings />}
+        {activeTab === 'whatsapp' && <WhatsAppSettings />}
 
         {/* Order Finance Tab */}
         {activeTab === 'order-finance' && <OrderFinanceSettings />}

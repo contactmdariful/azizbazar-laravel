@@ -39,6 +39,7 @@ class FunctionsController extends Controller
         'meta-capi' => \App\Functions\MetaCapiFn::class,
         'order-lock' => \App\Functions\OrderLock::class,
         'tiktok-events' => \App\Functions\TiktokEvents::class,
+        'whatsapp' => \App\Functions\WhatsAppAdmin::class,
     ];
 
     public function __invoke(Request $request, string $name, ?string $action = null): JsonResponse

@@ -13,3 +13,6 @@ Artisan::command('inspire', function () {
 \Illuminate\Support\Facades\Schedule::command('stock:alert')->dailyAt('09:00')->timezone('Asia/Dhaka');
 // Phase 6: remind resellers 3 days before a premium subscription expires, and expire lapsed ones.
 \Illuminate\Support\Facades\Schedule::command('subscription:renewal-check')->dailyAt('10:00')->timezone('Asia/Dhaka');
+// WhatsApp (Zabely parity): keep the connector running and send queued messages a few at a time.
+\Illuminate\Support\Facades\Schedule::call(fn () => \App\Services\WhatsApp\WhatsApp::watch())->everyMinute()->name('whatsapp-watch')->withoutOverlapping(10);
+\Illuminate\Support\Facades\Schedule::call(fn () => \App\Services\WhatsApp\WhatsApp::dispatchDue())->everyMinute()->name('whatsapp-dispatch')->withoutOverlapping(10);

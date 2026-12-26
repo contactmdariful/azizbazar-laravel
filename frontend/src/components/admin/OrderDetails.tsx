@@ -54,6 +54,7 @@ import { useSiteInfo } from '@/hooks/useSettings';
 import TrackingModal from './TrackingModal';
 import PrintableInvoice from './PrintableInvoice';
 import ShippingLabelButton from './ShippingLabelButton';
+import WhatsAppInvoiceModal from './WhatsAppInvoiceModal';
 import AddOrderItemModal from './AddOrderItemModal';
 import EditDiscountModal from './EditDiscountModal';
 import CustomerCourierRating from './CustomerCourierRating';
@@ -84,6 +85,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
   const [selectedCourier, setSelectedCourier] = useState<string>('');
   const [trackingModalOpen, setTrackingModalOpen] = useState(false);
   const [printModalOpen, setPrintModalOpen] = useState(!!autoOpenPrint);
+  const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
   const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
   const [addItemModalOpen, setAddItemModalOpen] = useState(false);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
@@ -778,6 +780,15 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setWhatsappModalOpen(true)}
+            className="border-green-600 text-green-700 hover:bg-green-50 hover:text-green-800 dark:hover:bg-green-950"
+          >
+            <MessageCircle className="mr-2 h-4 w-4" />
+            WhatsApp
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={handlePrint}
             disabled={isLoading || !orderItems?.length}
           >
@@ -1440,6 +1451,9 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* WhatsApp: send the invoice / a notice from the shop's linked WhatsApp, or open wa.me */}
+      <WhatsAppInvoiceModal order={order} open={whatsappModalOpen} onOpenChange={setWhatsappModalOpen} />
 
       {/* Add Item Modal */}
       <AddOrderItemModal

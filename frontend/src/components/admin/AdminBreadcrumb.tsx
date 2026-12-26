@@ -71,6 +71,7 @@ const settingsTabLabels: Record<string, { en: string; bn: string }> = {
   'fraud-check': { en: 'Fraud Check', bn: 'ফ্রড চেক' },
   'sms-logs': { en: 'SMS Logs', bn: 'এসএমএস লগ' },
   'webhook-logs': { en: 'Webhook Logs', bn: 'ওয়েবহুক লগ' },
+  'whatsapp': { en: 'WhatsApp', bn: 'হোয়াটসঅ্যাপ' },
 };
 
 // Common labels
