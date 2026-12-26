@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import ExtraPixels from './ExtraPixels';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Save, TestTube, Eye, EyeOff } from 'lucide-react';
 import { Json } from '@/integrations/supabase/types';
@@ -62,14 +63,16 @@ const MetaTrackingSettings = forwardRef<HTMLDivElement>((_, ref) => {
     mutationFn: async (cfg: MetaTrackingConfig) => {
       const { data: existing } = await supabase
         .from('site_settings')
-        .select('id')
+        .select('id, value')
         .eq('key', 'meta_tracking_config')
         .maybeSingle();
 
       if (existing) {
+        // The additional Pixels list is saved by its own card: keep the newest one.
+        const extra = ((existing.value || {}) as Record<string, unknown>).extra_pixels;
         const { error } = await supabase
           .from('site_settings')
-          .update({ value: cfg as unknown as Json })
+          .update({ value: { ...cfg, ...(extra !== undefined ? { extra_pixels: extra } : {}) } as unknown as Json })
           .eq('key', 'meta_tracking_config');
         if (error) throw error;
       } else {
@@ -301,6 +304,7 @@ const MetaTrackingSettings = forwardRef<HTMLDivElement>((_, ref) => {
           {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Save Meta Tracking Settings
         </Button>
+        <ExtraPixels mainPixel={config.pixel_id} />
       </CardContent>
     </Card>
   );

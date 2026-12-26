@@ -422,7 +422,7 @@ final class Gateway
     }
 
     /** Setting fields that are keys, tokens or passwords (an SMS API key, the Conversions API token, a payment key). */
-    public const SECRET_FIELD = '/(api_?key|access_?token|secret|password|passwd|private_?key|_token)$/i';
+    public const SECRET_FIELD = '/(api_?key|access_?token|secret|password|passwd|private_?key|(^|_)token)$/i';
 
     /** Visitors and resellers get public settings without any key / token / password in them. */
     public static function withoutSecrets(array $v): array

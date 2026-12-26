@@ -35,7 +35,7 @@ export const useMetaTracking = () => {
     setMetaConfig(config);
 
     if (config.browser_pixel_enabled && config.pixel_id) {
-      initMetaPixel(config.pixel_id);
+      initMetaPixel(config.pixel_id, undefined, config.extra_pixel_ids ?? []);
     }
 
     if (!advertisingAllowed() || !config.pixel_id || (!config.browser_pixel_enabled && !config.server_capi_enabled)) return;

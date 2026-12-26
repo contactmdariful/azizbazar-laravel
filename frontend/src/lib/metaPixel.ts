@@ -60,6 +60,8 @@ export interface MetaTrackingPublicConfig {
   debug_enabled: boolean;
   test_event_code?: string;
   site_url?: string;
+  /** Additional Pixels (Settings → Meta → Additional Pixels) that get every browser event too. */
+  extra_pixel_ids?: string[];
 }
 
 export interface TrackEventOptions {
@@ -151,7 +153,9 @@ function normalizeMatch(key: string, value: string): string {
   return v;
 }
 
-export function initMetaPixel(pixelId: string, advancedMatchingData?: Record<string, string>): void {
+let extraPixelIds: string[] = [];
+
+export function initMetaPixel(pixelId: string, advancedMatchingData?: Record<string, string>, extraIds: string[] = []): void {
   if (pixelInitialized || typeof window === 'undefined' || !advertisingAllowed()) return;
 
   const f = window;
@@ -187,6 +191,9 @@ export function initMetaPixel(pixelId: string, advancedMatchingData?: Record<str
   window.fbq('consent', 'grant');
   const matchData = matchingAllowed() ? advancedMatchingData || {} : {};
   window.fbq('init', pixelId, matchData, { agent: 'lovable' });
+  // Every later fbq('track') goes to all initialised Pixels, with the same eventID, so each deduplicates on its own.
+  extraPixelIds = extraIds.filter((id) => /^\d{5,30}$/.test(id) && id !== pixelId).slice(0, 5);
+  for (const id of extraPixelIds) window.fbq('init', id, matchData, { agent: 'lovable' });
   hasBrowserMatching = Object.keys(matchData).length > 0;
   pixelInitialized = true;
 }
@@ -211,6 +218,7 @@ export async function updateAdvancedMatching(userData: TrackEventOptions['userDa
   if (!Object.keys(matchData).length) return;
   if (window.fbq && _config?.pixel_id && matchingAllowed()) {
     window.fbq('init', _config.pixel_id, matchData, { agent: 'lovable' });
+    for (const id of extraPixelIds) window.fbq('init', id, matchData, { agent: 'lovable' });
     hasBrowserMatching = true;
   }
 }

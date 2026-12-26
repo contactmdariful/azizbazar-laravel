@@ -59,7 +59,47 @@ final class Capi
         $body = ['data' => [$event], 'partner_agent' => 'lovable'];
         if (! empty($config['test_event_code'])) { $body['test_event_code'] = $config['test_event_code']; }
         $r = Http::timeout(20)->post("https://graph.facebook.com/v21.0/{$config['pixel_id']}/events?access_token={$config['capi_access_token']}", $body);
+        // While the main Pixel is in test mode (Test Event Code set) nothing goes to the additional Pixels as a real event.
+        if (empty($config['test_event_code'])) { self::fanOut(self::extraTargets($config), $event); }
         return ['ok' => $r->successful(), 'status' => $r->status(), 'body' => $r->json() ?? (object) []];
+    }
+
+    /**
+     * Additional Pixels (Settings → Meta → Additional Pixels, Zabely parity) that get every server event the main Pixel
+     * gets, with the same event_id. Each needs its own token (site_settings meta_extra_capi_<pixel id>); skipped without one.
+     *
+     * @return list<array{pixel: string, token: string}>
+     */
+    public static function extraTargets(array $config): array
+    {
+        $list = is_array($config['extra_pixels'] ?? null) ? $config['extra_pixels'] : [];
+        if ($list === []) { return []; }
+        $tokens = [];
+        foreach (DB::table('site_settings')->where('key', 'like', 'meta_extra_capi_%')->pluck('value', 'key') as $key => $raw) {
+            $v = is_string($raw) ? json_decode($raw, true) : $raw;
+            $tokens[substr((string) $key, strlen('meta_extra_capi_'))] = is_array($v) ? ($v['token'] ?? null) : null;
+        }
+        $out = [];
+        foreach ($list as $p) {
+            $id = is_array($p) ? (string) ($p['id'] ?? '') : '';
+            $token = $tokens[$id] ?? null;
+            if (! preg_match('/^\d{5,30}$/', $id) || $id === (string) ($config['pixel_id'] ?? '') || ($p['server'] ?? true) === false || ! is_string($token) || $token === '') { continue; }
+            $out[$id] = ['pixel' => $id, 'token' => $token];
+        }
+        return array_values(array_slice($out, 0, 5));
+    }
+
+    /** Best-effort copies to the additional Pixels; a failure there is logged and never affects the main Pixel. */
+    public static function fanOut(array $targets, array $event): void
+    {
+        foreach ($targets as $t) {
+            try {
+                $r = Http::timeout(8)->post("https://graph.facebook.com/v21.0/{$t['pixel']}/events?access_token={$t['token']}", ['data' => [$event], 'partner_agent' => 'lovable']);
+                if (! $r->successful()) { \Illuminate\Support\Facades\Log::warning('META_EXTRA_PIXEL', ['pixel' => $t['pixel'], 'status' => $r->status()]); }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('META_EXTRA_PIXEL', ['pixel' => $t['pixel'], 'm' => $e->getMessage()]);
+            }
+        }
     }
 
     /** allowedConsent(): latest choice of the visitor must also be advertising=true with the current notice version. */
