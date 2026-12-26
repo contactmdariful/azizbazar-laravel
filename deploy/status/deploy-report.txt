@@ -1,4 +1,4 @@
-# Deploy report 2026-12-26T20:55:29Z commit 4a01fc5
+# Deploy report 2026-12-26T21:05:07Z commit 872dc24
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -7,8 +7,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Running migrations.  
 
-  2026_12_27_000004_order_source_columns ........................ 64.16ms DONE
-  2026_12_27_000005_create_ad_purchase_events .................... 2.35ms DONE
+  2026_12_27_000006_create_whatsapp_messages .................... 20.81ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -19,7 +18,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Events cached successfully.  
 
-MIGRATIONS: 117 ran
+MIGRATIONS: 118 ran
 CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
