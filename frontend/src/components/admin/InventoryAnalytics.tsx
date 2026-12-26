@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { SALE_STATUSES } from '@/lib/orderStatuses';
+
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -20,7 +22,7 @@ import {
 } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
 import { Loader2, TrendingUp, TrendingDown, Package, BarChart3, Zap, AlertCircle } from 'lucide-react';
-import { format, subDays, differenceInDays } from 'date-fns';
+import { format, subDays, differenceInDays } from '@/lib/bdDate';
 
 interface ProductAnalytics {
   product_id: string;
@@ -66,7 +68,7 @@ const InventoryAnalytics = () => {
           )
         `)
         .gte('created_at', startDate.toISOString())
-        .in('orders.status', ['confirmed', 'shipped', 'delivered']);
+        .in('orders.status', SALE_STATUSES);
 
       if (error) throw error;
       return data;

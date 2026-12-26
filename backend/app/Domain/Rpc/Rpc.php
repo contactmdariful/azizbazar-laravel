@@ -24,6 +24,7 @@ final class Rpc
         'admin_finance_breakdown' => FinanceRpc::class, 'admin_finance_closings' => FinanceRpc::class, 'admin_finance_close' => FinanceRpc::class,
         'admin_courier_payments' => FinanceRpc::class, 'admin_orders_finance' => FinanceRpc::class, 'admin_order_finance' => FinanceRpc::class,
         'staff_set_courier_charge' => FinanceRpc::class, 'staff_product_costs' => ProductRpc::class,
+        'admin_stock_flow' => StockRpc::class, 'admin_stock_held' => StockRpc::class, 'admin_stock_orders' => StockRpc::class,
         'get_purchase_notifications' => ReportRpc::class, 'pn_district' => ReportRpc::class, 'order_has_pickup_evidence' => ReportRpc::class,
     ];
     /** Only the store notification feed is open to anonymous visitors (as before). */
@@ -31,7 +32,7 @@ final class Rpc
     /** Staff only when called over the API. The methods themselves stay unguarded because webhooks and jobs call them directly. */
     private const STAFF_ONLY = ['admin_orders_page', 'admin_orders_list', 'record_courier_event', 'admin_dashboard_summary', 'admin_finance_report',
         'admin_finance_series', 'admin_finance_breakdown', 'admin_finance_closings', 'admin_finance_close', 'admin_courier_payments', 'admin_orders_finance',
-        'admin_order_finance', 'staff_set_courier_charge', 'staff_product_costs'];
+        'admin_order_finance', 'staff_set_courier_charge', 'staff_product_costs', 'admin_stock_flow', 'admin_stock_held', 'admin_stock_orders'];
 
     public static function call(string $fn, array $args, Access $access): array
     {
