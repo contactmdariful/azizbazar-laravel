@@ -281,6 +281,8 @@ const App = () => (
                         </ProtectedRoute>
                       }
                     />
+                    <Route path="/admin/profile" element={<Navigate to="/admin/my-profile" replace />} />
+                    <Route path="/admin/landing-pages/settings" element={<Navigate to="/admin/landing-pages/ai-settings" replace />} />
                     <Route path="/admin/couriers" element={<Navigate to="/admin/settings?tab=couriers" replace />} />
                     <Route path="/admin/webhook-logs" element={<Navigate to="/admin/settings?tab=webhook-logs" replace />} />
                     <Route path="/admin/sms-logs" element={<Navigate to="/admin/settings?tab=sms-logs" replace />} />

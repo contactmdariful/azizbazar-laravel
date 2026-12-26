@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import ResellerAdminMenu from '@/components/admin/ResellerAdminMenu';
+import { ADMIN_NAV, isGroupActive, isNavItemActive } from '@/components/admin/adminNav';
 import Resellers from '@/pages/admin/Resellers';
 import ResellerManagement from '@/pages/admin/ResellerManagement';
 
@@ -34,17 +34,17 @@ describe('admin reseller navigation', () => {
     expect(screen.getByRole('tab', { name: /^pending 5$/i })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('opens the submenu on a child page and counts withdrawals separately', () => {
-    render(<MemoryRouter initialEntries={['/admin/resellers/withdrawals']}><ResellerAdminMenu /></MemoryRouter>);
-    expect(screen.getByRole('link', { name: 'Resellers 7 pending' })).toHaveAttribute('href', '/admin/resellers');
-    expect(screen.getByRole('link', { name: 'Withdrawal Requests 2 pending' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Reseller Settings' })).toHaveAttribute('href', '/admin/resellers/settings');
-    expect(screen.getByRole('link', { name: 'Reseller Notice Board' })).toHaveAttribute('href', '/admin/resellers/notices');
-    expect(screen.getByRole('link', { name: 'Tutorials' })).toHaveAttribute('href', '/admin/resellers/tutorials');
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse reseller menu' }));
-    expect(screen.queryByRole('link', { name: 'Reseller Settings' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand reseller menu' }));
-    expect(screen.getByRole('link', { name: 'Reseller Settings' })).toBeInTheDocument();
+  it('has its own Resellers group in the admin menu with every reseller page', () => {
+    const group = ADMIN_NAV.find((g) => g.key === 'resellers')!;
+    const items = group.items!;
+    expect(items.map((i) => i.url)).toEqual([
+      '/admin/resellers', '/admin/resellers/withdrawals', '/admin/resellers/subscriptions',
+      '/admin/resellers/notices', '/admin/resellers/tutorials', '/admin/resellers/settings',
+    ]);
+    expect(items.find((i) => i.url === '/admin/resellers')!.badge).toBe('resellers');
+    expect(items.find((i) => i.url === '/admin/resellers/withdrawals')!.badge).toBe('withdrawals');
+    expect(isGroupActive(group, '/admin/resellers/withdrawals', '')).toBe(true);
+    expect(items.filter((i) => isNavItemActive(i.url, '/admin/resellers/withdrawals', '', items)).map((i) => i.title)).toEqual(['Withdrawal Requests']);
   });
 
   it.each(['settings', 'withdrawals', 'notices', 'tutorials'] as const)('renders only the %s tool on its page', section => {

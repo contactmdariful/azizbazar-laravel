@@ -14,29 +14,49 @@ import {
 const routeLabels: Record<string, { en: string; bn: string }> = {
   '/admin': { en: 'Dashboard', bn: 'ড্যাশবোর্ড' },
   '/admin/orders': { en: 'Orders', bn: 'অর্ডার' },
-  '/admin/pickups': { en: 'Pickup Batches', bn: 'পিকআপ' },
-  '/admin/returns': { en: 'Returns', bn: 'রিটার্ন' },
-  '/admin/logistics-report': { en: 'Logistics Report', bn: 'লজিস্টিক্স' },
   '/admin/products': { en: 'Products', bn: 'পণ্য' },
   '/admin/inventory': { en: 'Inventory', bn: 'ইনভেন্টরি' },
   '/admin/categories': { en: 'Categories', bn: 'ক্যাটাগরি' },
   '/admin/customers': { en: 'Customers', bn: 'গ্রাহক' },
   '/admin/reviews': { en: 'Reviews', bn: 'রিভিউ' },
+  '/admin/coupons': { en: 'Coupons', bn: 'কুপন' },
+  '/admin/meta-events': { en: 'Meta events', bn: 'Meta ইভেন্ট' },
   '/admin/content': { en: 'Homepage', bn: 'হোমপেজ' },
   '/admin/pages': { en: 'Static Pages', bn: 'স্ট্যাটিক পেজ' },
   '/admin/banners': { en: 'Banners', bn: 'ব্যানার' },
-  '/admin/purchase-notifications': { en: 'Purchase Notifications', bn: 'পারচেজ নোটিফিকেশন' },
   '/admin/menus': { en: 'Menus', bn: 'মেনু' },
   '/admin/settings': { en: 'Settings', bn: 'সেটিংস' },
   '/admin/couriers': { en: 'Couriers', bn: 'কুরিয়ার' },
   '/admin/sms-logs': { en: 'Notifications', bn: 'নোটিফিকেশন' },
   '/admin/webhook-logs': { en: 'Webhook Logs', bn: 'ওয়েবহুক লগ' },
+  '/admin/profile': { en: 'My Profile', bn: 'আমার প্রোফাইল' },
+  '/admin/my-profile': { en: 'My Profile', bn: 'আমার প্রোফাইল' },
+  '/admin/pickups': { en: 'Pickup Batches', bn: 'পিকআপ' },
+  '/admin/returns': { en: 'Returns', bn: 'রিটার্ন' },
+  '/admin/logistics-report': { en: 'Logistics Report', bn: 'লজিস্টিক্স' },
+  '/admin/purchase-notifications': { en: 'Purchase Notifications', bn: 'পারচেজ নোটিফিকেশন' },
+  '/admin/push-notifications': { en: 'Push Notifications', bn: 'পুশ নোটিফিকেশন' },
+  '/admin/email': { en: 'Email (SMTP)', bn: 'ইমেইল' },
+  '/admin/resellers': { en: 'Resellers', bn: 'রিসেলার' },
+  '/admin/resellers/withdrawals': { en: 'Withdrawal Requests', bn: 'উইথড্র রিকোয়েস্ট' },
+  '/admin/resellers/subscriptions': { en: 'Subscription Plans', bn: 'সাবস্ক্রিপশন প্ল্যান' },
+  '/admin/resellers/notices': { en: 'Notice Board', bn: 'নোটিশ বোর্ড' },
+  '/admin/resellers/tutorials': { en: 'Tutorials', bn: 'টিউটোরিয়াল' },
+  '/admin/resellers/settings': { en: 'Reseller Settings', bn: 'রিসেলার সেটিংস' },
 };
 
 // Settings tab labels (bilingual)
 const settingsTabLabels: Record<string, { en: string; bn: string }> = {
   'site-info': { en: 'Site Info', bn: 'সাইট তথ্য' },
   'branding': { en: 'Branding', bn: 'ব্র্যান্ডিং' },
+  'clarity': { en: 'Microsoft Clarity', bn: 'মাইক্রোসফট ক্ল্যারিটি' },
+  'ga4': { en: 'Google Analytics 4', bn: 'গুগল অ্যানালিটিক্স ৪' },
+  'google-ads': { en: 'Google Ads', bn: 'গুগল অ্যাডস' },
+  'gtm': { en: 'Google Tag Manager', bn: 'গুগল ট্যাগ ম্যানেজার' },
+  'tiktok': { en: 'TikTok Pixel & API', bn: 'টিকটক পিক্সেল ও এপিআই' },
+  'utm': { en: 'Campaign tags (UTM)', bn: 'ক্যাম্পেইন ট্যাগ (UTM)' },
+  'meta-tracking': { en: 'Meta Pixel & CAPI', bn: 'মেটা পিক্সেল ও CAPI' },
+  'purchase-info': { en: 'Delivery & Guarantee', bn: 'ডেলিভারি ও গ্যারান্টি' },
   'theme': { en: 'Theme', bn: 'থিম' },
   'shipping': { en: 'Shipping', bn: 'শিপিং' },
   'sms': { en: 'SMS', bn: 'এসএমএস' },
@@ -44,11 +64,20 @@ const settingsTabLabels: Record<string, { en: string; bn: string }> = {
   'payment': { en: 'Payment Gateway', bn: 'পেমেন্ট গেটওয়ে' },
   'advance-payment': { en: 'Advance Payment', bn: 'অগ্রিম পেমেন্ট' },
   'order-limits': { en: 'Order Limits', bn: 'অর্ডার লিমিট' },
+  'couriers': { en: 'Couriers', bn: 'কুরিয়ার' },
+  'colors': { en: 'Colors', bn: 'কালার' },
+  'order-finance': { en: 'Order Profit Estimate', bn: 'অর্ডার প্রফিট' },
+  'admin-notifications': { en: 'Admin Notifications', bn: 'অ্যাডমিন নোটিফিকেশন' },
+  'fraud-check': { en: 'Fraud Check', bn: 'ফ্রড চেক' },
+  'sms-logs': { en: 'SMS Logs', bn: 'এসএমএস লগ' },
+  'webhook-logs': { en: 'Webhook Logs', bn: 'ওয়েবহুক লগ' },
 };
 
 // Common labels
 const commonLabels = {
   details: { en: 'Details', bn: 'বিস্তারিত' },
+  new: { en: 'Add new', bn: 'নতুন যোগ' },
+  edit: { en: 'Edit', bn: 'এডিট' },
 };
 
 const AdminBreadcrumb = () => {
@@ -98,7 +127,8 @@ const AdminBreadcrumb = () => {
         const parentLabel = routeLabels[parentPath];
         if (parentLabel) {
           items.push({ label: getLabel(parentLabel), href: parentPath });
-          items.push({ label: getLabel(commonLabels.details) });
+          const last = segments[segments.length - 1];
+          items.push({ label: getLabel(last === 'new' ? commonLabels.new : last === 'edit' ? commonLabels.edit : commonLabels.details) });
         }
       }
     }

@@ -328,12 +328,16 @@ const Orders = () => {
     const create = searchParams.get('create');
     if (tab === 'abandoned' || tab === 'trash') setActiveTab(tab);
     if (stage === 'new') { setActiveTab('active'); setBucket('pending_confirmation'); }
+    if (stage === 'follow_up') { setActiveTab('active'); setBucket('follow_up'); }
     if (create === '1') setCreateOrderOpen(true);
-    if (tab || stage || create) {
-      setSearchParams((p) => { p.delete('tab'); p.delete('stage'); p.delete('create'); return p; }, { replace: true });
+    // ?q= comes from the header search box (number, name or phone).
+    const q = searchParams.get('q');
+    if (q) { setActiveTab('active'); setBucket(null); setSearch(q); }
+    if (tab || stage || create || q) {
+      setSearchParams((p) => { p.delete('tab'); p.delete('stage'); p.delete('create'); p.delete('q'); return p; }, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams.get('tab'), searchParams.get('stage'), searchParams.get('create')]);
+  }, [searchParams.get('tab'), searchParams.get('stage'), searchParams.get('create'), searchParams.get('q')]);
 
   // Opened from the notification bell (also while already on this page): show that order's details.
   const orderParam = searchParams.get('order');

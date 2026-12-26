@@ -1,40 +1,37 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
+import { CSSProperties, ReactNode, useEffect, useState } from 'react';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Menu, Search } from 'lucide-react';
+import { Menu, Search, X } from 'lucide-react';
 import AdminSidebar from './AdminSidebar';
-import OrderNotificationBell from './OrderNotificationBell';
-import PushOptIn from '@/components/common/PushOptIn';
 import MobileAdminSidebar from './MobileAdminSidebar';
 import AdminBreadcrumb from './AdminBreadcrumb';
+import { AdminBrand } from './AdminNavTree';
+import { AdminNotifications, AdminSearch, AdminUserMenu } from './AdminTopBar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Input } from '@/components/ui/input';
-import { useAuth } from '@/contexts/AuthContext';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { useMyProfile } from '@/hooks/useMyProfile';
-import { Link } from 'react-router-dom';
-import { useRadixBodyPointerEventsFix } from '@/hooks/useRadixBodyPointerEventsFix';
 
 interface AdminLayoutProps {
   children: ReactNode;
+  /**
+   * Let <main> itself scroll under the admin header (fixed viewport height), so
+   * sticky bars inside the page (e.g. the product editor's Save bar) stay visible.
+   */
+  scrollMain?: boolean;
+  /** Kept for existing callers; every admin page now fills the screen width. */
+  containWideContent?: boolean;
+  /** Pages whose own header already says where you are (and the sidebar shows it). */
+  hideBreadcrumb?: boolean;
 }
 
-const AdminLayout = ({ children }: AdminLayoutProps) => {
+const sidebarSize = { '--sidebar-width': '16.5rem', '--sidebar-width-icon': '4rem' } as CSSProperties;
+
+const AdminLayout = ({ children, scrollMain = false, hideBreadcrumb = false }: AdminLayoutProps) => {
   const isMobile = useIsMobile();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user } = useAuth();
-  const { profile } = useMyProfile();
-  // Fixes the sidebar/page silently stopping responding to clicks after opening and
-  // closing the order-detail dialog (which nests a Select/AlertDialog/Dialog) — see hook
-  // for the root cause.
-  useRadixBodyPointerEventsFix();
+  const [searchOpen, setSearchOpen] = useState(false);
 
-  const userInitials = (profile?.display_name || user?.email || 'AD').slice(0, 2).toUpperCase();
-
-  // Scope the admin-only color theme (and dialog/popover sizing rules) to admin routes by tagging
-  // <body>, not just a wrapper div — Radix dialogs/popovers portal straight to document.body, so a
-  // class on a wrapper div never reaches them, but a CSS variable override on body does.
+  // Marks <body> so the admin-only popup rules in index.css apply (dialogs are portaled out of this tree).
   useEffect(() => {
     document.body.classList.add('admin-area');
     return () => document.body.classList.remove('admin-area');
@@ -42,37 +39,37 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
 
   if (isMobile) {
     return (
-      <div className="admin-area flex min-h-screen w-full flex-col bg-muted/30">
-        {/* Mobile Header */}
-        <header className="h-14 border-b bg-background flex items-center px-4 gap-3 sticky top-0 z-50 shadow-sm">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="shrink-0">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="p-0 w-72">
-              <MobileAdminSidebar onNavigate={() => setMobileOpen(false)} />
-            </SheetContent>
-          </Sheet>
-          
-          <h1 className="font-semibold text-base truncate flex-1">Admin</h1>
-          
-          <PushOptIn label="Enable admin alerts" iconOnly />
-          <OrderNotificationBell />
-          
-          <Link to="/admin/my-profile">
-            <Avatar className="h-8 w-8">
-              <AvatarImage src={profile?.avatar_url || undefined} />
-              <AvatarFallback className="bg-primary text-primary-foreground text-xs">
-                {userInitials}
-              </AvatarFallback>
-            </Avatar>
-          </Link>
+      <div className="flex min-h-screen w-full flex-col bg-muted/40">
+        <header className="sticky top-0 z-50 border-b bg-background shadow-sm">
+          <div className="flex h-14 items-center gap-1.5 px-2">
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
+                <Button variant="ghost" size="icon" className="shrink-0" aria-label="Open menu">
+                  <Menu className="h-5 w-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-[290px] max-w-[85vw] p-0">
+                <SheetTitle className="sr-only">Admin menu</SheetTitle>
+                <MobileAdminSidebar onNavigate={() => setMobileOpen(false)} />
+              </SheetContent>
+            </Sheet>
+            <div className="min-w-0 flex-1"><AdminBrand /></div>
+            <Button variant="ghost" size="icon" className="shrink-0" aria-label={searchOpen ? 'Close search' : 'Search orders'}
+              onClick={() => setSearchOpen((v) => !v)}>
+              {searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
+            </Button>
+            <AdminNotifications />
+            <AdminUserMenu compact />
+          </div>
+          {searchOpen && (
+            <div className="border-t px-3 py-2">
+              <AdminSearch autoFocus onDone={() => setSearchOpen(false)} />
+            </div>
+          )}
         </header>
-        
-        <main className="flex-1 p-4 overflow-auto">
-          <AdminBreadcrumb />
+
+        <main className={cn('flex-1 p-3 sm:p-4 overflow-auto', scrollMain && 'h-[calc(100dvh-3.5rem)] flex-none overscroll-contain')}>
+          {!hideBreadcrumb && <AdminBreadcrumb />}
           {children}
         </main>
       </div>
@@ -80,45 +77,24 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   }
 
   return (
-    <SidebarProvider>
-      <div className="admin-area flex min-h-screen w-full">
+    <SidebarProvider style={sidebarSize}>
+      <div className="flex min-h-screen w-full">
         <AdminSidebar />
-        {/* min-w-0: without it, a flex row item defaults to an "auto" minimum width equal to its
-            widest unshrinkable content (e.g. a data table with many columns). That stretched this
-            whole column past the viewport, so scrolling right dragged the header/toolbar/breadcrumb
-            along with the table instead of just the table's own overflow-auto wrapper scrolling. */}
-        <div className="flex-1 flex flex-col min-w-0 bg-muted/30">
-          {/* Desktop Header */}
-          <header className="h-16 border-b bg-background flex items-center px-6 gap-4 sticky top-0 z-40 shadow-sm">
-            <SidebarTrigger className="shrink-0" />
-            
-            {/* Search Bar */}
-            <div className="flex-1 max-w-md">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input 
-                  placeholder="Search orders, products, customers..." 
-                  className="pl-9 bg-muted/50 border-0 focus-visible:ring-1"
-                />
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-2 ml-auto">
-              {/* Notifications — identity (avatar/name/role/sign-out) now lives in the sidebar footer */}
-              <PushOptIn label="Enable admin alerts" iconOnly />
-              <OrderNotificationBell />
-              <Link to="/" target="_blank" className="hidden lg:inline-flex">
-                <Button variant="ghost" size="sm" className="text-muted-foreground">
-                  View Store
-                </Button>
-              </Link>
+        <div className="flex-1 flex flex-col bg-muted/40 min-w-0">
+          <header className="h-16 border-b bg-background flex items-center px-4 lg:px-6 gap-3 sticky top-0 z-40 shadow-sm">
+            <SidebarTrigger className="shrink-0" aria-label="Collapse or expand menu" />
+            <AdminSearch className="w-full max-w-md" />
+            <div className="ml-auto flex items-center gap-1.5">
+              <AdminNotifications />
+              <div className="mx-1 h-8 w-px bg-border" aria-hidden />
+              <AdminUserMenu />
             </div>
           </header>
-          
+
           {/* Full width on every admin page: no centred box leaving empty side gaps on wide screens. */}
-          <main className="flex-1 min-w-0 p-4 lg:p-6 overflow-auto">
+          <main className={cn('flex-1 min-w-0 p-3 sm:p-4 lg:p-6 overflow-auto', scrollMain && 'h-[calc(100dvh-4rem)] flex-none overscroll-contain')}>
             <div className="w-full min-w-0">
-              <AdminBreadcrumb />
+              {!hideBreadcrumb && <AdminBreadcrumb />}
               {children}
             </div>
           </main>
