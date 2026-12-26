@@ -1,11 +1,13 @@
-# Deploy report 2026-12-26T07:49:18Z commit 8f197e6
+# Deploy report 2026-12-26T07:56:22Z commit 3a76dd4
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
+
+  2026_12_26_000002_create_reseller_api_keys_table .............. 11.11ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -16,7 +18,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Events cached successfully.  
 
-MIGRATIONS: 111 ran
+MIGRATIONS: 112 ran
 CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
