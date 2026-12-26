@@ -69,6 +69,7 @@ const settingsTabLabels: Record<string, { en: string; bn: string }> = {
   'order-finance': { en: 'Order Profit Estimate', bn: 'অর্ডার প্রফিট' },
   'admin-notifications': { en: 'Admin Notifications', bn: 'অ্যাডমিন নোটিফিকেশন' },
   'fraud-check': { en: 'Fraud Check', bn: 'ফ্রড চেক' },
+  'blocked-entries': { en: 'Blocked Entries', bn: 'ব্লক করা নম্বর' },
   'sms-logs': { en: 'SMS Logs', bn: 'এসএমএস লগ' },
   'webhook-logs': { en: 'Webhook Logs', bn: 'ওয়েবহুক লগ' },
   'whatsapp': { en: 'WhatsApp', bn: 'হোয়াটসঅ্যাপ' },

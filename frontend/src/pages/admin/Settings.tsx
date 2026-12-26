@@ -40,7 +40,7 @@ import WhatsAppSettings from '@/components/admin/settings/WhatsAppSettings';
 import OrderFinanceSettings from '@/components/admin/settings/OrderFinanceSettings';
 import { Json } from '@/integrations/supabase/types';
 import { generateCronSetupSql } from '@/hooks/useCronSetup';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import CourierRatingProviderSettings from '@/components/admin/settings/CourierRatingProviderSettings';
 import BlockedEntriesSettings from '@/components/admin/settings/BlockedEntriesSettings';
 import PurchaseInfoSettings from '@/components/admin/settings/PurchaseInfoSettings';
@@ -879,6 +879,7 @@ const Settings = () => {
       case 'payment': return 'Payment Gateway';
       case 'advance-payment': return 'Advance Payment';
       case 'fraud-check': return 'Fraud Check Settings';
+      case 'blocked-entries': return 'Blocked Entries';
       case 'purchase-info': return 'Delivery & Guarantee';
       case 'colors': return 'Colors Management';
       default: return 'Settings';
@@ -897,6 +898,7 @@ const Settings = () => {
       case 'payment': return 'Configure payment gateway settings';
       case 'advance-payment': return 'Configure advance payment for risky orders';
       case 'fraud-check': return 'Configure Steadfast portal credentials for fraud checking';
+      case 'blocked-entries': return 'Phones and IPs that cannot place orders';
       case 'purchase-info': return 'Delivery and return promises shown to customers';
       case 'colors': return 'Manage product colors for your store';
       default: return 'Manage your store settings';
@@ -1732,6 +1734,9 @@ const Settings = () => {
         )}
 
         {/* Couriers Tab */}
+        {/* Zabely parity: old "Tracking hub" bookmarks, and Blocked Entries as its own page. */}
+        {activeTab === 'tracking-hub' && <Navigate to="/admin/settings?tab=ga4" replace />}
+        {activeTab === 'blocked-entries' && <BlockedEntriesSettings />}
         {activeTab === 'purchase-info' && <PurchaseInfoSettings />}
 
         {activeTab === 'couriers' && <CouriersSettings />}

@@ -5,7 +5,10 @@ export interface ProductReview {
   id: string;
   product_id: string;
   customer_name: string;
-  customer_phone: string | null;
+  customer_phone?: string | null;
+  is_verified?: boolean;
+  district?: string | null;
+  image_url?: string | null;
   rating: number;
   review_text: string | null;
   is_approved: boolean;

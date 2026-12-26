@@ -22,8 +22,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { format } from 'date-fns';
-import { AlertTriangle, Ban, CheckCircle, MapPin, Phone, Mail, Globe, Eye, Truck, Pencil, Save, X, StickyNote, Loader2, Smartphone } from 'lucide-react';
+import { format } from '@/lib/bdDate';
+import { AlertTriangle, Ban, CheckCircle, MapPin, Phone, Mail, Globe, Eye, Truck, Pencil, Save, X, StickyNote, Loader2, Smartphone, Unlock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useAdvancePaymentConfig } from '@/hooks/useSettings';
 import type { Customer, Order } from '@/types/database';
 import OrderDetails from './OrderDetails';
 
@@ -39,6 +40,9 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [refreshingRating, setRefreshingRating] = useState(false);
+  const { data: advancePaymentConfig } = useAdvancePaymentConfig();
+  const threshold = advancePaymentConfig?.threshold_percentage || 60;
+  const advancePaymentEnabled = advancePaymentConfig?.is_enabled ?? false;
 
   const { data: fraudData } = useQuery({
     queryKey: ['fraud-cache-rating', customer.phone],
@@ -92,13 +96,50 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
       .filter(Boolean)
   )];
 
+  // Check which device_ids are already blocked
+  const { data: blockedDevices = [], refetch: refetchBlocked } = useQuery({
+    queryKey: ['blocked-devices', deviceIds],
+    queryFn: async () => {
+      if (deviceIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from('blocked_entries')
+        .select('*')
+        .eq('type', 'device')
+        .in('value', deviceIds);
+      if (error) throw error;
+      return data;
+    },
+    enabled: deviceIds.length > 0,
+  });
+
+  const isDeviceBlocked = (deviceId: string) => blockedDevices.some(b => b.value === deviceId);
+
   const handleBlockDevice = async (deviceId: string) => {
     try {
       const { error } = await supabase
         .from('blocked_entries')
         .insert([{ type: 'device', value: deviceId, reason: `Blocked via customer ${customer.name} (${customer.phone})` }]);
       if (error) throw error;
+      refetchBlocked();
+      queryClient.invalidateQueries({ queryKey: ['blocked-entries'] });
       toast({ title: 'Device blocked', description: 'This device has been blocked from placing orders.' });
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    }
+  };
+
+  const handleUnblockDevice = async (deviceId: string) => {
+    try {
+      const entry = blockedDevices.find(b => b.value === deviceId);
+      if (!entry) return;
+      const { error } = await supabase
+        .from('blocked_entries')
+        .delete()
+        .eq('id', entry.id);
+      if (error) throw error;
+      refetchBlocked();
+      queryClient.invalidateQueries({ queryKey: ['blocked-entries'] });
+      toast({ title: 'Device unblocked', description: 'This device can now place orders again.' });
     } catch (err: any) {
       toast({ title: 'Error', description: err.message, variant: 'destructive' });
     }
@@ -140,13 +181,18 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
       delivered: 'bg-green-100 text-green-800',
       cancelled: 'bg-red-100 text-red-800',
       returned: 'bg-gray-100 text-gray-800',
+      partial_delivered: 'bg-amber-100 text-amber-800',
     };
     return <Badge variant="secondary" className={variants[status] || ''}>{status}</Badge>;
   };
 
-  const cancellationRate = customer.total_orders > 0
-    ? Math.round((customer.cancelled_orders / customer.total_orders) * 100)
-    : 0;
+  // Aziz Bazar: counted from this customer's orders (the saved counters on customers are not kept up to date).
+  const counts = ordersLoading ? { total: customer.total_orders, done: customer.successful_orders, failed: customer.cancelled_orders } : {
+    total: orders.length,
+    done: orders.filter((o) => o.status === 'delivered').length,
+    failed: orders.filter((o) => o.status === 'cancelled' || o.status === 'returned').length,
+  };
+  const cancellationRate = counts.total > 0 ? Math.round((counts.failed / counts.total) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -190,7 +236,7 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
                   );
                 }
                 const r = fraudData.rating;
-                const colorClass = r >= 80 ? 'bg-green-100 text-green-800' : r >= 50 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800';
+                const colorClass = r >= threshold ? 'bg-green-100 text-green-800' : r >= threshold * 0.7 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800';
                 return (
                   <TooltipProvider delayDuration={200}>
                     <Tooltip>
@@ -211,6 +257,27 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
                   </TooltipProvider>
                 );
               })()}
+              {/* Advance Payment Status Indicator */}
+              {advancePaymentEnabled && fraudData && fraudData.total_deliveries > 0 && (
+                <TooltipProvider delayDuration={200}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      {fraudData.rating < threshold ? (
+                        <Badge variant="destructive" className="text-[10px] px-1.5 py-0 gap-0.5">
+                          <ShieldAlert className="h-2.5 w-2.5" /> অ্যাডভান্স পেমেন্ট
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-0.5 bg-green-100 text-green-800">
+                          <ShieldCheck className="h-2.5 w-2.5" /> সাধারণ অর্ডার
+                        </Badge>
+                      )}
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p className="text-xs">রেটিং {fraudData.rating}% | থ্রেশহোল্ড {threshold}%</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
             </div>
             {customer.email && (
               <div className="flex items-center gap-2">
@@ -240,15 +307,15 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="p-4 bg-muted rounded-lg text-center">
-              <div className="text-2xl font-bold">{customer.total_orders}</div>
+              <div className="text-2xl font-bold">{counts.total}</div>
               <div className="text-sm text-muted-foreground">Total Orders</div>
             </div>
             <div className="p-4 bg-green-50 rounded-lg text-center">
-              <div className="text-2xl font-bold text-green-600">{customer.successful_orders}</div>
+              <div className="text-2xl font-bold text-green-600">{counts.done}</div>
               <div className="text-sm text-muted-foreground">Successful</div>
             </div>
             <div className="p-4 bg-red-50 rounded-lg text-center">
-              <div className="text-2xl font-bold text-red-600">{customer.cancelled_orders}</div>
+              <div className="text-2xl font-bold text-red-600">{counts.failed}</div>
               <div className="text-sm text-muted-foreground">Cancelled</div>
             </div>
             <div className="p-4 bg-muted rounded-lg text-center">
@@ -279,22 +346,28 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
                 <Smartphone className="h-4 w-4" />
                 <span>Devices ({deviceIds.length})</span>
               </div>
-              {deviceIds.map((deviceId: string) => (
-                <div key={deviceId} className="flex items-center gap-2 text-xs">
-                  <span className="font-mono truncate flex-1" title={deviceId}>
-                    {deviceId.substring(0, 12)}...
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-2 text-xs text-destructive hover:text-destructive"
-                    onClick={() => handleBlockDevice(deviceId)}
-                  >
-                    <Ban className="h-3 w-3 mr-1" />
-                    Block
-                  </Button>
-                </div>
-              ))}
+              {deviceIds.map((deviceId: string) => {
+                const blocked = isDeviceBlocked(deviceId);
+                return (
+                  <div key={deviceId} className="flex items-center gap-2 text-xs">
+                    <span className="font-mono truncate flex-1" title={deviceId}>
+                      {deviceId.substring(0, 12)}...
+                    </span>
+                    {blocked ? (
+                      <Badge variant="destructive" className="text-[10px] px-1.5 py-0 mr-1">Blocked</Badge>
+                    ) : null}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={`h-6 px-2 text-xs ${blocked ? 'text-green-600 hover:text-green-700' : 'text-destructive hover:text-destructive'}`}
+                      onClick={() => blocked ? handleUnblockDevice(deviceId) : handleBlockDevice(deviceId)}
+                    >
+                      {blocked ? <Unlock className="h-3 w-3 mr-1" /> : <Ban className="h-3 w-3 mr-1" />}
+                      {blocked ? 'Unblock' : 'Block'}
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -446,7 +519,7 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
 
       {/* Order Details Dialog */}
       <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden w-[95vw] grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle>Order Details - {selectedOrder?.order_number}</DialogTitle>
           </DialogHeader>

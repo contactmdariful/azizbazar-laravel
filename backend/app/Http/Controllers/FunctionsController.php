@@ -43,6 +43,7 @@ class FunctionsController extends Controller
         'ad-report' => \App\Functions\AdReport::class,
         'courier-payments' => \App\Functions\CourierPayments::class,
         'courier-statement' => \App\Functions\CourierStatement::class,
+        'customer-lookup' => \App\Functions\CustomerLookup::class,
     ];
 
     public function __invoke(Request $request, string $name, ?string $action = null): JsonResponse

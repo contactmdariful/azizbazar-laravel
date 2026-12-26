@@ -388,7 +388,7 @@ final class Gateway
 
     // ---------------------------------------------------------------- casting
     /** Columns only staff may read or filter on (purchase cost). */
-    public const STAFF_COLUMNS = ['products' => ['cost_price', 'extra_cost'], 'order_items' => ['cost_price', 'extra_cost']];
+    public const STAFF_COLUMNS = ['products' => ['cost_price', 'extra_cost'], 'order_items' => ['cost_price', 'extra_cost'], 'product_reviews' => ['customer_phone']];
 
     private function hiddenFor(string $table): array
     {

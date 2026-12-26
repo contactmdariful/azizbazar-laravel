@@ -158,6 +158,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { title: 'Admin Notifications', url: '/admin/settings?tab=admin-notifications', perm: 'settings.view' },
       { title: 'Inventory Alerts', url: '/admin/settings?tab=inventory-alerts', perm: 'settings.view' },
       { title: 'Fraud Check', url: '/admin/settings?tab=fraud-check', perm: 'settings.view' },
+      { title: 'Blocked Entries', url: '/admin/settings?tab=blocked-entries', perm: 'settings.view' },
     ],
   },
   {

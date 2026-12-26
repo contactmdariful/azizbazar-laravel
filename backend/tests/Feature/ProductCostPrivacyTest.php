@@ -47,6 +47,19 @@ class ProductCostPrivacyTest extends TestCase
             ->assertOk()->assertJsonPath('data.0.cost_price', 300)->assertJsonPath('data.0.extra_cost', 15);
     }
 
+    public function test_reviewer_phone_is_only_for_staff(): void
+    {
+        DB::table('product_reviews')->insert(['id' => (string) Str::uuid(), 'product_id' => $this->product, 'customer_name' => 'R', 'customer_phone' => '01711111111',
+            'rating' => 5, 'is_approved' => 1]);
+        $row = (new Gateway(new Access(null)))->run(['table' => 'product_reviews', 'action' => 'select', 'select' => '*'])['data'][0];
+        $this->assertSame('R', $row['customer_name']);
+        $this->assertArrayNotHasKey('customer_phone', $row);
+        $uid = User::create(['email' => 'staff2@example.com', 'password' => 'staff-pass-1'])->id;
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $uid, 'role' => 'admin']);
+        $staff = (new Gateway(new Access($uid)))->run(['table' => 'product_reviews', 'action' => 'select', 'select' => '*'])['data'][0];
+        $this->assertSame('01711111111', $staff['customer_phone']);
+    }
+
     public function test_a_shop_order_line_takes_its_cost_from_the_product(): void
     {
         $cust = (string) Str::uuid();
