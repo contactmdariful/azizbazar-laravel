@@ -12,8 +12,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { logActivity } from '@/lib/activityLogger';
-import { Loader2, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Loader2, Plus, Pencil, Trash2, Eye } from 'lucide-react';
 import ResellerEditDialog, { callManageResellers } from '@/components/admin/ResellerEditDialog';
+import ResellerDetailDrawer from '@/components/admin/ResellerDetailDrawer';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -37,6 +38,7 @@ const Resellers = () => {
   });
   const [editing, setEditing] = useState<any>(null);
   const [deleting, setDeleting] = useState<any>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const deleteReseller = useMutation({
     mutationFn: async (r: any) => { await callManageResellers({ action: 'delete', reseller_id: r.id }); logActivity({ action: 'reseller_deleted', entityType: 'reseller', entityId: r.id, details: { email: r.email } } as any); },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-resellers'] }); qc.invalidateQueries({ queryKey: ['pending-resellers-count'] }); toast({ title: 'Reseller deleted' }); setDeleting(null); },
@@ -169,6 +171,7 @@ const Resellers = () => {
                       {r.status !== 'approved' && <Button size="sm" onClick={() => setStatus.mutate({ id: r.id, status: 'approved' })}>Approve</Button>}
                       {r.status === 'pending' && <Button size="sm" variant="destructive" onClick={() => setStatus.mutate({ id: r.id, status: 'rejected' })}>Reject</Button>}
                       {r.status === 'approved' && <Button size="sm" variant="outline" onClick={() => setStatus.mutate({ id: r.id, status: 'suspended' })}>Suspend</Button>}
+                      <Button size="icon" variant="ghost" aria-label="View reseller details" onClick={() => setViewingId(r.id)}><Eye className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label="Edit reseller" onClick={() => setEditing(r)}><Pencil className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label="Delete reseller" className="text-destructive" onClick={() => setDeleting(r)}><Trash2 className="h-4 w-4" /></Button>
                     </TableCell>
@@ -180,6 +183,7 @@ const Resellers = () => {
         </CardContent>
       </Card>
       <ResellerEditDialog reseller={editing} onOpenChange={(o) => !o && setEditing(null)} />
+      <ResellerDetailDrawer resellerId={viewingId} onOpenChange={(o) => !o && setViewingId(null)} />
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

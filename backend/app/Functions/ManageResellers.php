@@ -476,6 +476,12 @@ final class ManageResellers
                 return FunctionContext::ok(['success' => true, 'reseller_id' => $rid, 'user_id' => $u->id]);
             });
         }
+        if ($action === 'detail') {
+            $r = DB::table('resellers')->where('id', self::s($b['reseller_id'] ?? null, 64))->first();
+            if (! $r) { return FunctionContext::fail('Reseller not found', 404); }
+            return self::detail($r);
+        }
+
         if (in_array($action, ['update', 'set_password', 'change_email', 'delete'], true)) {
             $r = DB::table('resellers')->where('id', self::s($b['reseller_id'] ?? null, 64))->first();
             if (! $r) { return FunctionContext::fail('Reseller not found', 404); }
@@ -523,5 +529,40 @@ final class ManageResellers
             return FunctionContext::ok(['success' => true]);
         }
         return FunctionContext::fail('Invalid action');
+    }
+
+    /**
+     * One aggregated "everything about this reseller" summary for the admin panel's detail view --
+     * subscription, orders, landing pages, withdrawals, wallet/prepaid figures -- all pulled from
+     * the tables that already own that data (never invented/estimated), so admin can see the full
+     * picture for one reseller in a single place instead of hunting across separate admin pages.
+     */
+    private static function detail(object $r): array
+    {
+        $sub = DB::table('reseller_subscriptions')->where('reseller_id', $r->id)->whereIn('status', ['active', 'pending'])->orderByDesc('created_at')->first();
+        $plan = $sub ? DB::table('reseller_subscription_plans')->where('id', $sub->plan_id)->first() : DB::table('reseller_subscription_plans')->where('slug', 'free')->first();
+
+        $orders = DB::table('orders')->where('reseller_id', $r->id);
+        $orderStats = (clone $orders)->selectRaw('count(*) as orders_count, coalesce(sum(total),0) as total_sales, coalesce(sum(reseller_profit),0) as total_profit')->first();
+
+        $lpCounts = DB::table('landing_pages')->where('owner_reseller_id', $r->id)->whereNull('deleted_at')
+            ->selectRaw("count(*) as total, sum(case when status='published' then 1 else 0 end) as published")->first();
+
+        $withdrawals = DB::table('reseller_withdrawals')->where('reseller_id', $r->id);
+        $withdrawalStats = (clone $withdrawals)->selectRaw("count(*) as total_count, sum(case when status='pending' then 1 else 0 end) as pending_count, coalesce(sum(case when status='pending' then amount else 0 end),0) as pending_amount, coalesce(sum(case when status='completed' then amount else 0 end),0) as completed_amount")->first();
+
+        return FunctionContext::ok([
+            'reseller' => $r,
+            'subscription' => $sub,
+            'plan' => $plan,
+            'orders' => ['count' => (int) $orderStats->orders_count, 'total_sales' => (float) $orderStats->total_sales, 'total_profit' => (float) $orderStats->total_profit],
+            'landing_pages' => ['total' => (int) ($lpCounts->total ?? 0), 'published' => (int) ($lpCounts->published ?? 0)],
+            'withdrawals' => [
+                'total_count' => (int) ($withdrawalStats->total_count ?? 0),
+                'pending_count' => (int) ($withdrawalStats->pending_count ?? 0),
+                'pending_amount' => (float) ($withdrawalStats->pending_amount ?? 0),
+                'completed_amount' => (float) ($withdrawalStats->completed_amount ?? 0),
+            ],
+        ]);
     }
 }

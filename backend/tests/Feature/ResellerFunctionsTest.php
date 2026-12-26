@@ -80,6 +80,52 @@ class ResellerFunctionsTest extends TestCase
         $this->postJson('/api/functions/my-profile', ['action' => 'get'], $sh2)->assertOk();
     }
 
+    /** The admin panel's single "everything about this reseller" view (ManageResellers::detail). */
+    public function test_admin_detail_aggregates_subscription_orders_landing_pages_and_withdrawals(): void
+    {
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'detail@example.com', 'password' => 'rpass12', 'full_name' => 'Detail Reseller', 'phone' => '01712345679', 'business_name' => 'Detail Shop'])->assertOk();
+        $rid = DB::table('resellers')->where('email', 'detail@example.com')->value('id');
+        $ah = $this->admin();
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'update', 'reseller_id' => $rid, 'full_name' => 'Detail Reseller', 'phone' => '01712345679', 'business_name' => 'Detail Shop', 'status' => 'approved'], $ah)->assertOk();
+
+        $planId = DB::table('reseller_subscription_plans')->where('slug', 'premium_monthly')->value('id');
+        DB::table('reseller_subscriptions')->insert(['id' => (string) Str::uuid(), 'reseller_id' => $rid, 'plan_id' => $planId, 'price' => 499, 'status' => 'active', 'started_at' => now(), 'current_period_end' => now()->addDays(20), 'created_at' => now(), 'updated_at' => now()]);
+
+        DB::table('landing_pages')->insert([
+            ['id' => (string) Str::uuid(), 'owner_type' => 'reseller', 'owner_reseller_id' => $rid, 'slug' => 'lp-detail-1', 'title' => 'LP1', 'status' => 'published', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => (string) Str::uuid(), 'owner_type' => 'reseller', 'owner_reseller_id' => $rid, 'slug' => 'lp-detail-2', 'title' => 'LP2', 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        DB::table('reseller_withdrawals')->insert([
+            ['id' => (string) Str::uuid(), 'reseller_id' => $rid, 'amount' => 300, 'method' => 'bkash', 'account_number' => '01700000000', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => (string) Str::uuid(), 'reseller_id' => $rid, 'amount' => 500, 'method' => 'bkash', 'account_number' => '01700000000', 'status' => 'completed', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $p = (string) Str::uuid(); $v = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $p, 'name_en' => 'Mug', 'slug' => 'mug-detail', 'price' => 200, 'is_active' => 1]);
+        DB::table('product_variants')->insert(['id' => $v, 'product_id' => $p, 'stock' => 10]);
+        $custId = (string) Str::uuid();
+        DB::table('customers')->insert(['id' => $custId, 'name' => 'C', 'phone' => '01800000000']);
+        DB::table('orders')->insert(['id' => (string) Str::uuid(), 'customer_id' => $custId, 'order_number' => 'ORD-DETAIL-1', 'reseller_id' => $rid, 'total' => 560, 'reseller_profit' => 90, 'customer_name' => 'C', 'customer_phone' => '01800000000', 'customer_address' => 'Dhaka', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+
+        $r = $this->postJson('/api/functions/manage-resellers', ['action' => 'detail', 'reseller_id' => $rid], $ah)->assertOk();
+        $this->assertSame('premium_monthly', $r->json('plan.slug'));
+        $this->assertEquals(499, $r->json('subscription.price'));
+        $this->assertSame(1, $r->json('orders.count'));
+        $this->assertEquals(560, $r->json('orders.total_sales'));
+        $this->assertEquals(90, $r->json('orders.total_profit'));
+        $this->assertSame(2, $r->json('landing_pages.total'));
+        $this->assertSame(1, $r->json('landing_pages.published'));
+        $this->assertSame(2, $r->json('withdrawals.total_count'));
+        $this->assertSame(1, $r->json('withdrawals.pending_count'));
+        $this->assertEquals(300, $r->json('withdrawals.pending_amount'));
+        $this->assertEquals(500, $r->json('withdrawals.completed_amount'));
+
+        // Only staff can see this.
+        $rh = $this->login('detail@example.com', 'rpass12');
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'detail', 'reseller_id' => $rid], $rh)->assertStatus(403);
+    }
+
     public function test_reseller_register_approve_order_and_wallet(): void
     {
         $this->postJson('/api/functions/manage-resellers', ['action' => 'register', 'email' => 'r@example.com', 'password' => 'rpass12', 'full_name' => 'Rafi', 'phone' => '01712345678', 'business_name' => 'RS Shop'])->assertOk();
