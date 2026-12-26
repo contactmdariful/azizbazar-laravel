@@ -53,7 +53,13 @@ final class LandingPageSeo
             . '  <meta property="og:url" content="' . $canonical . '">' . "\n"
             . '  <link rel="canonical" href="' . $canonical . '" />' . $robots . "\n"
             . '</head>';
-        $html = preg_replace('#<!-- OG Tags -->.*?</head>#s', $ogBlock, $html, 1);
+        // Vite appends the app's own <script>, modulepreload and stylesheet tags at the END of
+        // <head>, i.e. inside the range being replaced. Dropping them leaves the page stuck on the
+        // boot skeleton, so carry them over. (Callbacks, so `$` or `\\` in page text stays literal.)
+        $html = preg_replace_callback('#<!-- OG Tags -->(.*?)</head>#s', function (array $m) use ($ogBlock) {
+            preg_match_all('#<script\b[^>]*>.*?</script>|<link\b[^>]*\brel="(?:modulepreload|stylesheet|preload|preconnect)"[^>]*>#s', $m[1], $assets);
+            return str_replace('</head>', ($assets[0] ? '  '.implode("\n  ", $assets[0])."\n" : '').'</head>', $ogBlock);
+        }, $html, 1);
 
         if (isset($opts['bootstrap'])) {
             // JSON_UNESCAPED_SLASHES/UNICODE keep URLs and Bangla text readable; the explicit
@@ -62,7 +68,7 @@ final class LandingPageSeo
             $json = json_encode($opts['bootstrap'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $json = str_replace('</script>', '<\\/script>', (string) $json);
             $script = '<script>window.__LP_BOOTSTRAP__=' . $json . ';</script>';
-            $html = preg_replace('#<body>#', '<body>' . "\n    " . $script, $html, 1);
+            $html = preg_replace_callback('#<body>#', fn () => '<body>' . "\n    " . $script, $html, 1);
         }
 
         return $html;

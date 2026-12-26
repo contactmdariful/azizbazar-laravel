@@ -142,4 +142,26 @@ class LandingPageSeoControllerTest extends TestCase
         $after = (int) DB::table('landing_pages')->where('id', $id)->value('views');
         $this->assertSame($before + 1, $after);
     }
+
+    /** The built shell has the app's script and stylesheet tags right before </head>; they must survive tag injection. */
+    public function test_injecting_tags_keeps_the_apps_script_and_stylesheet(): void
+    {
+        $shell = '<html><head><title>x</title><!-- OG Tags -->'
+            . '<meta property="og:title" content="old">'
+            . '<script type="module" crossorigin src="/assets/index-abc.js"></script>'
+            . '<link rel="modulepreload" crossorigin href="/assets/router-abc.js">'
+            . '<link rel="stylesheet" crossorigin href="/assets/index-abc.css">'
+            . '</head><body><div id="root"></div></body></html>';
+
+        $html = \App\Services\LandingPageSeo::injectTags($shell, [
+            'title' => 'New', 'description' => 'd', 'image' => '', 'canonical' => 'https://azizbazar.com/lp/a',
+            'noindex' => false, 'bootstrap' => ['text' => 'save $1 \\ today'],
+        ]);
+
+        $this->assertStringContainsString('src="/assets/index-abc.js"></script>', $html);
+        $this->assertStringContainsString('href="/assets/router-abc.js"', $html);
+        $this->assertStringContainsString('href="/assets/index-abc.css"', $html);
+        $this->assertStringNotContainsString('content="old"', $html);
+        $this->assertStringContainsString('save $1 \\\\ today', $html);
+    }
 }
