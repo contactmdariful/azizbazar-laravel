@@ -671,6 +671,10 @@ final class LandingPages
         // Tag the order with the variant shown, without touching ManageResellers::placeOrder at all
         // (never modify reseller-platform order logic) — a side-channel update on the order it just
         // created, keyed by the order_number it returned. No-op for pages with no A/B test running.
+        // Which ad / channel brought the visitor (Zabely parity) — same side-channel update, cleaned by OrderSource.
+        if (! empty($result['body']['order_number']) && is_array($b['source'] ?? null)) {
+            try { DB::table('orders')->where('order_number', $result['body']['order_number'])->update(\App\Services\OrderSource::fromOrderColumns($b['source'])); } catch (\Throwable) { /* best-effort tagging only */ }
+        }
         if ($v['variant'] === 'b' && ! empty($result['body']['order_number'])) {
             try { DB::table('orders')->where('order_number', $result['body']['order_number'])->update(['ab_variant' => 'b']); } catch (\Throwable) { /* best-effort tagging only */ }
         }

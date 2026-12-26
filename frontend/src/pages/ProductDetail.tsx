@@ -1,4 +1,5 @@
 import { isBogoActive } from '@/lib/bogo';
+import { trackAd } from '@/lib/trackingHub';
 import BogoOfferBox from '@/components/product/BogoOfferBox';
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -125,6 +126,7 @@ const ProductDetail = () => {
         currency: 'BDT',
         content_category: productCategories.length > 0 ? productCategories[0].name_en : undefined,
       });
+      trackAd('view_item', { value: product.price, items: [{ id: product.id, name: product.name_en, price: product.price }] });
     }
   }, [product?.id]);
 

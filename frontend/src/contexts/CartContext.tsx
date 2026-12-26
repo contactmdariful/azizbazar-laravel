@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode, useCallback, useEffect } from 'react';
+import { trackAd } from '@/lib/trackingHub';
 import { trackMetaEvent } from '@/lib/metaPixel';
 
 export interface CartItem {
@@ -83,6 +84,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
       currency: 'BDT',
       num_items: newItem.quantity,
     });
+    trackAd('add_to_cart', { value: newItem.price * newItem.quantity, items: [{ id: newItem.productId, name: newItem.productName, price: newItem.price, quantity: newItem.quantity }] });
 
     setItems(currentItems => {
       const existingIndex = currentItems.findIndex(

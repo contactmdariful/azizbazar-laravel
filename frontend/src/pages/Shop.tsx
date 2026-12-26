@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { trackAd } from '@/lib/trackingHub';
 import { useSearchParams } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import ProductGrid from '@/components/product/ProductGrid';
@@ -66,6 +67,7 @@ const Shop = () => {
   useEffect(() => {
     if (searchQuery) {
       trackMetaEvent('Search', { search_string: searchQuery });
+      trackAd('search', { search_string: searchQuery });
     }
   }, [searchQuery]);
 

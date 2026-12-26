@@ -13,6 +13,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import DynamicFavicon from "@/components/common/DynamicFavicon";
 import ScrollToTop from "@/components/common/ScrollToTop";
+import StoreTracking from "@/components/common/StoreTracking";
 
 // Eagerly load the homepage for best FCP
 import Index from "./pages/Index";
@@ -84,6 +85,7 @@ const AdminResetPassword = lazyRetry(() => import("./pages/admin/ResetPassword")
 const AdminDashboard = lazyRetry(() => import("./pages/admin/Dashboard"));
 const AdminProducts = lazyRetry(() => import("./pages/admin/Products"));
 const AdminProductEditor = lazyRetry(() => import("./pages/admin/ProductEditor"));
+const AdminMetaEvents = lazyRetry(() => import("./pages/admin/MetaEvents"));
 const AdminOrders = lazyRetry(() => import("./pages/admin/Orders"));
 const AdminCustomers = lazyRetry(() => import("./pages/admin/Customers"));
 const AdminBanners = lazyRetry(() => import("./pages/admin/Banners"));
@@ -171,6 +173,7 @@ const App = () => (
               <Sonner />
               <BrowserRouter>
                 <ScrollToTop />
+                <StoreTracking />
                 <Suspense fallback={<PageLoader />}>
                   <Routes>
                     {/* Storefront Routes */}
@@ -224,6 +227,7 @@ const App = () => (
                         </ProtectedRoute>
                       }
                     />
+                    <Route path="/admin/meta-events" element={<ProtectedRoute><AdminMetaEvents /></ProtectedRoute>} />
                     <Route path="/admin/products/new" element={<ProtectedRoute><AdminProductEditor /></ProtectedRoute>} />
                     <Route path="/admin/products/:id/edit" element={<ProtectedRoute><AdminProductEditor /></ProtectedRoute>} />
                     <Route

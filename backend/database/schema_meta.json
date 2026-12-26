@@ -1837,11 +1837,19 @@
       "risk_score": "int",
       "shipping_cost": "float",
       "shipping_zone": "text",
+      "src_channel": "text",
+      "src_click": "text",
+      "src_referrer": "text",
       "status": "text",
       "subtotal": "float",
       "total": "float",
       "tracking_code": "text",
-      "updated_at": "datetime"
+      "updated_at": "datetime",
+      "utm_campaign": "text",
+      "utm_content": "text",
+      "utm_medium": "text",
+      "utm_source": "text",
+      "utm_term": "text"
     },
     "fks": [
       {
@@ -1937,7 +1945,15 @@
       "reseller_packaging_cost",
       "reseller_profit",
       "reseller_sale_amount",
-      "tracking_code"
+      "src_channel",
+      "src_click",
+      "src_referrer",
+      "tracking_code",
+      "utm_campaign",
+      "utm_content",
+      "utm_medium",
+      "utm_source",
+      "utm_term"
     ],
     "pk": [
       "id"

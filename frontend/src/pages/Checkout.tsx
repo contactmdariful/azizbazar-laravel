@@ -1,4 +1,6 @@
 import { fetchBogoOrderRows } from '@/lib/bogoOrder';
+import { orderSourceColumns } from '@/lib/orderSource';
+import { trackAd, cartAdItems } from '@/lib/trackingHub';
 import { riskOrderSms } from '@/lib/sms';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -333,6 +335,7 @@ const Checkout = () => {
         currency: 'BDT',
         num_items: items.reduce((sum, i) => sum + i.quantity, 0),
       }, { userData });
+      trackAd('begin_checkout', { value: getCartTotal(), items: cartAdItems(items) });
     }
   }, [items, initiateCheckoutFired, getCartTotal]);
 
@@ -524,7 +527,7 @@ const Checkout = () => {
         advance_payment_status: requiresPayment ? 'pending' : 'not_required',
         risk_score: rating ? Math.max(0, 100 - rating.rating) : 0,
         is_flagged: requiresPayment || (rating ? rating.rating < 50 : false),
-        device_id: deviceId,
+        device_id: deviceId, ...orderSourceColumns(),
       } as any]);
 
     if (orderError) throw orderError;

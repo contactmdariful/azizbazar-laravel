@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { orderSourceColumns } from '@/lib/orderSource';
 import { Banknote, Check, CheckCircle2, Minus, Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { trackMetaEvent } from '@/lib/metaPixel';
@@ -91,7 +92,7 @@ export default function InlineOrder({ products, comboPrice, slug, rates, theme, 
     try {
       const ab = new URLSearchParams(window.location.search).get('ab') || undefined;
       const { data, error: err } = await (supabase as any).functions.invoke('landing-pages', {
-        body: { action: 'checkout', slug, ab, customer_name: name.trim(), customer_phone: digits, customer_address: address.trim(), shipping_zone: zone, qty, variants: picked },
+        body: { action: 'checkout', slug, ab, source: orderSourceColumns(), customer_name: name.trim(), customer_phone: digits, customer_address: address.trim(), shipping_zone: zone, qty, variants: picked },
       });
       if (err) throw await functionError(err);
       if (data?.success === false || data?.error) throw new Error(data.error || 'অর্ডার করা যায়নি');

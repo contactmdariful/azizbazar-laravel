@@ -72,6 +72,14 @@ final class Hooks
 
     private static function ordersBeforeInsert(array &$n): void
     {
+        // Where the order came from (Zabely parity): staff orders keep the channel staff picked; shop orders are
+        // worked out from the ad link's tags the shop sent (cleaned here, never trusted as given).
+        if (Ctx::access()->isStaff()) {
+            if (isset($n['src_channel']) && ! in_array($n['src_channel'], \App\Services\OrderSource::ALL, true)) { $n['src_channel'] = 'manual'; }
+        } else {
+            $n = array_merge($n, \App\Services\OrderSource::fromOrderColumns($n));
+        }
+        if (! empty($n['reseller_id']) && ($n['src_channel'] ?? 'direct') === 'direct') { $n['src_channel'] = 'reseller'; }
         // trg_reseller_order_wallet_ins
         if (! empty($n['reseller_id'])) {
             $status = $n['status'] ?? 'pending';

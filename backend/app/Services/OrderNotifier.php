@@ -173,7 +173,10 @@ final class OrderNotifier
                 return ['status' => 200, 'body' => ['success' => (bool) ($tr->purchase_sent_at ?? null), 'tracking' => $tr ? ['purchase_sent_at' => $tr->purchase_sent_at, 'purchase_response' => json_decode((string) $tr->purchase_response, true)] : null]];
             }
             if (! isset(SmsText::TEMPLATES[$status])) { return ['status' => 200, 'body' => ['message' => 'No notification configured for this status']]; }
-            if (in_array($status, ['confirmed', 'shipped', 'delivered'], true) && ($oid = $resolve())) { self::sendPurchase($oid); }
+            if (in_array($status, ['confirmed', 'shipped', 'delivered'], true) && ($oid = $resolve())) {
+                self::sendPurchase($oid);
+                try { \App\Services\Marketing\AdPurchases::tiktok($oid); } catch (\Throwable $e) { report($e); }
+            }
             try { self::orderEmail(['order_id' => $orderId, 'order_number' => $orderNumber, 'new_status' => $status, 'tracking_code' => $tracking]); } catch (\Throwable $e) { report($e); }
 
             $cfg = SmsService::config();

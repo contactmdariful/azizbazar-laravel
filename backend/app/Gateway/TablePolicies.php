@@ -19,7 +19,7 @@ final class TablePolicies
 
     public const HIDDEN_SETTING_KEYS = [
         'steadfast_credentials', 'courier_credentials', 'api_credentials', 'sms_credentials', 'payment_credentials',
-        'fraud_check_config', 'bdcourier_limit_state', 'courier_rating_config', 'courier_rating_state',
+        'fraud_check_config', 'bdcourier_limit_state', 'courier_rating_config', 'courier_rating_state', 'tracking_secrets',
     ];
 
     /** @return array<string, list<array>> command => policies */

@@ -38,6 +38,7 @@ class FunctionsController extends Controller
         'abandoned-checkout' => \App\Functions\AbandonedCheckout::class,
         'meta-capi' => \App\Functions\MetaCapiFn::class,
         'order-lock' => \App\Functions\OrderLock::class,
+        'tiktok-events' => \App\Functions\TiktokEvents::class,
     ];
 
     public function __invoke(Request $request, string $name, ?string $action = null): JsonResponse

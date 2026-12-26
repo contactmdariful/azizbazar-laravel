@@ -30,6 +30,11 @@ import AdminNotificationSettings from '@/components/admin/settings/AdminNotifica
 import ColorsSettings from '@/components/admin/settings/ColorsSettings';
 import MetaTrackingSettings from '@/components/admin/settings/MetaTrackingSettings';
 import ClaritySettings from '@/components/admin/settings/ClaritySettings';
+import Ga4Settings from '@/components/admin/settings/tracking/Ga4Settings';
+import GoogleAdsSettings from '@/components/admin/settings/tracking/GoogleAdsSettings';
+import GtmSettings from '@/components/admin/settings/tracking/GtmSettings';
+import TiktokSettings from '@/components/admin/settings/tracking/TiktokSettings';
+import UtmSettings from '@/components/admin/settings/tracking/UtmSettings';
 import OrderFinanceSettings from '@/components/admin/settings/OrderFinanceSettings';
 import { Json } from '@/integrations/supabase/types';
 import { generateCronSetupSql } from '@/hooks/useCronSetup';
@@ -1746,6 +1751,11 @@ const Settings = () => {
 
         {/* Clarity Tab */}
         {activeTab === 'clarity' && <ClaritySettings />}
+        {activeTab === 'ga4' && <Ga4Settings />}
+        {activeTab === 'google-ads' && <GoogleAdsSettings />}
+        {activeTab === 'gtm' && <GtmSettings />}
+        {activeTab === 'tiktok' && <TiktokSettings />}
+        {activeTab === 'utm' && <UtmSettings />}
 
         {/* Order Finance Tab */}
         {activeTab === 'order-finance' && <OrderFinanceSettings />}
