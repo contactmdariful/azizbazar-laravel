@@ -80,12 +80,16 @@ const catalogData = [
 // tree already contains a `checkout` widget, without re-mocking the module.
 let currentPageData = pageData;
 
+// The Theme panel's page-background field (SectionThemePanel -> ImageField -> MediaLibraryModal)
+// always mounts once onPageStyleChange is wired (Dialog just hides it visually), so it always calls
+// useQueryClient() too, even though no test here opens the library or uploads anything.
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: any) => {
     if (queryKey[0] === 'landing-page-v2') return { data: currentPageData, isLoading: false, refetch: vi.fn() };
     if (queryKey[0] === 'lp-catalog') return { data: catalogData, isLoading: false, refetch: vi.fn() };
     return { data: undefined, isLoading: false, refetch: vi.fn() };
   },
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 import { SectionPageBuilderPage } from '@/components/landing-pages/SectionPageBuilderPage';

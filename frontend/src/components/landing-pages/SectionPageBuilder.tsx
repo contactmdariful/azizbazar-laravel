@@ -30,7 +30,7 @@ import type { SectionDevice, SectionPageContent, SectionStyle, SectionTheme, Wid
 import type { LpProduct } from './LandingPageRenderer';
 import {
   addSection, duplicateSectionNode, insertSectionWidget, moveSectionNode, moveSectionWidget,
-  patchPageTheme, patchSectionNode, patchSectionStyleFor, removeSectionNode, sectionHist, setColumnSpans, setSectionProps,
+  patchPageStyle, patchPageTheme, patchSectionNode, patchSectionStyleFor, removeSectionNode, sectionHist, setColumnSpans, setSectionProps,
 } from './sectionOps';
 import type { SectionHistory } from './sectionOps';
 import { newEmptySection, newSectionWidget } from './sectionPresets';
@@ -141,6 +141,10 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
 
   const setTheme = useCallback((patch: Partial<SectionTheme>) => {
     setHist((h) => sectionHist.push(h, patchPageTheme(h.present, patch)));
+  }, []);
+
+  const setPageStyle = useCallback((patch: Partial<SectionStyle>) => {
+    setHist((h) => sectionHist.push(h, patchPageStyle(h.present, patch)));
   }, []);
 
   const onAction = useCallback((id: string, action: 'up' | 'down' | 'dup' | 'del') => {
@@ -293,7 +297,7 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
         <div className="mb-2 text-[11px] font-bold text-muted-foreground">{selected ? 'Settings' : 'Theme'}</div>
         {selected
           ? <SectionInspector content={content} selectedId={selected} onProp={setProp} onStyle={setStyle} onNodeField={setNodeField} onSetSpans={setSpans} device={previewDevice} />
-          : <SectionThemePanel theme={content.theme} onChange={setTheme} />}
+          : <SectionThemePanel theme={content.theme} onChange={setTheme} pageStyle={content.pageStyle} onPageStyleChange={setPageStyle} />}
       </aside>
     </div>
   );

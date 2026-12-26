@@ -72,6 +72,15 @@ export const patchSectionNode = (c: SectionPageContent, id: string, patch: Recor
 export const patchPageTheme = (c: SectionPageContent, patch: Partial<SectionPageContent['theme']>): SectionPageContent =>
   ({ ...c, theme: { ...c.theme, ...patch } });
 
+/** Patches the page's own background (image/colour/gradient/overlay/blur -- any SectionStyle field),
+ *  read by SectionPageRenderer at the page root (`content.pageStyle`), applied under every section's
+ *  own background. Same Theme panel as patchPageTheme, shown when nothing on the canvas is selected. */
+export const patchPageStyle = (c: SectionPageContent, patch: Partial<SectionStyle>): SectionPageContent => {
+  const style: any = { ...c.pageStyle, ...patch };
+  for (const k of Object.keys(style)) if (style[k] === undefined || style[k] === '') delete style[k];
+  return { ...c, pageStyle: Object.keys(style).length ? style : undefined };
+};
+
 export const freshSectionNode = <T extends Section | SectionColumn | SectionWidget>(n: T): T => {
   const x: any = clone(n); x.id = newSectionId();
   if (x.columns) x.columns.forEach((c: any, i: number) => (x.columns[i] = freshSectionNode(c)));

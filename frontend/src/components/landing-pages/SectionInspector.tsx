@@ -96,7 +96,7 @@ function ListField<T>({ label, items, render, empty, addLabel, onChange }: {
 // just a plain URL box): a single reusable image field -- thumbnail preview, direct file upload
 // (same product-images bucket/pattern ProductForm.tsx already uses), a Library button reusing the
 // existing MediaLibraryModal, and the URL box kept too (pasting an external image link still works).
-function ImageField({ label, value, onChange }: { label: string; value: string; onChange: (url: string) => void }) {
+export function ImageField({ label, value, onChange }: { label: string; value: string; onChange: (url: string) => void }) {
   const [libOpen, setLibOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -973,6 +973,9 @@ function SectionLayoutFields({ section, onNodeField, onSetSpans }: { section: Se
   const spans = section.columns.map((c) => c.span);
   return (
     <>
+      <Field label="Name (for your reference, shown in Layers)">
+        <input className={input} value={section.name || ''} onChange={(e) => onNodeField(section.id, { name: e.target.value || undefined })} />
+      </Field>
       {onSetSpans && (
         <Field label="Columns">
           <div className="grid grid-cols-2 gap-1.5">

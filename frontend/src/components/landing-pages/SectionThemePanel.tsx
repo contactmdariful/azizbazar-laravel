@@ -2,12 +2,17 @@
 // selected (there's nothing else useful to show there in that state). Edits the colour tokens,
 // font and corner radius every widget on the page inherits via CSS variables (see
 // SectionPageRenderer's `vars`/`vt`) -- not a per-widget setting, so it has no place in
-// SectionInspector.tsx.
-import type { SectionTheme } from './sectionModel';
+// SectionInspector.tsx. Also edits the page's own background (`content.pageStyle`, a plain
+// SectionStyle rendered at the page root, under every section's own background) -- the one other
+// page-level (not per-node) style SectionPageRenderer reads, via patchPageStyle (sectionOps.ts).
+import type { SectionStyle, SectionTheme } from './sectionModel';
+import { ImageField } from './SectionInspector';
 
 export interface SectionThemePanelProps {
   theme: SectionTheme;
   onChange: (patch: Partial<SectionTheme>) => void;
+  pageStyle?: SectionStyle;
+  onPageStyleChange?: (patch: Partial<SectionStyle>) => void;
 }
 
 const COLOR_TOKENS: { key: keyof SectionTheme; label: string }[] = [
@@ -31,7 +36,9 @@ const FONT_OPTIONS: { value: SectionTheme['font']; label: string }[] = [
   { value: 'display', label: 'Display' },
 ];
 
-export default function SectionThemePanel({ theme, onChange }: SectionThemePanelProps) {
+export default function SectionThemePanel({ theme, onChange, pageStyle, onPageStyleChange }: SectionThemePanelProps) {
+  const ps = pageStyle || {};
+  const patchPage = (p: Partial<SectionStyle>) => onPageStyleChange?.(p);
   return (
     <>
       <p className="mt-0 text-xs text-muted-foreground">Page-wide colours, font and corner radius. Select something on the canvas to edit its own settings instead.</p>
@@ -66,6 +73,24 @@ export default function SectionThemePanel({ theme, onChange }: SectionThemePanel
           onChange={(e) => onChange({ radius: e.target.value === '' ? 0 : Number(e.target.value) })}
         />
       </label>
+      {onPageStyleChange && (
+        <div className="mt-3 border-t pt-3">
+          <p className="mb-2 text-xs font-semibold text-foreground/80">Page background (behind every section)</p>
+          <ImageField label="Image" value={ps.bgImage || ''} onChange={(v) => patchPage({ bgImage: v || undefined })} />
+          {ps.bgImage && (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <label className="block">
+                <div className="mb-1 text-xs text-muted-foreground">Overlay darkness (%)</div>
+                <input type="number" min={0} max={100} className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm" value={ps.overlay ?? ''} onChange={(e) => patchPage({ overlay: e.target.value === '' ? undefined : Number(e.target.value) })} />
+              </label>
+              <label className="block">
+                <div className="mb-1 text-xs text-muted-foreground">Blur (px)</div>
+                <input type="number" min={0} max={40} className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm" value={ps.bgBlur ?? ''} onChange={(e) => patchPage({ bgBlur: e.target.value === '' ? undefined : Number(e.target.value) })} />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }
