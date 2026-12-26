@@ -2197,6 +2197,7 @@
       "created_at": "datetime",
       "product_id": "uuid",
       "reseller_price": "float",
+      "suggested_selling_price": "float",
       "updated_at": "datetime"
     },
     "fks": [
@@ -2211,7 +2212,9 @@
         ]
       }
     ],
-    "nullable": [],
+    "nullable": [
+      "suggested_selling_price"
+    ],
     "pk": [
       "product_id"
     ],
