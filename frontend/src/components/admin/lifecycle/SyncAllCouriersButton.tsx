@@ -1,13 +1,10 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
 
 /** Checks every parcel still with a courier right now (also runs automatically every 30 minutes). */
-export default function SyncAllCouriersButton() {
+export function useSyncAllCouriers() {
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -30,17 +27,5 @@ export default function SyncAllCouriersButton() {
     }
   };
 
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="outline" size="sm" className="h-9" onClick={run} disabled={busy}>
-            <RefreshCw className={`h-4 w-4 mr-2 ${busy ? 'animate-spin' : ''}`} />
-            {busy ? 'Syncing…' : 'Sync all now'}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Checks all parcels with the courier now. Runs automatically every 30 minutes.</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
+  return { busy, run };
 }

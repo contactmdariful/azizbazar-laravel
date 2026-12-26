@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { Info, Package, RotateCcw, TrendingUp, Truck } from 'lucide-react';
@@ -15,9 +16,9 @@ const VIEWS: { key: WorkspaceView; label: string; icon: typeof Package; help: st
   { key: 'reports', label: 'Reports', icon: TrendingUp, help: 'Delivery, return and courier-loss numbers for a period.' },
 ];
 
-interface Props { view: WorkspaceView; onChange: (v: WorkspaceView) => void; connected: boolean; lastUpdate: Date | null; connectionReason?: string | null }
+interface Props { view: WorkspaceView; onChange: (v: WorkspaceView) => void; connected: boolean; lastUpdate: Date | null; connectionReason?: string | null; leading?: ReactNode; actions?: ReactNode }
 
-const OrdersWorkspaceNav = ({ view, onChange, connected, lastUpdate, connectionReason }: Props) => {
+const OrdersWorkspaceNav = ({ view, onChange, connected, lastUpdate, connectionReason, leading, actions }: Props) => {
   const { data: counts } = useQuery({
     queryKey: ['admin-orders', 'lifecycle-counts'],
     queryFn: async () => { const { data, error } = await supabase.rpc('order_lifecycle_counts'); if (error) throw error; return (data || {}) as Record<string, number>; },
@@ -35,8 +36,8 @@ const OrdersWorkspaceNav = ({ view, onChange, connected, lastUpdate, connectionR
     },
   });
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {leading}
         <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1" role="tablist">
           {VIEWS.map(({ key, label, icon: Icon, count }) => {
             const n = count ? counts?.[count] ?? 0 : 0;
@@ -50,20 +51,20 @@ const OrdersWorkspaceNav = ({ view, onChange, connected, lastUpdate, connectionR
             );
           })}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5" title={connected ? 'Updates appear automatically' : 'Reconnecting — refreshing every 30 seconds'}>
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5" title={`${connected ? 'Updates appear automatically' : 'Reconnecting — refreshing every 30 seconds'}${lastUpdate ? ` · updated ${lastUpdate.toLocaleTimeString()}` : ''}`}>
             <span className={cn('h-2 w-2 rounded-full', connected ? 'bg-primary animate-pulse' : 'bg-muted-foreground')} />
-            {connected ? 'Live' : 'Reconnecting'}{lastUpdate && ` · updated ${lastUpdate.toLocaleTimeString()}`}
+            {connected ? 'Live' : 'Reconnecting'}
           </span>
           <Popover>
             <PopoverTrigger asChild>
               <Button variant="ghost" size="sm" className="h-8 max-w-full px-2 text-xs text-muted-foreground" aria-label="Courier update details">
-                <Info className="h-3.5 w-3.5" />
-                {feedError ? 'Check history unavailable' : feed?.last ? `Checked ${formatDistanceToNow(new Date(feed.last), { addSuffix: true })}` : 'Courier updates'}
+                <Info className="h-4 w-4" />
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-3 text-xs">
               <p className="text-sm font-semibold">Courier update details</p>
+              <p>{feedError ? 'Check history unavailable' : feed?.last ? `Checked ${formatDistanceToNow(new Date(feed.last), { addSuffix: true })}` : 'No courier check recorded yet'}</p>
               <div className="space-y-2 text-muted-foreground break-words" role="status">
                 {!connected && <p>{connectionReason || 'Live connection unavailable. Checking saved order updates every 30 seconds.'}</p>}
                 <p>Courier callbacks appear when received. Parcels without a callback are checked automatically every 30 minutes.</p>
@@ -81,7 +82,7 @@ const OrdersWorkspaceNav = ({ view, onChange, connected, lastUpdate, connectionR
             </PopoverContent>
           </Popover>
         </div>
-      </div>
+        {actions}
     </div>
   );
 };

@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
   Popover,
   PopoverContent,
@@ -54,7 +54,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useSendOrderNotification } from '@/hooks/useSmsNotification';
-import { Search, Eye, AlertTriangle, Loader2, Truck, X, RefreshCw, Plus, Download, CalendarIcon, CreditCard, Check, Send, Trash2, RotateCcw, Package, PhoneCall, Clock, Unlock, TrendingUp } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, Search, Eye, AlertTriangle, Loader2, Truck, X, RefreshCw, Plus, Download, CalendarIcon, CreditCard, Check, Send, Trash2, RotateCcw, Package, PhoneCall, Clock, Unlock, TrendingUp } from 'lucide-react';
 import { format, startOfDay, endOfDay } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Order, OrderStatus, AdvancePaymentStatus } from '@/types/database';
@@ -77,7 +77,8 @@ import OrderLockBadge from '@/components/admin/orders/OrderLockBadge';
 import OrderCardView from '@/components/admin/orders/OrderCardView';
 import { type OrderMoney } from '@/components/admin/orders/OrderMoneyBreakdown';
 import { useIsMobile } from '@/hooks/use-mobile';
-import SyncAllCouriersButton from '@/components/admin/lifecycle/SyncAllCouriersButton';
+import { useSyncAllCouriers } from '@/components/admin/lifecycle/SyncAllCouriersButton';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import PickupBatches from '@/pages/admin/PickupBatches';
 import Returns from '@/pages/admin/Returns';
 import LogisticsReport from '@/pages/admin/LogisticsReport';
@@ -430,6 +431,7 @@ const Orders = () => {
     } finally { setCheckingCourierId(null); }
   };
 
+  const courierSync = useSyncAllCouriers();
   const [syncingAll, setSyncingAll] = useState(false);
   const syncAllShipped = async () => {
     setSyncingAll(true);
@@ -890,57 +892,49 @@ const Orders = () => {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight">Orders</h2>
-            <p className="text-muted-foreground">{totalOrders} active orders</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" asChild><a href="/admin/settings?tab=webhook-logs"><Truck className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Webhook logs</span></a></Button>
-            <Button variant="outline" size="sm" onClick={reloadOrders} disabled={reloading}><RefreshCw className={cn('h-4 w-4 sm:mr-2', reloading && 'animate-spin')} /><span className="hidden sm:inline">Reload</span></Button>
-            <Button variant="outline" size="sm" onClick={syncAllShipped} disabled={syncingAll}>{syncingAll ? <Loader2 className="h-4 w-4 animate-spin sm:mr-2" /> : <Truck className="h-4 w-4 sm:mr-2" />}<span className="hidden sm:inline">Sync courier status</span></Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9"
-            onClick={exportAllMatching}
-            disabled={!totalOrders || exporting}
-          >
-            {exporting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-            Export CSV
-          </Button>
-          <SyncAllCouriersButton />
-          <Button size="sm" className="h-9" onClick={() => setCreateOrderOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Create Order
-          </Button>
-          </div>
-        </div>
-
-        <OrdersWorkspaceNav view={view} onChange={setView} connected={live.connected} lastUpdate={live.lastUpdate ?? lastReloaded} connectionReason={live.connectionReason} />
+      <div className="space-y-3">
+        <OrdersWorkspaceNav view={view} onChange={setView} connected={live.connected} lastUpdate={live.lastUpdate ?? lastReloaded} connectionReason={live.connectionReason}
+          leading={<h2 className="text-2xl font-bold tracking-tight">Orders <span className="text-base font-medium text-muted-foreground">{totalOrders}</span></h2>}
+          actions={
+            <div className="flex items-center gap-2">
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-9">
+                    <RefreshCw className={cn('mr-2 h-4 w-4', (reloading || syncingAll || courierSync.busy) && 'animate-spin')} />Sync<ChevronDown className="ml-1 h-3.5 w-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={courierSync.run} disabled={courierSync.busy}><RefreshCw className="mr-2 h-4 w-4" />Sync all now</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={syncAllShipped} disabled={syncingAll}><Truck className="mr-2 h-4 w-4" />Sync courier status</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={reloadOrders} disabled={reloading}><RotateCcw className="mr-2 h-4 w-4" />Reload</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-9 w-9 p-0" aria-label="More order actions"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={exportAllMatching} disabled={!totalOrders || exporting}><Download className="mr-2 h-4 w-4" />Export CSV</DropdownMenuItem>
+                  <DropdownMenuItem asChild><a href="/admin/settings?tab=webhook-logs"><Truck className="mr-2 h-4 w-4" />Webhook logs</a></DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button size="sm" className="h-9" onClick={() => setCreateOrderOpen(true)}><Plus className="mr-2 h-4 w-4" />Create Order</Button>
+            </div>
+          }
+        />
         {view === 'pickups' && <PickupBatches embedded />}
         {view === 'returns' && <Returns embedded />}
         {view === 'reports' && <LogisticsReport embedded />}
         {view === 'orders' && (
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList>
-            <TabsTrigger value="active" className="gap-2">
-              <Package className="h-4 w-4" />
-              Active ({totalOrders})
-            </TabsTrigger>
-            <TabsTrigger value="abandoned" className="gap-2">
-              <PhoneCall className="h-4 w-4" />
-              Incomplete ({abandonedOrders.length})
-            </TabsTrigger>
-            <TabsTrigger value="trash" className="gap-2">
-              <Trash2 className="h-4 w-4" />
-              Trash ({deletedOrders.length})
-            </TabsTrigger>
-          </TabsList>
+          <LifecycleSummaryCards
+            active={activeTab === 'active' ? bucket : null}
+            onSelect={(b) => { if (b === 'inspection_pending') { setView('returns'); return; } setActiveTab('active'); setBucket(b); }}
+            extra={[
+              { key: 'abandoned', label: 'Incomplete', count: abandonedOrders.length, active: activeTab === 'abandoned', onSelect: () => setActiveTab('abandoned') },
+              { key: 'trash', label: 'Trash', count: deletedOrders.length, active: activeTab === 'trash', onSelect: () => setActiveTab('trash') },
+            ]}
+          />
 
           <TabsContent value="active" className="mt-3 space-y-3">
-        <LifecycleSummaryCards active={bucket} onSelect={(b) => { if (b === "inspection_pending") setView("returns"); else setBucket(b); }} />
 
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2">
           <div className="relative min-w-[200px] flex-1">

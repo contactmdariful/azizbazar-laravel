@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { BUCKETS, BucketKey } from '@/lib/orderLifecycle';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -39,76 +37,46 @@ export const useLifecycleCounts = () =>
     refetchInterval: 30000,
   });
 
-/** One-row queue pills; selecting one filters the table to that queue. */
-const LifecycleSummaryCards = ({ active, onSelect }: { active: BucketKey; onSelect: (b: BucketKey) => void }) => {
+export interface ExtraQueue { key: string; label: string; count: number; active: boolean; onSelect: () => void }
+
+/** Every queue on one line (count over name); selecting one filters the list. `extra` adds Incomplete and Trash at the end. */
+const LifecycleSummaryCards = ({ active, onSelect, extra = [] }: { active: BucketKey | null; onSelect: (b: BucketKey) => void; extra?: ExtraQueue[] }) => {
   const { data, isLoading, error } = useLifecycleCounts();
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
 
-  const update = () => {
-    const el = ref.current; if (!el) return;
-    setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
-  };
-  useEffect(() => {
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [data]);
-
-  if (error) return <p className="text-sm text-destructive">Could not load order counts: {(error as Error).message}</p>;
-  const scroll = (d: number) => ref.current?.scrollBy({ left: d * 240, behavior: 'smooth' });
+  const tile = (key: string, label: string, help: string | undefined, count: number | null, isActive: boolean, attention: boolean, pick: () => void) => (
+    <Tooltip key={key}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={pick}
+          aria-pressed={isActive}
+          className={cn(
+            'flex min-w-[66px] flex-1 flex-col items-center justify-start rounded-xl border px-1 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            isActive ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
+            count === 0 && !isActive && 'text-muted-foreground',
+            attention && !isActive && 'border-destructive/40',
+          )}
+        >
+          {count === null ? <Skeleton className="h-5 w-6" /> : <span className={cn('text-base font-bold leading-5 tabular-nums', attention && !isActive && 'text-destructive')}>{count}</span>}
+          <span className="text-center text-[11px] leading-[13px]">{label}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        <p className="font-medium">{label}</p>
+        {help && <p className="text-xs text-muted-foreground">{help}</p>}
+      </TooltipContent>
+    </Tooltip>
+  );
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="relative">
-        {edges.left && (
-          <button type="button" aria-label="Scroll left" onClick={() => scroll(-1)}
-            className="absolute left-0 top-0 z-10 flex h-full w-10 items-center justify-start bg-gradient-to-r from-background via-background/90 to-transparent">
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-        )}
-        <div ref={ref} onScroll={update} className="flex gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {BUCKETS.map((b) => {
-            const count = data?.[b.key] ?? 0;
-            const isActive = active === b.key;
-            const attention = ATTENTION.includes(b.key) && count > 0;
-            const muted = count === 0 && b.key !== 'all' && !isActive;
-            return (
-              <Tooltip key={b.key}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(b.key)}
-                    aria-pressed={isActive}
-                    className={cn(
-                      'flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      isActive ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
-                      muted && 'text-muted-foreground opacity-70',
-                      attention && !isActive && 'border-destructive/40',
-                    )}
-                  >
-                    {attention && <span className={cn('h-1.5 w-1.5 rounded-full', isActive ? 'bg-primary-foreground' : 'bg-destructive')} />}
-                    <span className="whitespace-nowrap">{SHORT[b.key] ?? b.label}</span>
-                    {isLoading ? <Skeleton className="h-4 w-5" /> : (
-                      <span className={cn('rounded-full px-1.5 text-xs font-semibold tabular-nums',
-                        isActive ? 'bg-primary-foreground/20' : attention ? 'bg-destructive/10 text-destructive' : 'bg-muted')}>{count}</span>
-                    )}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p className="font-medium">{b.label}</p>
-                  {HELP[b.key] && <p className="text-xs text-muted-foreground">{HELP[b.key]}</p>}
-                </TooltipContent>
-              </Tooltip>
-            );
-          })}
-        </div>
-        {edges.right && (
-          <button type="button" aria-label="Scroll right" onClick={() => scroll(1)}
-            className="absolute right-0 top-0 z-10 flex h-full w-10 items-center justify-end bg-gradient-to-l from-background via-background/90 to-transparent">
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        )}
+      {error && <p className="text-sm text-destructive">Could not load order counts: {(error as Error).message}</p>}
+      <div className="flex items-stretch gap-1 overflow-x-auto py-0.5 [scrollbar-width:thin]">
+        {BUCKETS.map((b) => {
+          const count = isLoading ? null : data?.[b.key] ?? 0;
+          return tile(b.key, SHORT[b.key] ?? b.label, HELP[b.key], count, active === b.key, ATTENTION.includes(b.key) && !!count, () => onSelect(b.key));
+        })}
+        {extra.map((e) => tile(e.key, e.label, undefined, e.count, e.active, false, e.onSelect))}
       </div>
     </TooltipProvider>
   );
