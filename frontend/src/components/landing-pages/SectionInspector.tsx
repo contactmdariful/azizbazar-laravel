@@ -1,12 +1,13 @@
 // The Settings panel, ported in spirit from Zabely's own Inspector.tsx (354 lines there). Shows a
 // Content/Style tab switcher for whatever is selected on the canvas -- a widget (Content = its own
 // 31-type-specific props, via ContentFields below), or a section/column (Content = layout: a
-// section's max width/column gap/mobile reverse order, a column's vertical align). Style is
-// universal across all three (color, background, spacing, border, shadow...), via the already-tested
-// patchSectionStyleFor/effectiveSectionStyle ops (sectionOps.ts), applied to the currently-previewed
-// device exactly like the device switcher above this panel already drives the canvas itself.
-// Animations, gradients and decorative presets (SectionStyle's anim/loop/hover/deco/grad* fields) and
-// structural column-count/width editing are deliberately not in this slice.
+// section's max width/column gap/mobile reverse order/column-count-and-width presets, a column's
+// vertical align and its own width on the current device). Style is universal across all three
+// (color, background, spacing, border, shadow, gradient, entrance/endless/hover motion effects),
+// via the already-tested patchSectionStyleFor/effectiveSectionStyle ops (sectionOps.ts), applied to
+// the currently-previewed device exactly like the device switcher above this panel already drives
+// the canvas itself. `stagger` and `deco` (SectionStyle fields the public renderer does not read
+// yet) are deliberately left out -- a control for them would do nothing when touched.
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -35,6 +36,10 @@ export interface SectionInspectorProps {
    *  a thin wrapper over patchSectionNode. Optional, same reasoning as onStyle: without it, selecting
    *  a section/column still shows the existing "not editable here yet" placeholder on the Content tab. */
   onNodeField?: (nodeId: string, patch: Record<string, unknown>) => void;
+  /** Re-spreads a selected section's columns to a new set of 12-grid spans -- a thin wrapper over
+   *  setColumnSpans. The only column-count-changing op exposed here; everything else a column needs
+   *  (vertical align, its own width once the section has its columns) goes through onNodeField/onStyle. */
+  onSetSpans?: (sectionId: string, spans: number[]) => void;
 }
 
 const muted = 'text-xs text-muted-foreground';
@@ -755,22 +760,138 @@ function StyleTab({ node, device, onStyle }: { node: { id: string; style: Sectio
           </select>
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="mb-2.5 grid grid-cols-2 gap-2">
         <Field label="Border width (px)"><input type="number" className={input} value={s.borderW ?? ''} onChange={num('borderW')} /></Field>
         <Field label="Border color"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.borderColor || '#e5e7eb'} onChange={str('borderColor')} /></Field>
+      </div>
+
+      <div className="mb-2.5 border-t pt-2.5">
+        <label className="mb-2 flex items-center justify-between">
+          <span className={cn(checkboxLabel, 'font-medium')}>Gradient background</span>
+          <input
+            type="checkbox"
+            checked={!!(s.gradA && s.gradB)}
+            onChange={(e) => patch(e.target.checked
+              ? { gradA: s.gradA || '#4f46e5', gradB: s.gradB || '#111827', gradAngle: s.gradAngle ?? 135, gradType: s.gradType || 'linear' }
+              : { gradA: undefined, gradB: undefined, gradC: undefined, textGrad: undefined })}
+          />
+        </label>
+        {s.gradA && s.gradB && (
+          <>
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <Field label="Color 1"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.gradA} onChange={str('gradA')} /></Field>
+              <Field label="Color 2"><input type="color" className="h-9 w-full cursor-pointer rounded-md border border-input p-0" value={s.gradB} onChange={str('gradB')} /></Field>
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <Field label="Type">
+                <select className={input} value={s.gradType || 'linear'} onChange={(e) => patch({ gradType: e.target.value as SectionStyle['gradType'] })}>
+                  <option value="linear">Linear</option>
+                  <option value="radial">Radial</option>
+                </select>
+              </Field>
+              {(s.gradType || 'linear') === 'linear' && (
+                <Field label={`Angle (${s.gradAngle ?? 135}°)`}>
+                  <input type="range" min={0} max={360} className="w-full" value={s.gradAngle ?? 135} onChange={(e) => patch({ gradAngle: Number(e.target.value) })} />
+                </Field>
+              )}
+            </div>
+            <label className={checkboxLabel}>
+              <input type="checkbox" checked={!!s.textGrad} onChange={(e) => patch({ textGrad: e.target.checked || undefined })} />
+              Use as text color (headings/text)
+            </label>
+          </>
+        )}
+      </div>
+
+      <div className="border-t pt-2.5">
+        <p className="mb-2 text-xs font-medium">Motion effects</p>
+        <Field label="Entrance animation (when it scrolls into view)">
+          <select className={input} value={s.anim || ''} onChange={(e) => patch({ anim: (e.target.value || undefined) as SectionStyle['anim'] })}>
+            <option value="">None</option>
+            <option value="fade">Fade in</option>
+            <option value="up">Slide up</option>
+            <option value="down">Slide down</option>
+            <option value="left">Slide from left</option>
+            <option value="right">Slide from right</option>
+            <option value="zoom">Zoom in</option>
+            <option value="flip">Flip in</option>
+            <option value="bounce">Bounce in</option>
+            <option value="blur">Blur in</option>
+            <option value="rise">Rise and grow</option>
+            <option value="rotate">Rotate in</option>
+          </select>
+        </Field>
+        {s.anim && (
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Field label="Duration (s)"><input type="number" step={0.1} min={0.2} max={5} className={input} value={s.animDur ?? ''} placeholder="0.7" onChange={num('animDur')} /></Field>
+            <Field label="Delay (s)"><input type="number" step={0.1} min={0} max={5} className={input} value={s.animDelay ?? ''} placeholder="0" onChange={num('animDelay')} /></Field>
+          </div>
+        )}
+        <div className="mt-2">
+          <Field label="Endless effect">
+            <select className={input} value={s.loop || ''} onChange={(e) => patch({ loop: (e.target.value || undefined) as SectionStyle['loop'] })}>
+              <option value="">None</option>
+              <option value="pulse">Pulse (good for buttons)</option>
+              <option value="float">Float</option>
+              <option value="shake">Attention shake</option>
+              <option value="glow">Glow</option>
+              <option value="swing">Swing</option>
+              <option value="spin">Spin</option>
+              <option value="cta">Button attention (pulse, ring and shine)</option>
+              <option value="heartbeat">Heartbeat</option>
+              <option value="wobble">Wobble</option>
+            </select>
+          </Field>
+        </div>
+        <div className="mt-2">
+          <Field label="Hover effect (desktop)">
+            <select className={input} value={s.hover || ''} onChange={(e) => patch({ hover: (e.target.value || undefined) as SectionStyle['hover'] })}>
+              <option value="">None</option>
+              <option value="lift">Lift up</option>
+              <option value="scale">Grow</option>
+              <option value="glow">Glow outline</option>
+              <option value="tilt">Tilt</option>
+              <option value="shine">Shine sweep</option>
+            </select>
+          </Field>
+        </div>
       </div>
     </>
   );
 }
 
-/** A section's own Content-tab fields -- layout, not per-widget props (sections have no `props`).
- *  Column count/widths aren't editable here (a structural change, same scope boundary ContentFields
- *  already draws for widget-only concerns) -- just the whole-section layout knobs Zabely's own Page
- *  tab exposes at the section level: max width, the gap between columns, and whether columns stack
- *  in reverse order on mobile. */
-function SectionLayoutFields({ section, onNodeField }: { section: Section; onNodeField: NonNullable<SectionInspectorProps['onNodeField']> }) {
+/** Preset 12-grid column layouts for a section, ported from Zabely's own Inspector.tsx (LAYOUTS). */
+const COLUMN_LAYOUTS: { label: string; spans: number[] }[] = [
+  { label: '1', spans: [12] }, { label: '1/2 · 1/2', spans: [6, 6] }, { label: '2/3 · 1/3', spans: [8, 4] }, { label: '1/3 · 2/3', spans: [4, 8] },
+  { label: '7 · 5', spans: [7, 5] }, { label: '5 · 7', spans: [5, 7] }, { label: '3 columns', spans: [4, 4, 4] }, { label: '4 columns', spans: [3, 3, 3, 3] },
+];
+
+/** A section's own Content-tab fields -- layout, not per-widget props (sections have no `props`):
+ *  a column-count-and-width preset grid (via setColumnSpans, re-spreading the section's columns and
+ *  keeping their widgets -- see sectionOps.ts), max width, the gap between columns, and whether
+ *  columns stack in reverse order on mobile. */
+function SectionLayoutFields({ section, onNodeField, onSetSpans }: { section: Section; onNodeField: NonNullable<SectionInspectorProps['onNodeField']>; onSetSpans?: SectionInspectorProps['onSetSpans'] }) {
+  const spans = section.columns.map((c) => c.span);
   return (
     <>
+      {onSetSpans && (
+        <Field label="Columns">
+          <div className="grid grid-cols-2 gap-1.5">
+            {COLUMN_LAYOUTS.map((l) => (
+              <Button
+                key={l.label}
+                type="button"
+                size="sm"
+                variant={JSON.stringify(spans) === JSON.stringify(l.spans) ? 'default' : 'outline'}
+                className="h-8 text-xs"
+                onClick={() => onSetSpans(section.id, l.spans)}
+              >
+                {l.label}
+              </Button>
+            ))}
+          </div>
+        </Field>
+      )}
       <Field label="Max width (px)">
         <input type="number" className={input} value={section.maxW ?? ''} onChange={(e) => onNodeField(section.id, { maxW: e.target.value === '' ? undefined : Number(e.target.value) })} />
       </Field>
@@ -787,21 +908,41 @@ function SectionLayoutFields({ section, onNodeField }: { section: Section; onNod
   );
 }
 
-/** A column's own Content-tab fields -- just vertical alignment of its widgets (its width is set by
- *  dragging/choosing a layout when the section is created, not edited live here). */
-function ColumnLayoutFields({ column, onNodeField }: { column: SectionColumn; onNodeField: NonNullable<SectionInspectorProps['onNodeField']> }) {
+/** A column's own Content-tab fields -- its width on the currently-previewed device (desktop edits
+ *  the column's own `span`; tablet/mobile edit that device's own style override, same split every
+ *  other per-device Style edit uses -- see sectionDeviceRules in SectionPageRenderer.tsx, which reads
+ *  a column's tablet/mobile `span` from its style override, not its base field), and vertical
+ *  alignment of its widgets. */
+function ColumnLayoutFields({ column, device, onNodeField, onStyle }: { column: SectionColumn; device: SectionDevice; onNodeField: NonNullable<SectionInspectorProps['onNodeField']>; onStyle?: SectionInspectorProps['onStyle'] }) {
+  const effectiveSpan = device === 'desktop' ? column.span : effectiveSectionStyle(column.style || {}, device).span ?? (device === 'mobile' ? 12 : column.span);
   return (
-    <Field label="Vertical alignment">
-      <select className={input} value={column.valign || 'start'} onChange={(e) => onNodeField(column.id, { valign: e.target.value === 'start' ? undefined : e.target.value })}>
-        <option value="start">Top</option>
-        <option value="center">Middle</option>
-        <option value="end">Bottom</option>
-      </select>
-    </Field>
+    <>
+      <Field label={`Width on ${device} (of 12)`}>
+        <input
+          type="number"
+          min={1}
+          max={12}
+          className={input}
+          value={effectiveSpan ?? ''}
+          onChange={(e) => {
+            const v = e.target.value === '' ? undefined : Math.max(1, Math.min(12, Number(e.target.value)));
+            if (device === 'desktop') onNodeField(column.id, { span: v ?? 12 });
+            else onStyle?.(column.id, { span: v }, device);
+          }}
+        />
+      </Field>
+      <Field label="Vertical alignment">
+        <select className={input} value={column.valign || 'start'} onChange={(e) => onNodeField(column.id, { valign: e.target.value === 'start' ? undefined : e.target.value })}>
+          <option value="start">Top</option>
+          <option value="center">Middle</option>
+          <option value="end">Bottom</option>
+        </select>
+      </Field>
+    </>
   );
 }
 
-export default function SectionInspector({ content, selectedId, onProp, onStyle, onNodeField, device = 'desktop' }: SectionInspectorProps) {
+export default function SectionInspector({ content, selectedId, onProp, onStyle, onNodeField, onSetSpans, device = 'desktop' }: SectionInspectorProps) {
   const [tab, setTab] = useState<'content' | 'style'>('content');
   if (!selectedId) return <p className={muted}>Select something on the canvas to edit its settings.</p>;
 
@@ -817,12 +958,12 @@ export default function SectionInspector({ content, selectedId, onProp, onStyle,
   } else if (foundColumn) {
     node = foundColumn.column;
     contentFields = onNodeField
-      ? <ColumnLayoutFields column={foundColumn.column} onNodeField={onNodeField} />
+      ? <ColumnLayoutFields column={foundColumn.column} device={device} onNodeField={onNodeField} onStyle={onStyle} />
       : <p className={muted}>Column settings aren't editable here yet -- coming in a later slice.</p>;
   } else if (foundSection) {
     node = foundSection;
     contentFields = onNodeField
-      ? <SectionLayoutFields section={foundSection} onNodeField={onNodeField} />
+      ? <SectionLayoutFields section={foundSection} onNodeField={onNodeField} onSetSpans={onSetSpans} />
       : <p className={muted}>Section settings aren't editable here yet -- coming in a later slice.</p>;
   }
 

@@ -470,5 +470,103 @@ describe('SectionInspector', () => {
       fireEvent.click(screen.getByText('Content'));
       expect(screen.getByDisplayValue('শিরোনাম')).toBeTruthy();
     });
+
+    it('turning on the gradient-background toggle reveals its color/type/angle fields, seeded with defaults', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      expect(screen.queryByLabelText('Color 1')).toBeNull();
+      fireEvent.click(screen.getByText('Gradient background'));
+      expect(onStyle).toHaveBeenCalledWith('w1', { gradA: '#4f46e5', gradB: '#111827', gradAngle: 135, gradType: 'linear' }, 'desktop');
+    });
+
+    it('with a gradient already set, editing its angle and toggling "use as text color" calls onStyle', () => {
+      const onStyle = vi.fn();
+      const w = widget('w1', 'heading', { text: 'শিরোনাম' });
+      w.style = { gradA: '#4f46e5', gradB: '#111827', gradAngle: 135, gradType: 'linear' };
+      const c = page([section('s1', [col('c1', 12, [w])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      expect(screen.getByLabelText('Color 1')).toHaveValue('#4f46e5');
+      fireEvent.change(screen.getByLabelText('Angle (135°)'), { target: { value: '90' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { gradAngle: 90 }, 'desktop');
+      fireEvent.click(screen.getByText('Use as text color (headings/text)'));
+      expect(onStyle).toHaveBeenCalledWith('w1', { textGrad: true }, 'desktop');
+    });
+
+    it('turning off the gradient toggle clears all gradient fields', () => {
+      const onStyle = vi.fn();
+      const w = widget('w1', 'heading', { text: 'শিরোনাম' });
+      w.style = { gradA: '#4f46e5', gradB: '#111827', gradAngle: 135, gradType: 'linear', textGrad: true };
+      const c = page([section('s1', [col('c1', 12, [w])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      fireEvent.click(screen.getByText('Gradient background'));
+      expect(onStyle).toHaveBeenCalledWith('w1', { gradA: undefined, gradB: undefined, gradC: undefined, textGrad: undefined }, 'desktop');
+    });
+
+    it('setting an entrance animation reveals duration/delay, and the endless/hover effect selects call onStyle', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [widget('w1', 'heading', { text: 'শিরোনাম' })])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      expect(screen.queryByLabelText('Duration (s)')).toBeNull();
+      fireEvent.change(screen.getByLabelText('Entrance animation (when it scrolls into view)'), { target: { value: 'up' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { anim: 'up' }, 'desktop');
+
+      fireEvent.change(screen.getByLabelText('Endless effect'), { target: { value: 'pulse' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { loop: 'pulse' }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Hover effect (desktop)'), { target: { value: 'lift' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { hover: 'lift' }, 'desktop');
+    });
+
+    it('with an entrance animation set, editing duration/delay calls onStyle', () => {
+      const onStyle = vi.fn();
+      const w = widget('w1', 'heading', { text: 'শিরোনাম' });
+      w.style = { anim: 'fade' };
+      const c = page([section('s1', [col('c1', 12, [w])])]);
+      render(<SectionInspector content={c} selectedId="w1" onProp={vi.fn()} onStyle={onStyle} device="desktop" />);
+      fireEvent.click(screen.getByText('Style'));
+      fireEvent.change(screen.getByLabelText('Duration (s)'), { target: { value: '1.2' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { animDur: 1.2 }, 'desktop');
+      fireEvent.change(screen.getByLabelText('Delay (s)'), { target: { value: '0.3' } });
+      expect(onStyle).toHaveBeenCalledWith('w1', { animDelay: 0.3 }, 'desktop');
+    });
+  });
+
+  describe('Column width and the section column-layout preset grid', () => {
+    it('shows the column\'s own span on desktop and commits it via onNodeField', () => {
+      const onNodeField = vi.fn();
+      const c = page([section('s1', [col('c1', 8, []), col('c2', 4, [])])]);
+      render(<SectionInspector content={c} selectedId="c1" onProp={vi.fn()} onNodeField={onNodeField} device="desktop" />);
+      expect(screen.getByLabelText('Width on desktop (of 12)')).toHaveValue(8);
+      fireEvent.change(screen.getByLabelText('Width on desktop (of 12)'), { target: { value: '7' } });
+      expect(onNodeField).toHaveBeenCalledWith('c1', { span: 7 });
+    });
+
+    it('on mobile, reads/writes the column\'s own style override via onStyle, defaulting to full width', () => {
+      const onStyle = vi.fn();
+      const c = page([section('s1', [col('c1', 8, []), col('c2', 4, [])])]);
+      render(<SectionInspector content={c} selectedId="c1" onProp={vi.fn()} onNodeField={vi.fn()} onStyle={onStyle} device="mobile" />);
+      expect(screen.getByLabelText('Width on mobile (of 12)')).toHaveValue(12);
+      fireEvent.change(screen.getByLabelText('Width on mobile (of 12)'), { target: { value: '6' } });
+      expect(onStyle).toHaveBeenCalledWith('c1', { span: 6 }, 'mobile');
+    });
+
+    it('shows the column-layout preset grid for a section and calls onSetSpans with the section id and the chosen spans', () => {
+      const onSetSpans = vi.fn();
+      const c = page([section('s1', [col('c1', 12, [])])]);
+      render(<SectionInspector content={c} selectedId="s1" onProp={vi.fn()} onNodeField={vi.fn()} onSetSpans={onSetSpans} />);
+      fireEvent.click(screen.getByText('1/2 · 1/2'));
+      expect(onSetSpans).toHaveBeenCalledWith('s1', [6, 6]);
+    });
+
+    it('does not show the preset grid when onSetSpans is not provided', () => {
+      const c = page([section('s1', [col('c1', 12, [])])]);
+      render(<SectionInspector content={c} selectedId="s1" onProp={vi.fn()} onNodeField={vi.fn()} />);
+      expect(screen.queryByText('Columns')).toBeNull();
+      expect(screen.queryByText('1/2 · 1/2')).toBeNull();
+    });
   });
 });

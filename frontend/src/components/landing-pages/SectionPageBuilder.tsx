@@ -30,7 +30,7 @@ import type { SectionDevice, SectionPageContent, SectionStyle, SectionTheme, Wid
 import type { LpProduct } from './LandingPageRenderer';
 import {
   addSection, duplicateSectionNode, insertSectionWidget, moveSectionNode, moveSectionWidget,
-  patchPageTheme, patchSectionNode, patchSectionStyleFor, removeSectionNode, sectionHist, setSectionProps,
+  patchPageTheme, patchSectionNode, patchSectionStyleFor, removeSectionNode, sectionHist, setColumnSpans, setSectionProps,
 } from './sectionOps';
 import type { SectionHistory } from './sectionOps';
 import { newEmptySection, newSectionWidget } from './sectionPresets';
@@ -130,6 +130,13 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
   // every other edit here.
   const setNodeField = useCallback((nodeId: string, patch: Record<string, unknown>) => {
     setHist((h) => sectionHist.push(h, patchSectionNode(h.present, nodeId, patch)));
+  }, []);
+
+  // Backs the Inspector's section-level "Columns" layout-preset grid -- re-spreads a section to a
+  // new set of 12-grid column spans, adding/removing columns as needed while keeping existing
+  // widgets (overflow widgets move onto the new last column; see setColumnSpans in sectionOps.ts).
+  const setSpans = useCallback((sectionId: string, spans: number[]) => {
+    setHist((h) => sectionHist.push(h, setColumnSpans(h.present, sectionId, spans)));
   }, []);
 
   const setTheme = useCallback((patch: Partial<SectionTheme>) => {
@@ -285,7 +292,7 @@ export default function SectionPageBuilder({ initialContent, onSave, onChange, p
       <aside className="overflow-auto border-l border-border p-3">
         <div className="mb-2 text-[11px] font-bold text-muted-foreground">{selected ? 'Settings' : 'Theme'}</div>
         {selected
-          ? <SectionInspector content={content} selectedId={selected} onProp={setProp} onStyle={setStyle} onNodeField={setNodeField} device={previewDevice} />
+          ? <SectionInspector content={content} selectedId={selected} onProp={setProp} onStyle={setStyle} onNodeField={setNodeField} onSetSpans={setSpans} device={previewDevice} />
           : <SectionThemePanel theme={content.theme} onChange={setTheme} />}
       </aside>
     </div>
