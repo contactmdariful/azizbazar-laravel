@@ -1256,4 +1256,86 @@ class LandingPagesTest extends TestCase
         $create = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Bad Mode', 'mode' => 'not-a-real-mode'], $ah)->assertOk();
         $this->assertSame('builder', $create->json('page.mode'));
     }
+
+    private function orderFormPage(array $ah, array $links, ?float $combo = null): string
+    {
+        $id = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Order Form ' . Str::random(5), 'combo_price' => $combo], $ah)->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'set_products', 'id' => $id, 'products' => $links], $ah)->assertOk();
+        $this->postJson('/api/functions/landing-pages', ['action' => 'publish', 'id' => $id], $ah)->assertOk();
+        return DB::table('landing_pages')->where('id', $id)->value('slug');
+    }
+
+    public function test_public_get_returns_images_variants_and_the_real_delivery_charges(): void
+    {
+        $ah = $this->admin();
+        $pid = $this->product('Rack', 900);
+        DB::table('product_images')->insert([
+            ['id' => (string) Str::uuid(), 'product_id' => $pid, 'image_url' => 'https://x.test/a.jpg', 'sort_order' => 0],
+            ['id' => (string) Str::uuid(), 'product_id' => $pid, 'image_url' => 'https://x.test/b.jpg', 'sort_order' => 1],
+        ]);
+        $color = (string) Str::uuid();
+        DB::table('colors')->insert(['id' => $color, 'name' => 'Black', 'hex_code' => '#000000']);
+        DB::table('product_variants')->insert(['id' => (string) Str::uuid(), 'product_id' => $pid, 'color_id' => $color, 'stock' => 4]);
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'shipping_rates', 'value' => json_encode(['inside_dhaka' => 70, 'outside_dhaka' => 130])]);
+        $slug = $this->orderFormPage($ah, [['product_id' => $pid, 'quantity' => 1]]);
+
+        $r = $this->postJson('/api/functions/landing-pages', ['action' => 'public_get', 'slug' => $slug])->assertOk();
+        $this->assertSame(['https://x.test/a.jpg', 'https://x.test/b.jpg'], $r->json('products.0.images'));
+        $this->assertSame('Black', $r->json('products.0.variants.0.color'));
+        $this->assertSame(4, $r->json('products.0.variants.0.stock'));
+        $this->assertEquals(70, $r->json('global.shipping_rates.inside_dhaka'));
+        $this->assertEquals(130, $r->json('global.shipping_rates.outside_dhaka'));
+    }
+
+    public function test_checkout_orders_the_chosen_quantity_and_variant(): void
+    {
+        $ah = $this->admin();
+        $pid = $this->product('Rack', 900);
+        $color = (string) Str::uuid();
+        DB::table('colors')->insert(['id' => $color, 'name' => 'Silver', 'hex_code' => '#cccccc']);
+        $vid = (string) Str::uuid();
+        DB::table('product_variants')->insert(['id' => $vid, 'product_id' => $pid, 'color_id' => $color, 'stock' => 5]);
+        $slug = $this->orderFormPage($ah, [['product_id' => $pid, 'quantity' => 1]]);
+
+        $r = $this->postJson('/api/functions/landing-pages', [
+            'action' => 'checkout', 'slug' => $slug, 'customer_name' => 'Cust', 'customer_phone' => '01811111093',
+            'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka', 'qty' => 3, 'variants' => [$pid => $vid],
+        ])->assertOk();
+        $order = DB::table('orders')->where('order_number', $r->json('order_number'))->first();
+        $this->assertEquals(2700, $order->subtotal);
+        $item = DB::table('order_items')->where('order_id', $order->id)->first();
+        $this->assertSame(3, (int) $item->quantity);
+        $this->assertSame('Silver', $item->color);
+    }
+
+    public function test_checkout_quantity_is_capped_and_a_foreign_variant_is_refused(): void
+    {
+        $ah = $this->admin();
+        $pid = $this->product('Rack', 100);
+        $other = $this->product('Other', 100);
+        $vid = (string) Str::uuid();
+        DB::table('product_variants')->insert(['id' => $vid, 'product_id' => $other, 'stock' => 5]);
+        $slug = $this->orderFormPage($ah, [['product_id' => $pid, 'quantity' => 1]], 150);
+        $base = ['action' => 'checkout', 'slug' => $slug, 'customer_name' => 'Cust', 'customer_address' => 'Dhaka', 'shipping_zone' => 'inside_dhaka'];
+
+        $r = $this->postJson('/api/functions/landing-pages', $base + ['customer_phone' => '01811111094', 'qty' => 50])->assertOk();
+        $this->assertEquals(1500, DB::table('orders')->where('order_number', $r->json('order_number'))->value('subtotal')); // combo 150 x 10
+
+        $bad = $this->postJson('/api/functions/landing-pages', $base + ['customer_phone' => '01811111095', 'variants' => [$pid => $vid]]);
+        $this->assertNotEquals(200, $bad->status());
+    }
+
+    public function test_list_marks_pages_made_in_the_section_editor_even_in_html_mode(): void
+    {
+        $ah = $this->admin();
+        $v2 = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'New editor page', 'mode' => 'builder2', 'tree' => ['v' => 2, 'theme' => ['bg' => '#fff'], 'sections' => []]], $ah)->json('page.id');
+        $this->postJson('/api/functions/landing-pages', ['action' => 'update', 'id' => $v2, 'mode' => 'html', 'custom_html' => '<h1>x</h1>'], $ah)->assertOk();
+        $old = $this->postJson('/api/functions/landing-pages', ['action' => 'create', 'title' => 'Old editor page', 'tree' => [['id' => 'b1', 'type' => 'heading']]], $ah)->json('page.id');
+
+        $pages = collect($this->postJson('/api/functions/landing-pages', ['action' => 'list'], $ah)->assertOk()->json('pages'))->keyBy('id');
+        $this->assertTrue($pages[$v2]['v2']);
+        $this->assertSame('html', $pages[$v2]['mode']);
+        $this->assertFalse($pages[$old]['v2']);
+        $this->assertArrayNotHasKey('tree', $pages[$v2]);
+    }
 }

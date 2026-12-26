@@ -1,7 +1,7 @@
-// Ported field-for-field from Zabely's `frontend/src/lib/lp/fonts.ts` (read-only reference repo),
-// for the Section/Column/Widget model (sectionModel.ts). The referenced .woff2 files (Google Fonts,
-// OFL-licensed) are copied alongside into frontend/public/fonts/ so these @font-face rules resolve;
-// a font without its file present just falls back to the next family in its CSS stack (harmless).
+/**
+ * Extra landing-page fonts, self-hosted in /fonts. Their @font-face rules are written only into pages that use
+ * them, so a page that keeps the default fonts downloads nothing extra.
+ */
 export type ExtraFont = 'serif' | 'anek' | 'tiro' | 'galada' | 'mina';
 
 const BN = 'U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0-1CF9, U+200C-200D, U+20B9, U+25CC, U+A8F1';
@@ -15,8 +15,8 @@ const DEFS: Record<ExtraFont, { family: string; file: string; weights: number[] 
   mina: { family: 'Mina', file: 'mina', weights: [400, 700] },
 };
 
-/** Every font choice a page can make: key -> CSS font stack. */
-export const SECTION_FONT_STACKS: Record<string, string> = {
+/** Every font choice a page can make: key → CSS font stack. */
+export const FONT_STACKS: Record<string, string> = {
   hind: "'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif",
   serif: "'Noto Serif Bengali','Playfair Display',Georgia,serif",
   sans: "Inter,system-ui,-apple-system,'Noto Sans Bengali',sans-serif",
@@ -27,13 +27,13 @@ export const SECTION_FONT_STACKS: Record<string, string> = {
   mina: "'Mina','Hind Siliguri',system-ui,sans-serif",
 };
 
-export const SECTION_FONT_OPTIONS: [string, string][] = [
+export const FONT_OPTIONS: [string, string][] = [
   ['hind', 'Hind Siliguri (clean)'], ['display', 'Baloo Da (bold, rounded)'], ['anek', 'Anek Bangla (modern)'], ['mina', 'Mina (soft, friendly)'],
   ['serif', 'Noto Serif Bengali (classic)'], ['tiro', 'Tiro Bangla (book style)'], ['galada', 'Galada (decorative headings)'], ['sans', 'Inter (English)'],
 ];
 
 /** @font-face rules for the extra fonts a page uses (theme font and any per-item font). */
-export function sectionFontFaces(used: Iterable<string | undefined>): string {
+export function fontFaces(used: Iterable<string | undefined>): string {
   const out: string[] = [];
   for (const k of new Set(used)) {
     const d = k ? DEFS[k as ExtraFont] : undefined;
@@ -46,7 +46,7 @@ export function sectionFontFaces(used: Iterable<string | undefined>): string {
 }
 
 /** Fonts named anywhere in a page's JSON. */
-export function sectionUsedFonts(content: unknown): string[] {
+export function usedFonts(content: unknown): string[] {
   const found = new Set<string>();
   JSON.stringify(content ?? {}).replace(/"font":"([a-z]+)"/g, (_m, k: string) => { found.add(k); return ''; });
   return [...found];

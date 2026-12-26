@@ -317,7 +317,9 @@ final class LandingPages
         $q = DB::table('landing_pages')->orderByDesc('created_at');
         if ($trash) { $q->whereNotNull('deleted_at'); } else { $q->whereNull('deleted_at'); }
         if (! $isStaff) { $q->where('owner_type', 'reseller')->where('owner_reseller_id', $reseller->id); }
-        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'mode', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at', 'views']);
+        $pages = $q->get(['id', 'owner_type', 'owner_reseller_id', 'slug', 'title', 'status', 'mode', 'combo_price', 'published_at', 'deleted_at', 'created_at', 'updated_at', 'views', 'tree']);
+        // `v2`: the page was made in the section (Zabely-style) editor, so it opens there even in "paste your own HTML" mode.
+        $pages = $pages->map(function ($p) { $p->v2 = is_string($p->tree) && preg_match('/^\s*\{\s*"v"\s*:\s*2\b/', $p->tree) === 1; unset($p->tree); return $p; });
         $limit = null;
         if (! $isStaff) {
             $sub = \App\Functions\ManageSubscriptions::current($reseller->id);
@@ -492,6 +494,14 @@ final class LandingPages
      * directly to reuse the exact same "is this page actually live" + A/B-variant + public-field-only
      * product projection logic, rather than re-implementing (and risking drifting from) it.
      */
+    /** Delivery charges shown on the order form: the same site setting ManageResellers::placeOrder charges. */
+    private static function shippingRates(): array
+    {
+        $raw = DB::table('site_settings')->where('key', 'shipping_rates')->value('value');
+        $r = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
+        return ['inside_dhaka' => (float) ($r['inside_dhaka'] ?? 60), 'outside_dhaka' => (float) ($r['outside_dhaka'] ?? 120)];
+    }
+
     public static function publicGet(array $b, FunctionContext $c): array
     {
         $slug = self::s($b['slug'] ?? null, 150);
@@ -517,8 +527,15 @@ final class LandingPages
             ->where('lpp.landing_page_id', $render->id)->where('p.is_active', true)->orderBy('lpp.sort_order')
             ->get(['p.id', 'p.name_en', 'p.slug', 'p.price', 'p.compare_price', 'lpp.quantity', 'lpp.display_price']);
         $images = $products->isEmpty() ? collect() : DB::table('product_images')->whereIn('product_id', $products->pluck('id'))->orderBy('sort_order')->get()->groupBy('product_id');
-        $products = $products->map(function ($p) use ($images) {
-            $p->image_url = optional(($images[$p->id] ?? collect())->first())->image_url;
+        $variants = $products->isEmpty() ? collect() : DB::table('product_variants as v')
+            ->leftJoin('colors as c', 'c.id', '=', 'v.color_id')->leftJoin('sizes as z', 'z.id', '=', 'v.size_id')
+            ->whereIn('v.product_id', $products->pluck('id'))->orderBy('v.created_at')
+            ->get(['v.id', 'v.product_id', 'v.stock', 'c.name as color', 'c.hex_code as color_hex', 'z.name as size'])->groupBy('product_id');
+        $products = $products->map(function ($p) use ($images, $variants) {
+            $imgs = $images[$p->id] ?? collect();
+            $p->image_url = optional($imgs->first())->image_url;
+            $p->images = $imgs->pluck('image_url')->filter()->values()->all();
+            $p->variants = ($variants[$p->id] ?? collect())->map(fn ($v) => ['id' => $v->id, 'color' => $v->color, 'color_hex' => $v->color_hex, 'size' => $v->size, 'stock' => (int) $v->stock])->values()->all();
             $p->effective_price = $p->display_price ?? $p->price;
             return $p;
         });
@@ -547,6 +564,7 @@ final class LandingPages
                 'show_contact_phone' => (bool) $g['show_contact_phone'], 'show_contact_desktop' => (bool) $g['show_contact_desktop'],
                 'auto_pixel_events' => (bool) $g['auto_pixel_events'],
                 'default_share_image' => $g['default_share_image'], 'default_button_text' => $g['default_button_text'],
+                'shipping_rates' => self::shippingRates(),
             ]]);
         return $v['new_vid'] ? self::withCookie($result, 'ab_vid', $v['new_vid'], 60 * 24 * 365) : $result;
     }
@@ -575,16 +593,23 @@ final class LandingPages
         $links = DB::table('landing_page_products')->where('landing_page_id', $source->id)->get();
         if ($links->isEmpty()) { return FunctionContext::fail('This page has no products to order'); }
         $products = DB::table('products')->whereIn('id', $links->pluck('product_id'))->where('is_active', true)->get()->keyBy('id');
+        // The visitor can order several sets (1-10) and pick a colour/size for each product; placeOrder
+        // checks that a chosen variant belongs to its product and has enough stock.
+        $qty = max(1, min(10, (int) ($b['qty'] ?? 1)));
+        $chosen = is_array($b['variants'] ?? null) ? $b['variants'] : [];
         $items = []; $sum = 0.0;
         foreach ($links as $l) {
             $p = $products[$l->product_id] ?? null;
             if (! $p) { continue; }
             $price = $l->display_price ?? $p->price;
             $sum += (float) $price * (int) $l->quantity;
-            $items[] = ['product_id' => $p->id, 'quantity' => (int) $l->quantity];
+            $item = ['product_id' => $p->id, 'quantity' => (int) $l->quantity * $qty];
+            $vid = self::s($chosen[$p->id] ?? null, 40);
+            if ($vid !== '') { $item['variant_id'] = $vid; }
+            $items[] = $item;
         }
         if (! $items) { return FunctionContext::fail('This page has no available products right now'); }
-        $sale = $source->combo_price !== null ? (float) $source->combo_price : $sum;
+        $sale = ($source->combo_price !== null ? (float) $source->combo_price : $sum) * $qty;
         $result = \App\Functions\ManageResellers::placeOrder($reseller, $name, $addr, $raw, $zone, $items, $sale, ['notes' => self::s($b['notes'] ?? null, 1000) ?: null, 'landing_page_id' => $page->id]);
         // Tag the order with the variant shown, without touching ManageResellers::placeOrder at all
         // (never modify reseller-platform order logic) — a side-channel update on the order it just

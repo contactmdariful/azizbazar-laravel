@@ -3,14 +3,14 @@ import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
-import { LandingPageRenderer, OrderFormBlock, GlobalStickyBar, FloatingContactButtons } from '@/components/landing-pages/LandingPageRenderer';
+import { LandingPageRenderer } from '@/components/landing-pages/LandingPageRenderer';
 import { CustomHtmlPage } from '@/components/landing-pages/CustomHtmlPage';
-import SectionPageRenderer from '@/components/landing-pages/SectionPageRenderer';
-import { isSectionContent } from '@/components/landing-pages/sectionModel';
+import PublicLandingPage from '@/components/lp/PublicLandingPage';
+import { isV2 } from '@/lib/lp/model';
 
 type LpBootstrap = {
   slug: string;
-  page: { id: string; title: string; slug: string; tree: any[]; combo_price: number | null; theme?: any; mode?: 'builder' | 'html'; custom_html?: string | null; custom_css?: string | null };
+  page: { id: string; title: string; slug: string; tree: any; combo_price: number | null; theme?: any; mode?: string; custom_html?: string | null; custom_css?: string | null };
   products: any[];
   global?: any;
 };
@@ -74,6 +74,21 @@ const LandingPagePublic = () => {
   if (isLoading) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   if (error || !data) return <div className="flex min-h-screen items-center justify-center text-center p-6"><p className="text-muted-foreground">এই পেজটি খুঁজে পাওয়া যায়নি।</p></div>;
 
+  // Pages made in the Zabely-style editor (and its "paste your own HTML" mode) keep a v2 tree.
+  if ((data.page.mode === 'builder2' || data.page.mode === 'html') && isV2(data.page.tree)) {
+    return (
+      <PublicLandingPage
+        content={data.page.tree as any}
+        products={data.products || []}
+        comboPrice={data.page.combo_price != null ? Number(data.page.combo_price) : null}
+        slug={data.page.slug}
+        global={data.global}
+        customCss={data.page.custom_css}
+        html={data.page.mode === 'html' ? data.page.custom_html || '' : null}
+      />
+    );
+  }
+
   if (data.page.mode === 'html') {
     return (
       <CustomHtmlPage
@@ -84,25 +99,6 @@ const LandingPagePublic = () => {
         comboPrice={data.page.combo_price}
         autoPixelEvents={data.global?.auto_pixel_events}
       />
-    );
-  }
-
-  if (data.page.mode === 'builder2' && isSectionContent(data.page.tree)) {
-    const sum = (data.products || []).reduce((a: number, p: any) => a + (p.effective_price ?? p.price) * p.quantity, 0);
-    const price = data.page.combo_price ?? ((data.products || []).length ? sum : null);
-    return (
-      <>
-        <SectionPageRenderer
-          content={data.page.tree}
-          products={data.products}
-          comboPrice={data.page.combo_price}
-          checkout={() => (
-            <OrderFormBlock slug={data.page.slug} products={data.products} comboPrice={data.page.combo_price} autoPixelEvents={data.global?.auto_pixel_events} />
-          )}
-        />
-        {data.global?.sticky_bar_enabled && <GlobalStickyBar text={data.global.sticky_bar_text} price={price} />}
-        {data.global && <FloatingContactButtons g={data.global} />}
-      </>
     );
   }
 

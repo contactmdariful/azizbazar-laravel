@@ -14,10 +14,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { LandingPageBuilder } from './LandingPageBuilder';
 import { LandingPageTemplatePicker } from './LandingPageTemplatePicker';
-import { SectionPageBuilderPage } from './SectionPageBuilderPage';
-import { freshSectionPage } from './sectionPresets';
-import { SectionTemplatePicker } from './SectionTemplatePicker';
-import type { SectionPageContent } from './sectionModel';
+import LandingPageEditor from '@/components/lp/LandingPageEditor';
+import { contentFromTemplate } from '@/lib/lp/presets';
+import { TemplatePicker } from '@/components/lp/TemplatePicker';
+import type { PageContent } from '@/lib/lp/model';
 
 async function fn(action: string, body: Record<string, any> = {}) {
   const { data, error } = await (supabase as any).functions.invoke('landing-pages', { body: { action, ...body } });
@@ -70,10 +70,10 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   // (the sidebar's own "New Page" quick-link) used to open the old flat-block picker; it opens
   // this one instead now, since a fresh page should always start from Zabely's own template set.
   const [creatingV2Picker, setCreatingV2Picker] = useState(searchParams.get('new') === '1');
-  const createV2 = async (content?: SectionPageContent, title?: string, productId?: string) => {
+  const createV2 = async (content?: PageContent, title?: string, productId?: string) => {
     setCreatingV2(true);
     try {
-      const r = await fn('create', { title: title || 'নতুন পেজ', mode: 'builder2', tree: content || freshSectionPage() });
+      const r = await fn('create', { title: title || 'নতুন পেজ', mode: 'builder2', tree: content || contentFromTemplate('blank') });
       // Zabely parity: its "New landing page" dialog lets you pick a product up front, in the same
       // screen as the name/template. This app's v2 pages support many products per page (managed in
       // the builder's own Products panel), so rather than narrowing that to one page-level field, an
@@ -93,7 +93,9 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
-  const editingMode = editingModeOverride ?? (editing ? (data?.pages || []).find((p: any) => p.id === editing)?.mode : null);
+  const editingPage = editing ? (data?.pages || []).find((p: any) => p.id === editing) : null;
+  // Pages made in the Zabely-style editor keep a v2 tree, also after switching to "paste your own HTML".
+  const editingMode = editingModeOverride ?? (editingPage ? (editingPage.mode === 'builder2' || editingPage.v2 ? 'builder2' : editingPage.mode) : null);
 
   const refreshAll = () => {
     qc.invalidateQueries({ queryKey: ['landing-pages'] });
@@ -183,7 +185,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   if (editing) {
     const onBack = () => { setEditing(null); setEditingModeOverride(null); refetch(); qc.invalidateQueries({ queryKey: ['landing-pages'] }); };
     return editingMode === 'builder2'
-      ? <SectionPageBuilderPage pageId={editing} onBack={onBack} />
+      ? <LandingPageEditor pageId={editing} onBack={onBack} isStaff={!!isAdmin} />
       : <LandingPageBuilder pageId={editing} isAdmin={isAdmin} onBack={onBack} />;
   }
 
@@ -206,7 +208,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
       {creatingV2Picker && (
         <div className="space-y-2">
-          <SectionTemplatePicker onPick={(content, title, productId) => createV2(content, title, productId)} busy={creatingV2} />
+          <TemplatePicker onPick={(content, title, productId) => createV2(content, title, productId)} busy={creatingV2} initialTpl={searchParams.get('tpl') || 'classic'} />
           {isAdmin && (
             <button type="button" className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => { setCreatingV2Picker(false); setCreating(true); }}>
               অথবা পুরাতন ব্লক-এডিটর থেকে শুরু করুন (AI দিয়ে পেজ তৈরি করতে)
@@ -280,7 +282,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
                 </button>
               )}
               {!isTrash && (
-                <Button size="sm" variant="outline" onClick={() => { setEditingModeOverride(p.mode === 'builder2' ? 'builder2' : 'builder'); setEditing(p.id); }}>Edit</Button>
+                <Button size="sm" variant="outline" onClick={() => { setEditingModeOverride(p.mode === 'builder2' || p.v2 ? 'builder2' : 'builder'); setEditing(p.id); }}>Edit</Button>
               )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
