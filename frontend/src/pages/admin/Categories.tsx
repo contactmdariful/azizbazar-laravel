@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { adminThumbUrl } from '@/lib/adminThumb';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/admin/AdminLayout';
@@ -11,7 +12,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import { Plus, Pencil, Trash2, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronRight, ImageIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import CategoryForm from '@/components/admin/CategoryForm';
 import type { Category, CategoryType } from '@/types/database';
@@ -97,6 +98,15 @@ const Categories = () => {
 
   const renderCategoryRow = (category: Category, isChild = false) => (
     <TableRow key={category.id}>
+      <TableCell>
+        <div className="h-10 w-10 rounded-md overflow-hidden bg-muted flex items-center justify-center">
+          {category.image_url ? (
+            <img src={adminThumbUrl(category.image_url, 40)} alt={category.name_en} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+          ) : (
+            <ImageIcon className="h-4 w-4 text-muted-foreground" />
+          )}
+        </div>
+      </TableCell>
       <TableCell className="font-medium">
         <div className="flex items-center gap-2">
           {isChild && <ChevronRight className="h-3 w-3 text-muted-foreground ml-4" />}
@@ -105,15 +115,15 @@ const Categories = () => {
           </span>
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden sm:table-cell">
         {isChild
           ? parentCategories.find((p) => p.id === category.parent_id)?.name_en || '-'
           : '-'}
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         <code className="text-sm bg-muted px-2 py-1 rounded">{category.slug}</code>
       </TableCell>
-      <TableCell>{category.sort_order}</TableCell>
+      <TableCell className="hidden sm:table-cell">{category.sort_order}</TableCell>
       <TableCell>
         <div className="flex items-center gap-2">
           <Switch
@@ -148,25 +158,26 @@ const Categories = () => {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Categories</h1>
             <p className="text-muted-foreground">Manage product categories and subcategories</p>
           </div>
-          <Button onClick={() => { setEditingCategory(null); setFormOpen(true); }}>
+          <Button onClick={() => { setEditingCategory(null); setFormOpen(true); }} className="w-full sm:w-auto">
             <Plus className="h-4 w-4 mr-2" />
             Add Category
           </Button>
         </div>
 
-        <div className="border rounded-lg">
+        <div className="border rounded-lg overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-14">Image</TableHead>
                 <TableHead>Name</TableHead>
-                <TableHead>Parent</TableHead>
-                <TableHead>Slug</TableHead>
-                <TableHead>Order</TableHead>
+                <TableHead className="hidden sm:table-cell">Parent</TableHead>
+                <TableHead className="hidden md:table-cell">Slug</TableHead>
+                <TableHead className="hidden sm:table-cell">Order</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>

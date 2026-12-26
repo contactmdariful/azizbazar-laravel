@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import RichTextEditor from '@/components/admin/RichTextEditor';
 import { Switch } from '@/components/ui/switch';
 import { useStaticPages, useCreateStaticPage, useUpdateStaticPage, useDeleteStaticPage, StaticPage } from '@/hooks/useStaticPages';
 import { toast } from 'sonner';
@@ -37,6 +38,7 @@ const StaticPages = () => {
   const [editingPage, setEditingPage] = useState<StaticPage | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [htmlMode, setHtmlMode] = useState(false);
   
   const [formData, setFormData] = useState({
     slug: '',
@@ -150,14 +152,14 @@ const StaticPages = () => {
           {pages?.map((page) => (
             <Card key={page.id}>
               <CardContent className="flex items-center justify-between p-4">
-                <div className="flex items-center gap-4">
-                  <FileText className="h-8 w-8 text-muted-foreground" />
-                  <div>
-                    <h3 className="font-medium">{page.title_en}</h3>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 flex-1">
+                  <FileText className="h-8 w-8 text-muted-foreground hidden sm:block" />
+                  <div className="min-w-0">
+                    <h3 className="font-medium truncate">{page.title_en}</h3>
                     <p className="text-sm text-muted-foreground">/{page.slug}</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
                   <div className="flex items-center gap-2">
                     <span className={`text-sm ${page.is_published ? 'text-primary' : 'text-muted-foreground'}`}>
                       {page.is_published ? 'Published' : 'Draft'}
@@ -201,7 +203,7 @@ const StaticPages = () => {
           resetForm();
         }
       }}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto w-[95vw] sm:w-auto">
           <DialogHeader>
             <DialogTitle>{editingPage ? 'Edit Page' : 'Create Page'}</DialogTitle>
           </DialogHeader>
@@ -213,7 +215,7 @@ const StaticPages = () => {
             </TabsList>
 
             <TabsContent value="content" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Slug</Label>
                   <Input
@@ -241,12 +243,27 @@ const StaticPages = () => {
               </div>
 
               <div className="space-y-2">
-                <Label>Content - HTML Supported</Label>
-                <Textarea
-                  value={formData.content_en}
-                  onChange={(e) => setFormData({ ...formData, content_en: e.target.value })}
-                  rows={12}
-                />
+                <div className="flex items-center justify-between">
+                  <Label>Content</Label>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setHtmlMode((v) => !v)}>
+                    {htmlMode ? 'Visual editor' : 'Edit HTML'}
+                  </Button>
+                </div>
+                {htmlMode ? (
+                  <Textarea
+                    value={formData.content_en}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, content_en: e.target.value }))}
+                    rows={14}
+                    className="font-mono text-xs"
+                  />
+                ) : (
+                  <RichTextEditor
+                    value={formData.content_en}
+                    onChange={(html) => setFormData((prev) => ({ ...prev, content_en: html }))}
+                    placeholder="Write the page…"
+                  />
+                )}
+                <p className="text-xs text-muted-foreground">This is exactly what the page shows (published pages only). Title, text and SEO all come from here.</p>
               </div>
             </TabsContent>
 

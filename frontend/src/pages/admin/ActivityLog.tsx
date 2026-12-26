@@ -7,7 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, Activity } from 'lucide-react';
-import { format } from 'date-fns';
+import { format } from '@/lib/bdDate';
+import StaffPerformance from '@/components/admin/StaffPerformance';
 
 const ENTITY_TYPES = [
   { value: 'all', label: 'All' },
@@ -57,7 +58,9 @@ const ActivityLog = () => {
         </div>
       </AdminPageHeader>
 
-      <Card>
+      <StaffPerformance />
+
+      <Card className="overflow-x-auto">
         <CardContent className="p-0">
           {isLoading ? (
             <div className="flex items-center justify-center py-12">
@@ -86,7 +89,7 @@ const ActivityLog = () => {
                       {format(new Date(log.created_at), 'dd MMM yyyy, hh:mm a')}
                     </TableCell>
                     <TableCell className="font-medium text-sm">
-                      {log.user_name || 'Unknown'}
+                      {log.user_name || (log.details as { user_name?: string } | null)?.user_name || 'Unknown'}
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary" className={ACTION_COLORS[log.action] || ''}>

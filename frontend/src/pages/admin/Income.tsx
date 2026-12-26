@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { format } from 'date-fns';
+import { format } from '@/lib/bdDate';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -283,7 +283,7 @@ const IncomePage = () => {
           <CardTitle className="text-lg">Filters</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-4">
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
             <div className="space-y-2">
               <Label>Start Date</Label>
               <Input
@@ -347,13 +347,14 @@ const IncomePage = () => {
               <p className="text-sm">Click "Add Income" to record your first income</p>
             </div>
           ) : (
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
                   <TableHead>Category</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Reference</TableHead>
+                  <TableHead className="hidden md:table-cell">Description</TableHead>
+                  <TableHead className="hidden sm:table-cell">Reference</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="w-24">Actions</TableHead>
                 </TableRow>
@@ -373,10 +374,10 @@ const IncomePage = () => {
                         <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell className="hidden md:table-cell max-w-xs truncate">
                       {income.description || '-'}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       {income.reference || '-'}
                     </TableCell>
                     <TableCell className="text-right font-semibold text-green-600">
@@ -405,6 +406,7 @@ const IncomePage = () => {
                 ))}
               </TableBody>
             </Table>
+            </div>
           )}
         </CardContent>
       </Card>

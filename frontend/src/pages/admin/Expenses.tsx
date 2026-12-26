@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { format } from 'date-fns';
+import { format } from '@/lib/bdDate';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -371,7 +371,7 @@ const ExpensesPage = () => {
           <CardTitle className="text-lg">Filters</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-5">
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-5">
             <div className="space-y-2">
               <Label>Start Date</Label>
               <Input
@@ -454,13 +454,14 @@ const ExpensesPage = () => {
               <p className="text-sm">Click "Add Expense" to record your first expense</p>
             </div>
           ) : (
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Payment</TableHead>
+                  <TableHead className="hidden sm:table-cell">Category</TableHead>
+                  <TableHead className="hidden md:table-cell">Description</TableHead>
+                  <TableHead className="hidden sm:table-cell">Payment</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="w-24">Actions</TableHead>
@@ -472,7 +473,7 @@ const ExpensesPage = () => {
                     <TableCell className="font-medium">
                       {format(new Date(expense.expense_date), 'dd MMM yyyy')}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       {expense.category ? (
                         <div className="flex items-center gap-1">
                           <Badge variant="secondary">
@@ -486,10 +487,10 @@ const ExpensesPage = () => {
                         <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell className="hidden md:table-cell max-w-xs truncate">
                       {expense.description || '-'}
                     </TableCell>
-                    <TableCell className="capitalize">
+                    <TableCell className="hidden sm:table-cell capitalize">
                       {expense.payment_method}
                     </TableCell>
                     <TableCell>
@@ -531,6 +532,7 @@ const ExpensesPage = () => {
                 ))}
               </TableBody>
             </Table>
+            </div>
           )}
         </CardContent>
       </Card>

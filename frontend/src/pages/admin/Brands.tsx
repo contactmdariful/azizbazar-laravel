@@ -1,9 +1,10 @@
 import { useState, useRef } from 'react';
-import { isImageSizeOk, MAX_IMAGE_SIZE_KB } from "@/lib/file-size";
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useBrands, useCreateBrand, useUpdateBrand, useDeleteBrand, Brand } from '@/hooks/useBrands';
 import { supabase } from '@/integrations/supabase/client';
+import { PUBLIC_IMAGE_CACHE_CONTROL } from '@/lib/publicImageCache';
+import { prepareImageUpload } from '@/lib/prepareImageUpload';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -127,15 +128,15 @@ const Brands = () => {
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <div className="border rounded-lg">
+        <div className="border rounded-lg overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Logo</TableHead>
                 <TableHead>Name</TableHead>
-                <TableHead>Slug</TableHead>
+                <TableHead className="hidden sm:table-cell">Slug</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Order</TableHead>
+                <TableHead className="hidden sm:table-cell">Order</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -159,13 +160,13 @@ const Brands = () => {
                     )}
                   </TableCell>
                   <TableCell className="font-medium">{brand.name}</TableCell>
-                  <TableCell className="text-muted-foreground text-sm">{brand.slug}</TableCell>
+                  <TableCell className="hidden sm:table-cell text-muted-foreground text-sm">{brand.slug}</TableCell>
                   <TableCell>
                     <Badge variant={brand.is_active ? 'default' : 'secondary'}>
                       {brand.is_active ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
-                  <TableCell>{brand.sort_order}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{brand.sort_order}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       <Button variant="ghost" size="icon" onClick={() => openEdit(brand)}>
@@ -228,12 +229,15 @@ const Brands = () => {
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
-                      if (!isImageSizeOk(file)) return;
+                      if (file.size > 5 * 1024 * 1024) {
+                        toast({ title: 'File too large', description: 'Max 5MB', variant: 'destructive' });
+                        return;
+                      }
                       setIsUploadingLogo(true);
                       try {
-                        const ext = file.name.split('.').pop();
-                        const path = `brands/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-                        const { error } = await supabase.storage.from('product-images').upload(path, file);
+                        const uploadImage = await prepareImageUpload(file);
+                        const path = `brands/${Date.now()}-${Math.random().toString(36).slice(2)}.webp`;
+                        const { error } = await supabase.storage.from('product-images').upload(path, uploadImage, { cacheControl: PUBLIC_IMAGE_CACHE_CONTROL, contentType: 'image/webp' });
                         if (error) throw error;
                         const { data: urlData } = supabase.storage.from('product-images').getPublicUrl(path);
                         setFormData(prev => ({ ...prev, logo_url: urlData.publicUrl }));

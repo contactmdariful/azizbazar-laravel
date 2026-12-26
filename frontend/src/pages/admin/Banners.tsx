@@ -101,25 +101,25 @@ const Banners = () => {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Banners</h1>
             <p className="text-muted-foreground">Manage homepage banner images</p>
           </div>
-          <Button onClick={() => setFormOpen(true)}>
+          <Button onClick={() => setFormOpen(true)} className="w-full sm:w-auto">
             <Plus className="h-4 w-4 mr-2" />
             Add Banner
           </Button>
         </div>
 
-        <div className="border rounded-lg">
+        <div className="border rounded-lg overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-12"></TableHead>
+                <TableHead className="w-12 hidden sm:table-cell"></TableHead>
                 <TableHead>Preview</TableHead>
                 <TableHead>Title</TableHead>
-                <TableHead>Link</TableHead>
+                <TableHead className="hidden md:table-cell">Link</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -140,7 +140,7 @@ const Banners = () => {
               ) : (
                 banners.map((banner) => (
                   <TableRow key={banner.id}>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <GripVertical className="h-4 w-4 text-muted-foreground" />
                     </TableCell>
                     <TableCell>
@@ -158,7 +158,7 @@ const Banners = () => {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden md:table-cell">
                       {banner.link_url ? (
                         <a
                           href={banner.link_url}

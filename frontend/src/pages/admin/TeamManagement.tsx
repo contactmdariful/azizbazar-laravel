@@ -79,6 +79,7 @@ const TeamManagement = () => {
               No team members found
             </div>
           ) : (
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -169,6 +170,7 @@ const TeamManagement = () => {
                 })}
               </TableBody>
             </Table>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -209,9 +211,10 @@ const TeamManagement = () => {
 
       {profileTarget && (
         <StaffProfileModal
+          key={profileTarget.user_id}
           open={!!profileTarget}
           onOpenChange={(open) => !open && setProfileTarget(null)}
-          member={profileTarget}
+          member={team.find((m) => m.user_id === profileTarget.user_id) || profileTarget}
           onUpdateProfile={(data) => updateProfile.mutate(data)}
           onResetPassword={(data) => resetPassword.mutate(data)}
           onUpdateEmail={(data) => updateEmail.mutate(data)}
