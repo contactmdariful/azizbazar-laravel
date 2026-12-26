@@ -60,6 +60,25 @@ class ProductCostPrivacyTest extends TestCase
         $this->assertSame('01711111111', $staff['customer_phone']);
     }
 
+    public function test_public_settings_never_carry_keys_or_tokens(): void
+    {
+        foreach (['meta_tracking_config' => ['pixel_id' => '123', 'capi_access_token' => 'EAAB-secret'], 'sms_config' => ['is_enabled' => true, 'api_key' => 'sms-secret'],
+            'payment_gateway' => ['uddoktapay_enabled' => true, 'uddoktapay_api_key' => 'pay-secret', 'nested' => ['client_secret' => 'x', 'ok' => 1]]] as $k => $v) {
+            DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => $k, 'value' => json_encode($v)]);
+        }
+        $gw = new Gateway(new Access(null));
+        $rows = collect($gw->run(['table' => 'site_settings', 'action' => 'select', 'select' => 'key,value'])['data'])->pluck('value', 'key');
+        $this->assertSame(['pixel_id' => '123'], $rows['meta_tracking_config']);
+        $this->assertSame(['is_enabled' => true], $rows['sms_config']);
+        $this->assertSame(['uddoktapay_enabled' => true, 'nested' => ['ok' => 1]], $rows['payment_gateway']);
+        $probe = $gw->run(['table' => 'site_settings', 'action' => 'select', 'select' => 'key', 'filters' => [['col' => 'value', 'op' => 'ilike', 'val' => '%secret%']]]);
+        $this->assertNotNull($probe['error'], 'visitors cannot search inside setting values');
+        $uid = User::create(['email' => 'staff3@example.com', 'password' => 'staff-pass-1'])->id;
+        DB::table('user_roles')->insert(['id' => Str::uuid(), 'user_id' => $uid, 'role' => 'admin']);
+        $staff = collect((new Gateway(new Access($uid)))->run(['table' => 'site_settings', 'action' => 'select', 'select' => 'key,value'])['data'])->pluck('value', 'key');
+        $this->assertSame('EAAB-secret', $staff['meta_tracking_config']['capi_access_token']);
+    }
+
     public function test_a_shop_order_line_takes_its_cost_from_the_product(): void
     {
         $cust = (string) Str::uuid();

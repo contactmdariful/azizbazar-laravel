@@ -105,7 +105,8 @@ final class Gateway
     // ---------------------------------------------------------------- filters
     private function col(string $table, string $col): string
     {
-        if (! preg_match('/^\w+$/', $col) || Schema::kind($table, $col) === null || in_array($col, $this->hiddenFor($table), true)) {
+        if (! preg_match('/^\w+$/', $col) || Schema::kind($table, $col) === null || in_array($col, $this->hiddenFor($table), true)
+            || ($table === 'site_settings' && $col === 'value' && ! $this->access->isStaff())) {
             throw new GatewayException("column $table.$col does not exist", '42703');
         }
         return "$table.$col";
@@ -414,7 +415,26 @@ final class Gateway
                 default => $v,
             };
         }
+        if ($table === 'site_settings' && is_array($row['value'] ?? null) && ! $this->access->isStaff()) {
+            $row['value'] = self::withoutSecrets($row['value']);
+        }
         return $row;
+    }
+
+    /** Setting fields that are keys, tokens or passwords (an SMS API key, the Conversions API token, a payment key). */
+    public const SECRET_FIELD = '/(api_?key|access_?token|secret|password|passwd|private_?key|_token)$/i';
+
+    /** Visitors and resellers get public settings without any key / token / password in them. */
+    public static function withoutSecrets(array $v): array
+    {
+        foreach ($v as $k => $x) {
+            if (is_string($k) && preg_match(self::SECRET_FIELD, $k)) {
+                unset($v[$k]);
+            } elseif (is_array($x)) {
+                $v[$k] = self::withoutSecrets($x);
+            }
+        }
+        return $v;
     }
 
     private function castIn(string $table, array $row, bool $forInsert): array
