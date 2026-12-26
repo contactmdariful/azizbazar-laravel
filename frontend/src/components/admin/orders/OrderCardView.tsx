@@ -23,6 +23,7 @@ import {
   advancePaymentStatusColors,
   advancePaymentStatusLabels,
 } from '@/pages/admin/Orders';
+import { ResellerInfo } from '@/components/admin/orders/OrderRowCells';
 import { OrderMoneyBreakdown, type OrderMoney } from '@/components/admin/orders/OrderMoneyBreakdown';
 
 type PagedOrder = Order & Record<string, any> & { item_summary?: string | null; item_quantity?: number; money?: OrderMoney };
@@ -116,16 +117,6 @@ export default function OrderCardView({
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-semibold text-sm">{order.order_number}</span>
                       {lock && <OrderLockBadge lock={lock} />}
-                      {order.reseller_id && (
-                        <Badge variant="secondary" className="text-[10px]" title="Placed by a reseller">
-                          Reseller
-                        </Badge>
-                      )}
-                      {order.reseller_id && order.courier_source === 'reseller' && (
-                        <Badge variant="outline" className="text-[10px] border-amber-500 text-amber-700 dark:text-amber-400">
-                          White-label
-                        </Badge>
-                      )}
                       {isPendingAdvancePayment && (
                         <Badge variant="destructive" className="text-[10px] animate-pulse gap-1">
                           <CreditCard className="h-3 w-3" />Payment Due
@@ -174,6 +165,7 @@ export default function OrderCardView({
                       </TooltipProvider>
                     )}
                   </div>
+                  {order.reseller_id && <div className="mt-1"><ResellerInfo order={order as never} /></div>}
                   {order.item_summary && (
                     <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
                       {order.item_summary}{order.item_quantity ? ` · Qty ${order.item_quantity}` : ''}

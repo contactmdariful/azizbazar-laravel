@@ -15,7 +15,6 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Calendar } from '@/components/ui/calendar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Popover,
@@ -67,17 +66,16 @@ import CreateOrderModal from '@/components/admin/CreateOrderModal';
 import CustomerCourierRating from '@/components/admin/CustomerCourierRating';
 import ShippingConfirmModal from '@/components/admin/ShippingConfirmModal';
 import ShippingLabelButton from '@/components/admin/ShippingLabelButton';
-import LifecycleBadges from '@/components/admin/lifecycle/LifecycleBadges';
+import { ConsignmentLine, CustomerCell, MoneyCell, ProductCell, PurchaseLine, SourceBadges, StatusCell } from '@/components/admin/orders/OrderRowCells';
 import LifecycleSummaryCards from '@/components/admin/lifecycle/LifecycleSummaryCards';
 import { allowedNextStatuses, BUCKETS, BucketKey, operationalStage } from '@/lib/orderLifecycle';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Link } from 'react-router-dom';
 import OrdersWorkspaceNav, { WorkspaceView } from '@/components/admin/lifecycle/OrdersWorkspaceNav';
 import { useOrdersRealtime } from '@/hooks/useOrdersRealtime';
 import { useOrderLocks } from '@/hooks/useOrderLock';
 import OrderLockBadge from '@/components/admin/orders/OrderLockBadge';
 import OrderCardView from '@/components/admin/orders/OrderCardView';
-import { OrderMoneyBreakdown, type OrderMoney } from '@/components/admin/orders/OrderMoneyBreakdown';
+import { type OrderMoney } from '@/components/admin/orders/OrderMoneyBreakdown';
 import { useIsMobile } from '@/hooks/use-mobile';
 import SyncAllCouriersButton from '@/components/admin/lifecycle/SyncAllCouriersButton';
 import PickupBatches from '@/pages/admin/PickupBatches';
@@ -85,10 +83,7 @@ import Returns from '@/pages/admin/Returns';
 import LogisticsReport from '@/pages/admin/LogisticsReport';
 
 const PAGE_SIZE = 50;
-const OPTIONAL_COLUMNS = { products: 'Products', zone: 'Zone', advance: 'Advance', money: 'Money & profit', lastUpdate: 'Last update', date: 'Date' } as const;
-type OptionalColumn = keyof typeof OPTIONAL_COLUMNS;
 type PagedOrder = Order & Record<string, any> & { item_summary?: string | null; item_quantity?: number; money?: OrderMoney };
-const loadHiddenColumns = (): OptionalColumn[] => { try { return JSON.parse(localStorage.getItem('admin-orders-hidden-columns') || '[]'); } catch { return []; } };
 
 export const ORDER_STATUSES: OrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned', 'abandoned'];
 const ADVANCE_PAYMENT_STATUSES: AdvancePaymentStatus[] = ['not_required', 'pending', 'paid', 'failed'];
@@ -172,13 +167,6 @@ const Orders = () => {
   const [resellerFilter, setResellerFilter] = useState('all');
   const [page, setPage] = useState(0);
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [hiddenColumns, setHiddenColumns] = useState<OptionalColumn[]>(loadHiddenColumns);
-  const showCol = (c: OptionalColumn) => !hiddenColumns.includes(c);
-  const toggleColumn = (c: OptionalColumn) => setHiddenColumns((prev) => {
-    const next = prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c];
-    try { localStorage.setItem('admin-orders-hidden-columns', JSON.stringify(next)); } catch { /* storage unavailable */ }
-    return next;
-  });
   useEffect(() => { const t = setTimeout(() => setDebouncedSearch(search.trim()), 300); return () => clearTimeout(t); }, [search]);
   useEffect(() => { setPage(0); setSelectedOrderIds(new Set()); }, [bucket, debouncedSearch, statusFilter, advancePaymentFilter, courierFilter, zoneFilter, resellerFilter, startDate, endDate]);
   const { toast } = useToast();
@@ -906,12 +894,27 @@ const Orders = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Orders</h2>
-            <p className="text-muted-foreground">Manage customer orders</p>
+            <p className="text-muted-foreground">{totalOrders} active orders</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" asChild><a href="/admin/settings?tab=webhook-logs"><Truck className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Webhook logs</span></a></Button>
             <Button variant="outline" size="sm" onClick={reloadOrders} disabled={reloading}><RefreshCw className={cn('h-4 w-4 sm:mr-2', reloading && 'animate-spin')} /><span className="hidden sm:inline">Reload</span></Button>
             <Button variant="outline" size="sm" onClick={syncAllShipped} disabled={syncingAll}>{syncingAll ? <Loader2 className="h-4 w-4 animate-spin sm:mr-2" /> : <Truck className="h-4 w-4 sm:mr-2" />}<span className="hidden sm:inline">Sync courier status</span></Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={exportAllMatching}
+            disabled={!totalOrders || exporting}
+          >
+            {exporting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+            Export CSV
+          </Button>
+          <SyncAllCouriersButton />
+          <Button size="sm" className="h-9" onClick={() => setCreateOrderOpen(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            Create Order
+          </Button>
           </div>
         </div>
 
@@ -943,7 +946,7 @@ const Orders = () => {
           <div className="relative min-w-[200px] flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Order, name, phone, tracking..."
+              placeholder="Search number, name, phone or tracking..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-9 pl-9"
@@ -985,21 +988,12 @@ const Orders = () => {
               {resellerOptions?.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.business_name}</SelectItem>)}
             </SelectContent>
           </Select>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-9">Columns</Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-              {(Object.keys(OPTIONAL_COLUMNS) as OptionalColumn[]).map((c) => (
-                <DropdownMenuCheckboxItem key={c} checked={showCol(c)} onCheckedChange={() => toggleColumn(c)} onSelect={(e) => e.preventDefault()}>{OPTIONAL_COLUMNS[c]}</DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
           <Select value={advancePaymentFilter} onValueChange={setAdvancePaymentFilter}>
             <SelectTrigger className="h-9 w-[130px]">
               <SelectValue placeholder="Advance Payment" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Payments</SelectItem>
+              <SelectItem value="all">Any payment</SelectItem>
               {ADVANCE_PAYMENT_STATUSES.map((status) => (
                 <SelectItem key={status} value={status}>
                   {advancePaymentStatusLabels[status]}
@@ -1008,77 +1002,23 @@ const Orders = () => {
             </SelectContent>
           </Select>
           
-          <div className="flex items-center gap-2">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    "h-9 w-[120px] justify-start text-left font-normal",
-                    !startDate && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {startDate ? format(startDate, "MMM dd, yyyy") : "From"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={startDate}
-                  onSelect={setStartDate}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-              </PopoverContent>
-            </Popover>
-            
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    "h-9 w-[120px] justify-start text-left font-normal",
-                    !endDate && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {endDate ? format(endDate, "MMM dd, yyyy") : "To"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={endDate}
-                  onSelect={setEndDate}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-              </PopoverContent>
-            </Popover>
-            
-            {hasDateFilter && (
-              <Button variant="ghost" size="icon" onClick={clearDateFilter}>
-                <X className="h-4 w-4" />
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className={cn('h-9 justify-start font-normal', !hasDateFilter && 'text-muted-foreground')}>
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {hasDateFilter ? `${startDate ? format(startDate, 'dd MMM') : '…'} – ${endDate ? format(endDate, 'dd MMM') : '…'}` : 'Any date'}
               </Button>
-            )}
-          </div>
-          
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 ml-auto"
-            onClick={exportAllMatching}
-            disabled={!totalOrders || exporting}
-          >
-            {exporting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-            Export CSV
-          </Button>
-          <SyncAllCouriersButton />
-          <Button size="sm" className="h-9" onClick={() => setCreateOrderOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Create Order
-          </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-60 space-y-2" align="start">
+              <label className="block text-xs text-muted-foreground">From
+                <Input type="date" value={startDate ? format(startDate, 'yyyy-MM-dd') : ''} onChange={(e) => setStartDate(e.target.value ? new Date(`${e.target.value}T00:00:00`) : undefined)} />
+              </label>
+              <label className="block text-xs text-muted-foreground">To
+                <Input type="date" value={endDate ? format(endDate, 'yyyy-MM-dd') : ''} onChange={(e) => setEndDate(e.target.value ? new Date(`${e.target.value}T00:00:00`) : undefined)} />
+              </label>
+              {hasDateFilter && <Button variant="ghost" size="sm" onClick={clearDateFilter}><X className="mr-1 h-4 w-4" />Clear dates</Button>}
+            </PopoverContent>
+          </Popover>
         </div>
 
         {isSomeSelected && (
@@ -1168,29 +1108,24 @@ const Orders = () => {
                     aria-label="Select all orders"
                   />
                 </TableHead>
-                <TableHead>Order #</TableHead>
+                <TableHead>Order</TableHead>
+                <TableHead>Product</TableHead>
                 <TableHead>Customer</TableHead>
-                {showCol('products') && <TableHead>Products</TableHead>}
-                {showCol('zone') && <TableHead>Zone</TableHead>}
-                <TableHead>Total</TableHead>
-                {showCol('advance') && <TableHead>Advance</TableHead>}
-                {showCol('money') && <TableHead>Money &amp; profit</TableHead>}
-                <TableHead>Status</TableHead>
-                {showCol('lastUpdate') && <TableHead>Last update</TableHead>}
-                {showCol('date') && <TableHead>Date</TableHead>}
+                <TableHead>Money &amp; profit</TableHead>
+                <TableHead>Status &amp; next step</TableHead>
                 <TableHead className="text-right sticky right-0 z-10 bg-background shadow-[-6px_0_8px_-6px_hsl(var(--foreground)/0.15)]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="text-center py-8">
+                  <TableCell colSpan={7} className="text-center py-8">
                     <Loader2 className="h-6 w-6 animate-spin mx-auto" />
                   </TableCell>
                 </TableRow>
               ) : filteredOrders?.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                     {pageError ? `Could not load orders: ${(pageError as Error).message}` : 'No orders match these filters'}
                   </TableCell>
                 </TableRow>
@@ -1208,192 +1143,55 @@ const Orders = () => {
                       isFailedAdvancePayment && 'bg-red-50 dark:bg-red-950/20 border-l-4 border-l-red-500'
                     )}
                   >
-                    <TableCell>
+                    <TableCell className="align-top pt-5">
                       <Checkbox
                         checked={selectedOrderIds.has(order.id)}
                         onCheckedChange={() => toggleOrderSelection(order.id)}
                         aria-label={`Select order ${order.order_number}`}
                       />
                     </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
+                    <TableCell className="align-top">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium">{order.order_number}</span>
+                        <SourceBadges fromLanding={!!order.landing_page_id} fromFacebook={!!trackingMap.get(order.id)?.fbc} />
                         {orderLocksMap.has(order.id) && <OrderLockBadge lock={orderLocksMap.get(order.id)!} />}
-                        {(order as any).reseller_id && (
-                          <Badge variant="secondary" className="text-xs" title="Placed by a reseller">
-                            Reseller{(order as any).reseller_business_name ? `: ${(order as any).reseller_business_name}` : ''}
-                          </Badge>
-                        )}
-                        {(order as any).reseller_id && (order as any).courier_source === 'reseller' && (
-                          <Badge variant="outline" className="text-xs border-amber-500 text-amber-700 dark:text-amber-400" title="This order ships under the reseller's own courier account, not Aziz Bazar's — do not create an Aziz Bazar consignment for it.">
-                            White-label courier
-                          </Badge>
-                        )}
-                        {(() => {
-                          const tr: any = trackingMap.get(order.id);
-                          if (tr?.purchase_sent_at) {
-                            const ok = !tr.purchase_response?.error;
-                            return (
-                              <Badge
-                                variant={ok ? 'default' : 'destructive'}
-                                className={`text-xs ${ok ? 'bg-green-600 hover:bg-green-600' : ''}`}
-                                title={ok ? `Purchase sent ${new Date(tr.purchase_sent_at).toLocaleString()}` : `Purchase failed: ${tr.purchase_response?.error?.message || ''} — click for details`}
-                                onClick={(e) => openMetaHistory(e, order.id, order.order_number)}
-                                style={{ cursor: 'pointer' }}
-                              >
-                                {ok ? '✓ Purchase' : '✗ Purchase'}
-                              </Badge>
-                            );
-                          }
-                          if (['confirmed', 'shipped', 'delivered'].includes(order.status)) {
-                            return <Badge variant="outline" className="text-xs cursor-pointer" title="Click for Meta history / send Purchase" onClick={(e) => openMetaHistory(e, order.id, order.order_number)}>{tr?.purchase_response?.skipped ? '✗ Purchase (৳0)' : 'Send Purchase ↻'}</Badge>;
-                          }
-                          return null;
-                        })()}
                         {isPendingAdvancePayment && (
                           <Badge variant="destructive" className="text-xs animate-pulse flex items-center gap-1">
                             <CreditCard className="h-3 w-3" />
                             Payment Due
                           </Badge>
                         )}
-                        {order.is_flagged && (
-                          <AlertTriangle className="h-4 w-4 text-yellow-500" />
-                        )}
-                        {order.consignment_id && (
-                          <Truck className="h-4 w-4 text-purple-500" />
-                        )}
+                        {order.is_flagged && <AlertTriangle className="h-4 w-4 text-yellow-500" />}
+                        {order.consignment_id && <Truck className="h-4 w-4 text-purple-500" />}
+                      </div>
+                      <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'dd MMM yy')}</div>
+                      <div className="whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'hh:mm a')}</div>
+                    </TableCell>
+                    <TableCell className="align-top"><ProductCell items={order.items} /></TableCell>
+                    <TableCell className="align-top">
+                      {(() => {
+                        const key = courierPhoneKey(order.customer_phone);
+                        const live = liveRatings[uniquePhones.indexOf(key)];
+                        return (
+                          <CustomerCell order={order as never} rating={ratingMap.get(key)} ratingLabel={courierRatingBadgeLabel(live?.data, !!live?.isPending)}
+                            onRating={() => setRatingDetailPhone(order.customer_phone)} onOpen={() => setSelectedOrder(order)} />
+                        );
+                      })()}
+                    </TableCell>
+                    <TableCell className="align-top"><MoneyCell order={order} money={order.money} /></TableCell>
+                    <TableCell className="align-top">
+                      <div className="max-w-[230px] break-words">
+                        <StatusCell order={order as never} labels={STATUS_LABELS} colors={statusColors} onChange={(status) => {
+                          if (status === 'shipped' && !order.consignment_id) { setShippingConfirmOrder(order); return; }
+                          if (status === 'cancelled') { setCancelReasonOrderId(order.id); return; }
+                          updateStatusMutation.mutate({ id: order.id, status });
+                        }} />
+                        <PurchaseLine status={order.status} tracking={trackingMap.get(order.id)} onOpen={(e) => openMetaHistory(e, order.id, order.order_number)} />
+                        {['confirmed', 'shipped'].includes(order.status) && <div className="mt-1"><ShippingLabelButton order={order} compact /></div>}
+                        {order.consignment_id && <ConsignmentLine id={order.consignment_id} tracking={order.tracking_code} />}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <div>
-                        <div className="font-medium">{order.customer_name}</div>
-                        <div className="text-sm text-muted-foreground flex items-center gap-1.5">
-                          {order.customer_phone}
-                          {(() => {
-                            const isRefreshing = refreshingPhone === order.customer_phone;
-                            const fraud = ratingMap.get(courierPhoneKey(order.customer_phone));
-                            if (!fraud || fraud.total_deliveries === 0) {
-                              return (
-                                <TooltipProvider delayDuration={200}>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Badge
-                                        variant="outline"
-                                        className="text-[10px] px-1 py-0 bg-gray-100 text-gray-600 cursor-pointer hover:bg-gray-200 transition-colors"
-                                        onClick={(e) => { e.stopPropagation(); setRatingDetailPhone(order.customer_phone); }}
-                                      >
-                                        {isRefreshing ? <Loader2 className="h-3 w-3 animate-spin" /> : courierRatingBadgeLabel(liveRatings[uniquePhones.indexOf(courierPhoneKey(order.customer_phone))]?.data, !!liveRatings[uniquePhones.indexOf(courierPhoneKey(order.customer_phone))]?.isPending)}
-                                      </Badge>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>ক্লিক করে ডিটেইল দেখুন</p></TooltipContent>
-                                  </Tooltip>
-                                </TooltipProvider>
-                              );
-                            }
-                            const r = fraud.rating;
-                            const colorClass = r >= 80 ? 'bg-green-100 text-green-800' : r >= 50 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800';
-                            return (
-                              <TooltipProvider delayDuration={200}>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Badge
-                                      variant="outline"
-                                      className={cn("text-[10px] px-1 py-0 cursor-pointer hover:opacity-80 transition-opacity", colorClass)}
-                                      onClick={(e) => { e.stopPropagation(); setRatingDetailPhone(order.customer_phone); }}
-                                    >
-                                      {isRefreshing ? <Loader2 className="h-3 w-3 animate-spin" /> : `${r}%`}
-                                    </Badge>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    <div className="text-xs space-y-1">
-                                      <p>মোট: {fraud.total_deliveries}টি</p>
-                                      <p>সফল: {fraud.successful_deliveries}টি</p>
-                                      <p>ব্যর্থ: {fraud.failed_deliveries}টি</p>
-                                      <p className="text-muted-foreground pt-1">ক্লিক করে ডিটেইল দেখুন</p>
-                                    </div>
-                                  </TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    </TableCell>
-                    {showCol('products') && (
-                      <TableCell className="max-w-[200px]">
-                        <div className="text-xs line-clamp-2" title={order.item_summary || ''}>{order.item_summary || '—'}</div>
-                        {!!order.item_quantity && <div className="text-[11px] text-muted-foreground">Qty {order.item_quantity}</div>}
-                      </TableCell>
-                    )}
-                    {showCol('zone') && (
-                    <TableCell>
-                      <Badge variant="outline" className="capitalize">
-                        {order.shipping_zone.replace('_', ' ')}
-                      </Badge>
-                    </TableCell>
-                    )}
-                    <TableCell>৳{order.total}</TableCell>
-                    {showCol('advance') && (
-                    <TableCell>
-                      <Badge 
-                        variant="outline" 
-                        className={cn("text-xs", advancePaymentStatusColors[order.advance_payment_status])}
-                      >
-                        {advancePaymentStatusLabels[order.advance_payment_status]}
-                      </Badge>
-                    </TableCell>
-                    )}
-                    {showCol('money') && (
-                    <TableCell>
-                      <OrderMoneyBreakdown money={order.money} />
-                    </TableCell>
-                    )}
-                    <TableCell>
-                      <Select
-                        value={order.status}
-                        onValueChange={(status) => {
-                          if (status === 'shipped' && !order.consignment_id) {
-                            setShippingConfirmOrder(order);
-                            return;
-                          }
-                          if (status === 'cancelled') {
-                            setCancelReasonOrderId(order.id);
-                            return;
-                          }
-                          updateStatusMutation.mutate({
-                            id: order.id,
-                            status: status as OrderStatus,
-                          });
-                        }}
-                      >
-                        <SelectTrigger className={`w-44 min-h-8 h-auto text-xs ${statusColors[order.status]}`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ORDER_STATUSES.filter((s) => s === order.status || allowedNextStatuses(order).includes(s)).map((status) => (
-                            <SelectItem key={status} value={status} className="capitalize">
-                              {status === order.status && status === 'shipped' ? operationalStage(order).label : STATUS_LABELS[status]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <LifecycleBadges order={order} />
-                      {order.latest_courier_note && <Button variant="link" size="sm" className="h-auto p-0 text-xs max-w-[220px] justify-start" onClick={() => setSelectedOrder(order)}><span className="line-clamp-1 text-left" title={order.latest_courier_note}>{order.latest_courier_note}</span></Button>}
-                      {['confirmed', 'shipped'].includes(order.status) && (
-                        <div className="mt-1"><ShippingLabelButton order={order} compact /></div>
-                      )}
-                    </TableCell>
-                    {showCol('lastUpdate') && (
-                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                        {format(new Date(order.last_activity_at || order.updated_at), 'dd MMM, hh:mm a')}
-                      </TableCell>
-                    )}
-                    {showCol('date') && (
-                    <TableCell className="whitespace-nowrap">
-                      {format(new Date(order.created_at), 'MMM dd, yyyy')}
-                    </TableCell>
-                    )}
-                    <TableCell className="text-right sticky right-0 z-10 bg-background shadow-[-6px_0_8px_-6px_hsl(var(--foreground)/0.15)]">
+                    <TableCell className="align-top text-right sticky right-0 z-10 bg-background shadow-[-6px_0_8px_-6px_hsl(var(--foreground)/0.15)]">
                       <div className="flex items-center justify-end gap-1">
                         {isFailedAdvancePayment && (
                           <Button

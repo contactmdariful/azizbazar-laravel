@@ -26,7 +26,8 @@ export const StatusPill = ({ map, value, title, className }: { map: Parameters<t
 };
 
 /** Compact pickup / courier / return state shown under the order status. */
-const LifecycleBadges = ({ order }: { order: LifecycleOrder }) => {
+/** `compact` leaves out pickup and courier state, for places that already write them out. */
+const LifecycleBadges = ({ order, compact }: { order: LifecycleOrder; compact?: boolean }) => {
   const showFulfillment = ['confirmed', 'shipped'].includes(order.status) && order.pickup_status === 'none' && order.fulfillment_status && order.fulfillment_status !== 'none';
   const showPickup = order.pickup_status && order.pickup_status !== 'none' && !(order.status === 'delivered');
   const stale = isTrackingStale(order);
@@ -34,9 +35,9 @@ const LifecycleBadges = ({ order }: { order: LifecycleOrder }) => {
   const unverified = order.pickup_status === 'picked_up' && !hasPickupEvidence(order);
   return (
     <div className="flex flex-wrap gap-1 mt-1 max-w-[220px]">
-      {showFulfillment && <StatusPill map={FULFILLMENT_LABELS} value={order.fulfillment_status} />}
-      {showPickup && (unverified ? <Badge variant="outline" className={cn('text-[10px]', TONE_CLASSES.warning)}>Pickup unverified</Badge> : <StatusPill map={PICKUP_LABELS} value={order.pickup_status} />)}
-      {order.courier_status && order.status !== 'delivered' && (
+      {!compact && showFulfillment && <StatusPill map={FULFILLMENT_LABELS} value={order.fulfillment_status} />}
+      {!compact && showPickup && (unverified ? <Badge variant="outline" className={cn('text-[10px]', TONE_CLASSES.warning)}>Pickup unverified</Badge> : <StatusPill map={PICKUP_LABELS} value={order.pickup_status} />)}
+      {!compact && order.courier_status && order.status !== 'delivered' && (
         <Badge variant="outline" className={cn('text-[10px] max-w-[220px] whitespace-normal', TONE_CLASSES[courier.tone])} title={order.courier_status_raw || undefined}>{courier.label}</Badge>
       )}
       {order.return_status && order.return_status !== 'none' && <StatusPill map={RETURN_LABELS} value={order.return_status} />}

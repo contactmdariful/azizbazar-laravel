@@ -24,6 +24,8 @@ final class Rpc
     ];
     /** Only the store notification feed is open to anonymous visitors (as before). */
     private const ANON_OK = ['get_purchase_notifications', 'pn_district'];
+    /** Staff only when called over the API. The methods themselves stay unguarded because webhooks and jobs call them directly. */
+    private const STAFF_ONLY = ['admin_orders_page', 'admin_orders_list', 'record_courier_event'];
 
     public static function call(string $fn, array $args, Access $access): array
     {
@@ -32,6 +34,9 @@ final class Rpc
             return self::err("Could not find the function public.$fn", '42883', 404);
         }
         if (! $access->userId && ! in_array($fn, self::ANON_OK, true)) {
+            return self::err('permission denied for function ' . $fn, '42501', 403);
+        }
+        if (in_array($fn, self::STAFF_ONLY, true) && ! $access->isStaff()) {
             return self::err('permission denied for function ' . $fn, '42501', 403);
         }
         Ctx::begin($access);

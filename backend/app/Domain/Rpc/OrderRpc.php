@@ -251,7 +251,7 @@ final class OrderRpc
 
     private static function filtered(array $a)
     {
-        $q = DB::table('orders as o')->select('o.*', 'rs.business_name as reseller_business_name')
+        $q = DB::table('orders as o')->select('o.*', 'rs.business_name as reseller_business_name', 'rs.phone as reseller_phone')
             ->leftJoin('resellers as rs', 'rs.id', '=', 'o.reseller_id')
             ->where('o.is_deleted', 0)->where('o.status', '<>', 'abandoned')->orderByDesc('o.created_at');
         foreach ([['_status', 'status'], ['_courier_id', 'courier_id'], ['_zone', 'shipping_zone'], ['_advance', 'advance_payment_status']] as [$k, $c]) {
@@ -299,18 +299,53 @@ final class OrderRpc
         $ids = array_column($page, 'id');
         $items = DB::table('order_items')->whereIn('order_id', $ids)->orderBy('created_at')->get()->groupBy('order_id');
         $notes = DB::table('order_courier_notes')->whereIn('order_id', $ids)->orderByDesc('created_at')->get()->groupBy('order_id');
+        $productIds = $items->flatten(1)->pluck('product_id')->filter()->unique()->values();
+        $images = $productIds->isEmpty() ? collect() : DB::table('product_images')->whereIn('product_id', $productIds)->orderBy('sort_order')->get(['product_id', 'image_url'])->groupBy('product_id');
+        // What the courier itself last wrote about each parcel (the rider or hub note).
+        $messages = DB::table('courier_tracking_events')->whereIn('order_id', $ids)->where('source', '<>', 'manual')->whereNotNull('message')->orderByDesc('received_at')->get(['order_id', 'consignment_id', 'message'])->groupBy('order_id');
+        $history = self::customerHistory(array_column($page, 'customer_phone'));
         $rows = [];
         foreach ($page as $r) {
             $its = $items[$r['id']] ?? collect();
             $out = $gw->castOut('orders', $r);
             $out['pickup_verified'] = OrderService::pickupEvidence($r);
             $out['latest_courier_note'] = ($notes[$r['id']] ?? collect())->first()->note ?? null;
+            $out['courier_message'] = ($messages[$r['id']] ?? collect())->first(fn ($m) => $m->consignment_id === $r['consignment_id'])->message ?? null;
             $out['item_summary'] = $its->isEmpty() ? null : $its->map(fn ($i) => $i->product_name . ' ×' . $i->quantity)->implode(', ');
             $out['item_quantity'] = (int) $its->sum('quantity');
+            $out['items'] = $its->map(fn ($i) => ['id' => $i->id, 'product_name' => $i->product_name, 'size' => $i->size, 'color' => $i->color, 'quantity' => (int) $i->quantity,
+                'image_url' => $i->product_id ? (($images[$i->product_id] ?? collect())->first()->image_url ?? null) : null])->values()->all();
+            $out['customer_history'] = $history[self::phoneKey($r['customer_phone'])] ?? null;
             $rows[] = $out;
         }
         $rows = OrderFinance::attach($rows);
         return ['total' => count($all), 'rows' => $rows];
+    }
+
+    /** The part of a Bangladeshi mobile number that is the same however it was typed (01…, +8801…). */
+    private static function phoneKey(?string $phone): ?string
+    {
+        $d = preg_replace('/\D/', '', (string) $phone);
+        return preg_match('/(1[3-9]\d{8})$/', $d, $m) ? $m[1] : null;
+    }
+
+    /** Real orders per customer phone: total, delivered, cancelled or returned. */
+    private static function customerHistory(array $phones): array
+    {
+        $keys = array_values(array_unique(array_filter(array_map(fn ($p) => self::phoneKey($p), $phones))));
+        if (! $keys) { return []; }
+        $out = [];
+        $q = DB::table('orders')->where('is_deleted', 0)->where('status', '<>', 'abandoned')
+            ->where(function ($w) use ($keys) { foreach ($keys as $k) { $w->orWhere('customer_phone', 'like', '%' . $k); } });
+        foreach ($q->get(['customer_phone', 'status']) as $o) {
+            $k = self::phoneKey($o->customer_phone);
+            if ($k === null) { continue; }
+            $out[$k] ??= ['orders' => 0, 'delivered' => 0, 'failed' => 0];
+            $out[$k]['orders']++;
+            if ($o->status === 'delivered') { $out[$k]['delivered']++; }
+            if (in_array($o->status, ['cancelled', 'returned'], true)) { $out[$k]['failed']++; }
+        }
+        return $out;
     }
 
     public static function order_lifecycle_counts(array $a): mixed
