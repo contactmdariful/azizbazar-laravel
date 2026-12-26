@@ -58,6 +58,7 @@ import WhatsAppInvoiceModal from './WhatsAppInvoiceModal';
 import AddOrderItemModal from './AddOrderItemModal';
 import EditDiscountModal from './EditDiscountModal';
 import CustomerCourierRating from './CustomerCourierRating';
+import CustomerHistoryCard from './orders/CustomerHistoryCard';
 import OrderGeoPanel from './orders/OrderGeoPanel';
 import { cancelReasonLabel } from './orders/CancelReasonDialog';
 import OrderLifecyclePanel from './lifecycle/OrderLifecyclePanel';
@@ -1132,6 +1133,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
 
       {/* Customer Courier Rating */}
       <CustomerCourierRating phone={order.customer_phone} />
+      <CustomerHistoryCard phone={order.customer_phone} orderId={order.id} />
 
       {/* Order Items */}
       <Card>
