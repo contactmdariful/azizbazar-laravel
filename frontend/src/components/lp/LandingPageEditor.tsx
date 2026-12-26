@@ -310,7 +310,7 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
 
   const live = meta.status === 'published';
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-muted/40">
+    <div className="fixed inset-0 z-50 flex flex-col bg-background">
       {/* top bar */}
       <div className="flex h-12 flex-none items-center gap-1.5 border-b bg-background px-2">
         <Button variant="ghost" size="icon" onClick={() => { if (!dirty || confirm('Leave without saving?')) onBack(); }} title="Back"><ArrowLeft className="h-4 w-4" /></Button>
@@ -331,7 +331,7 @@ export default function LandingPageEditor({ pageId, onBack, isStaff = true }: { 
           : <Button size="sm" disabled={save.isPending} onClick={() => setPublishOpen(true)}>Publish</Button>}
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 bg-muted/40">
         {/* left */}
         {leftOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setLeftOpen(false)} />}
         <aside className={`${leftOpen ? 'flex' : 'hidden'} fixed inset-y-0 left-0 z-40 w-72 flex-col border-r bg-background shadow-xl lg:static lg:flex lg:w-72 lg:shadow-none`}>

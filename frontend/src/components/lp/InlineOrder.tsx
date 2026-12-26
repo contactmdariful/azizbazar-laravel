@@ -41,7 +41,10 @@ export default function InlineOrder({ products, comboPrice, slug, rates, theme, 
   const [error, setError] = useState('');
   const [done, setDone] = useState<string | null>(null);
 
-  const withVariants = useMemo(() => products.filter((p) => (p.variants || []).length > 0), [products]);
+  // Only variants with a colour or size name are a real choice; a product whose variants carry no name orders as before.
+  const withVariants = useMemo(() => products
+    .map((p) => ({ ...p, variants: (p.variants || []).filter((v) => v.color || v.size) }))
+    .filter((p) => p.variants.length > 0), [products]);
   // Pre-select the first variant in stock, so the form is never blocked on a choice.
   useEffect(() => {
     setPicked((cur) => {
@@ -151,7 +154,7 @@ export default function InlineOrder({ products, comboPrice, slug, rates, theme, 
                 <button key={v.id} type="button" disabled={out} aria-pressed={on} onClick={() => setPicked((c) => ({ ...c, [p.id]: v.id }))}
                   style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 99, padding: '6px 12px', fontSize: 14, border: `2px solid ${on ? 'var(--lp-accent)' : MUTED(33)}`, background: 'transparent', color: 'var(--lp-text)', opacity: out ? .4 : 1, cursor: out ? 'not-allowed' : 'pointer' }}>
                   {v.color_hex && <span style={{ width: 16, height: 16, borderRadius: 99, background: v.color_hex, border: '1px solid #0003' }} />}
-                  {variantLabel(v) || 'Option'}{out && ' (শেষ)'}
+                  {variantLabel(v)}{out && ' (শেষ)'}
                 </button>
               );
             })}

@@ -47,4 +47,16 @@ describe('Landing order form (Zabely layout on Aziz checkout)', () => {
     render(<InlineOrder preview products={[rack]} slug="rack" />);
     expect(screen.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ })).toBeDisabled();
   });
+
+  it('variants without a colour or size name are not shown as a choice and are not sent', async () => {
+    invoke.mockResolvedValue({ data: { success: true, order_number: 'AB-1002' }, error: null });
+    render(<InlineOrder products={[{ ...rack, variants: [{ id: 'v-plain', color: null, color_hex: null, size: null, stock: 9 }] }]} slug="rack" />);
+    expect(screen.queryByText('সাইজ')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/আপনার নাম/), { target: { value: 'Rahim' } });
+    fireEvent.change(screen.getByLabelText(/মোবাইল নম্বর/), { target: { value: '01711111111' } });
+    fireEvent.change(screen.getByLabelText(/সম্পূর্ণ ঠিকানা/), { target: { value: 'Dhaka' } });
+    fireEvent.click(screen.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }));
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    expect(invoke.mock.calls[0][1].body.variants).toEqual({});
+  });
 });
