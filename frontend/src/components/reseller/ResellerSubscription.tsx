@@ -149,7 +149,8 @@ const ResellerSubscription = () => {
               <CardContent className="flex flex-1 flex-col justify-between gap-3">
                 <ul className="space-y-1 text-sm text-muted-foreground">
                   <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> ল্যান্ডিং পেজ: {p.landing_page_limit === null ? 'আনলিমিটেড' : p.landing_page_limit}</li>
-                  {isPremium && <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> নিজস্ব স্টোর ও কুরিয়ার (শীঘ্রই)</li>}
+                  {isPremium && <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> নিজস্ব কুরিয়ার দিয়ে ডেলিভারি</li>}
+                  {isPremium && <li className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> API দিয়ে প্রোডাক্ট সিঙ্ক</li>}
                 </ul>
                 <Button disabled={isCurrent || subscribeFree.isPending || busyPlanId === p.id} onClick={() => (p.slug === 'free' ? subscribeFree.mutate() : subscribePremium.mutate(p.id))}>
                   {(busyPlanId === p.id || (p.slug === 'free' && subscribeFree.isPending)) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

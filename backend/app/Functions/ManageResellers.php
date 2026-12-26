@@ -94,7 +94,7 @@ final class ManageResellers
         if (! $user) { return FunctionContext::fail($c->request->header('Authorization') ? 'Unauthorized' : 'No authorization header', 401); }
         if ($action === 'create_order') { return self::createOrder($b, $user); }
         if (in_array($action, ['self_update', 'avatar_update', 'email_verify_request', 'email_verify_confirm', 'email_otp_request', 'email_otp_verify', 'phone_otp_request', 'phone_otp_verify', 'payout_otp_request', 'payout_otp_verify',
-            'store_settings_update', 'courier_credentials_list', 'courier_credentials_upsert', 'courier_credentials_delete', 'toggle_own_courier'], true)) {
+            'store_settings_update', 'courier_credentials_list', 'courier_credentials_upsert', 'courier_credentials_delete', 'toggle_own_courier', 'api_key_status', 'api_key_generate', 'api_key_revoke'], true)) {
             return self::selfService($b, $user);
         }
         if (! $c->access()->isStaff()) { return FunctionContext::fail('Only staff can manage resellers', 403); }
@@ -333,6 +333,27 @@ final class ManageResellers
             }
             Writer::update('resellers', ['id' => $me->id], ['use_own_courier' => $on]);
             return $ok(['use_own_courier' => $on]);
+        }
+        // Phase 9 (reseller product-sync API): a premium reseller's own website authenticates with
+        // this key (see ResellerProductsApiController) to pull the reseller-enabled product catalog
+        // in one call instead of the reseller adding each product by hand. One active key at a time,
+        // same model most API providers use -- generating a new one silently retires the old one.
+        if ($act === 'api_key_status') {
+            $row = DB::table('reseller_api_keys')->where('reseller_id', $me->id)->whereNull('revoked_at')->orderByDesc('created_at')->first();
+            return $ok(['has_key' => (bool) $row, 'key_prefix' => $row->key_prefix ?? null, 'last_used_at' => $row->last_used_at ?? null,
+                'created_at' => $row->created_at ?? null, 'is_premium' => ManageSubscriptions::isPremiumActive($me->id)]);
+        }
+        if ($act === 'api_key_generate') {
+            if (! ManageSubscriptions::isPremiumActive($me->id)) { return $no('Generating an API key requires an active Premium subscription.'); }
+            $plain = 'rsk_' . bin2hex(random_bytes(20)); // rsk_ + 40 hex chars
+            DB::table('reseller_api_keys')->where('reseller_id', $me->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+            DB::table('reseller_api_keys')->insert(['id' => (string) Str::uuid(), 'reseller_id' => $me->id, 'key_prefix' => substr($plain, 0, 12),
+                'key_hash' => hash('sha256', $plain), 'created_at' => now(), 'updated_at' => now()]);
+            return $ok(['api_key' => $plain, 'key_prefix' => substr($plain, 0, 12)]);
+        }
+        if ($act === 'api_key_revoke') {
+            DB::table('reseller_api_keys')->where('reseller_id', $me->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+            return $ok();
         }
         if ($act === 'avatar_update') {
             $url = self::s($b['avatar_url'] ?? null, 500);

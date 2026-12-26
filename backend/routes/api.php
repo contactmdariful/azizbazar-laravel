@@ -12,6 +12,12 @@ Route::get('/health', function () {
 Route::get('/sitemap.xml', \App\Http\Controllers\SitemapController::class);
 Route::get('/functions/generate-sitemap', \App\Http\Controllers\SitemapController::class);
 Route::match(['GET', 'POST'], '/functions/{name}/{action?}', \App\Http\Controllers\FunctionsController::class)->where('name', '[a-z0-9-]+')->where('action', '[a-z0-9-]+')->middleware('throttle:120,1');
+
+// Phase 9 -- reseller product-sync API: a reseller's own external website calls this with its
+// own API key (not a Laravel session) to pull the reseller-enabled product catalog. Its own
+// throttle bucket, separate from the internal /functions traffic, since this is third-party
+// traffic we don't control the shape/rate of.
+Route::get('/reseller-products/v1', [\App\Http\Controllers\ResellerProductsApiController::class, 'index'])->middleware('throttle:60,1');
 Route::prefix('auth')->middleware('throttle:60,1')->group(function () {
     Route::post('/login', [\App\Http\Controllers\AuthController::class, 'login']);
     Route::post('/refresh', [\App\Http\Controllers\AuthController::class, 'refresh']);
