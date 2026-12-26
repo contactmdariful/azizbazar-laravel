@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 
 type Plan = {
   id: string; slug: string; name: string; price: string | number; billing_period_days: number;
@@ -42,7 +42,6 @@ const AdminSubscriptionPlans = () => {
     queryFn: async () => (await call({ action: 'plans_admin' })).plans || [],
   });
 
-  const openCreate = () => { setEditing(null); setForm(emptyForm); setOpen(true); };
   const openEdit = (p: Plan) => {
     setEditing(p);
     setForm({ slug: p.slug, name: p.name, price: String(p.price), billing_period_days: String(p.billing_period_days), landing_page_limit: p.landing_page_limit === null ? '' : String(p.landing_page_limit), is_premium: !!p.is_premium, is_active: !!p.is_active, sort_order: String(p.sort_order) });
@@ -77,9 +76,16 @@ const AdminSubscriptionPlans = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild><Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />New plan</Button></DialogTrigger>
+      {/*
+       * Business decision: the paid subscription model is exactly two plans -- Monthly and Yearly
+       * (reseller_subscription_plans already seeds premium_monthly/premium_yearly, plus the
+       * non-paid "free" default tier). "New plan" creation is intentionally hidden here so the
+       * catalog can't drift into a third/fourth ad-hoc plan; admin can still edit the price,
+       * landing-page limit etc. of the existing plans below. (plan_create/openCreate/form.slug
+       * stay in the component -- and the backend action is untouched -- so this is reversible by
+       * re-adding the trigger if the business ever decides to offer a third tier.)
+       */}
+      <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader><DialogTitle>{editing ? 'Edit plan' : 'New subscription plan'}</DialogTitle></DialogHeader>
             <div className="space-y-3">
@@ -100,8 +106,7 @@ const AdminSubscriptionPlans = () => {
               </Button>
             </div>
           </DialogContent>
-        </Dialog>
-      </div>
+      </Dialog>
 
       <Card>
         <CardHeader><CardTitle className="text-base">Plans</CardTitle></CardHeader>

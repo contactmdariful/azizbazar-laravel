@@ -10,7 +10,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type Plan = { id: string; slug: string; name: string; price: string | number; billing_period_days: number; landing_page_limit: number | null; is_premium: boolean | number };
-type Subscription = { id: string; plan_id: string; status: string; current_period_end: string | null; auto_renew: boolean | number } | null;
+type Subscription = { id: string; plan_id: string; status: string; current_period_end: string | null; auto_renew: boolean | number; price: string | number | null } | null;
 
 const ResellerSubscription = () => {
   const qc = useQueryClient();
@@ -111,6 +111,20 @@ const ResellerSubscription = () => {
               <p className="text-lg font-semibold">{mine.plan.name}</p>
               <Badge variant={sub.status === 'active' ? 'default' : 'secondary'} className="capitalize">{sub.status}</Badge>
             </div>
+            {(() => {
+              // Your own locked-in price -- grandfathered from whenever you first subscribed to
+              // this plan, so it can read lower than the live price shown on the plan card below
+              // if admin has since raised it. That's expected: a price increase only applies to
+              // new subscribers, never to you while you keep renewing this same plan.
+              const lockedPrice = sub.price !== null && sub.price !== undefined ? Number(sub.price) : Number(mine.plan.price);
+              const livePrice = Number(mine.plan.price);
+              return Number(mine.plan.billing_period_days) > 0 ? (
+                <p className="text-sm">
+                  আপনার মূল্য: <span className="font-semibold tabular-nums">৳{lockedPrice.toFixed(0)}</span> / {mine.plan.billing_period_days} দিন
+                  {lockedPrice < livePrice && <span className="text-muted-foreground"> (বর্তমান তালিকা মূল্য ৳{livePrice.toFixed(0)} হলেও আপনার জন্য লক করা আছে)</span>}
+                </p>
+              ) : null;
+            })()}
             {sub.current_period_end && <p className="text-sm text-muted-foreground">মেয়াদ শেষ: {new Date(sub.current_period_end).toLocaleDateString()}</p>}
             {Boolean(mine.plan.is_premium) && sub.current_period_end && (
               <Button size="sm" variant="outline" disabled={autoRenew.isPending} onClick={() => autoRenew.mutate(!sub.auto_renew)}>

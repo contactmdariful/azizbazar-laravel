@@ -32,20 +32,104 @@ final class ManageSubscriptions
             };
         }
 
-        // Everything else is admin plan management.
+        // Everything else is admin plan + per-reseller subscription management.
         if (! $c->isStaff()) { return FunctionContext::fail('Unauthorized', 401); }
         return match ($action) {
             'plans_admin' => self::listPlans(true),
             'plan_create' => self::planCreate($b),
             'plan_update' => self::planUpdate($b),
             'plan_delete' => self::planDelete($b),
+            'admin_list' => self::adminList(),
+            'admin_assign' => self::adminAssign($b),
+            'admin_cancel' => self::adminCancel($b),
+            'admin_delete' => self::adminDelete($b),
             default => FunctionContext::fail('Invalid action'),
         };
+    }
+
+    /** Every reseller subscription row, newest first, joined with the reseller and plan for an admin table. */
+    private static function adminList(): array
+    {
+        $rows = DB::table('reseller_subscriptions as s')
+            ->join('resellers as r', 'r.id', '=', 's.reseller_id')
+            ->join('reseller_subscription_plans as p', 'p.id', '=', 's.plan_id')
+            ->orderByDesc('s.created_at')
+            ->get(['s.id', 's.reseller_id', 'r.full_name', 'r.business_name', 's.plan_id', 'p.name as plan_name', 'p.slug as plan_slug',
+                's.price', 'p.price as plan_live_price', 's.status', 's.started_at', 's.current_period_end', 's.auto_renew', 's.gateway', 's.created_at']);
+        return FunctionContext::ok(['subscriptions' => $rows->all()]);
+    }
+
+    /**
+     * Admin manually grants a reseller an active subscription to a plan, bypassing the payment
+     * gateway (e.g. paid outside the platform, a goodwill grant, a migrated client). Price is
+     * grandfathered the same way a paid checkout would be: if this reseller already had this plan
+     * before, they keep that price; otherwise they lock in today's live plan price. auto_renew
+     * defaults off since no payment method is on file for this subscription -- the reseller (or
+     * admin) must act again before it lapses.
+     */
+    private static function adminAssign(array $b): array
+    {
+        $reseller = DB::table('resellers')->where('id', (string) ($b['reseller_id'] ?? ''))->first();
+        if (! $reseller) { return FunctionContext::fail('Reseller not found', 404); }
+        $plan = self::plan((string) ($b['plan_id'] ?? ''));
+        if (! $plan || ! $plan->is_active) { return FunctionContext::fail('Plan not found', 404); }
+        $price = self::priceFor($reseller->id, $plan);
+        $days = (int) $plan->billing_period_days;
+        $id = (string) Str::uuid();
+        DB::table('reseller_subscriptions')->insert([
+            'id' => $id, 'reseller_id' => $reseller->id, 'plan_id' => $plan->id, 'price' => $price, 'status' => 'active',
+            'started_at' => now(), 'current_period_end' => $days > 0 ? now()->addDays($days) : null,
+            'auto_renew' => false, 'gateway' => 'manual', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        return FunctionContext::ok(['success' => true, 'subscription_id' => $id, 'price' => $price]);
+    }
+
+    /** Turns off auto-renew on an active subscription without deleting it -- the reseller keeps access until current_period_end. */
+    private static function adminCancel(array $b): array
+    {
+        $sub = DB::table('reseller_subscriptions')->where('id', (string) ($b['subscription_id'] ?? ''))->first();
+        if (! $sub) { return FunctionContext::fail('Subscription not found', 404); }
+        Writer::update('reseller_subscriptions', ['id' => $sub->id], ['auto_renew' => false, 'cancelled_at' => now()]);
+        return FunctionContext::ok(['success' => true]);
+    }
+
+    /**
+     * Deletes a subscription row outright. Refused for an 'active' row: a reseller who currently
+     * has this subscription must never have it vanish out from under them -- use admin_cancel (or
+     * simply let it lapse) instead. Only a pending/expired/cancelled row (no current access tied
+     * to it) can be deleted, e.g. to clean up a stray checkout that never completed.
+     */
+    private static function adminDelete(array $b): array
+    {
+        $sub = DB::table('reseller_subscriptions')->where('id', (string) ($b['subscription_id'] ?? ''))->first();
+        if (! $sub) { return FunctionContext::fail('Subscription not found', 404); }
+        if ($sub->status === 'active') { return FunctionContext::fail('An active subscription cannot be deleted -- the reseller is currently using it. Turn off auto-renew instead, or wait for it to expire.'); }
+        DB::table('reseller_subscriptions')->where('id', $sub->id)->delete();
+        return FunctionContext::ok(['success' => true]);
     }
 
     private static function plan(string $id): ?object
     {
         return DB::table('reseller_subscription_plans')->where('id', $id)->first();
+    }
+
+    /**
+     * Price grandfathering: once a reseller has ever been charged (or granted) a price for a given
+     * plan, every later row for that same reseller+plan (a renewal, or a fresh checkout after the
+     * previous period lapsed) keeps that same locked price forever -- even if admin later raises
+     * the plan's list price from the Plans page. A reseller who has never had this plan before pays
+     * today's live plan price, which then becomes their own locked price going forward. Used by both
+     * the paid checkout flow (Uddoktapay.php) and admin manual assignment below.
+     */
+    public static function priceFor(string $resellerId, object $plan): float
+    {
+        $prior = DB::table('reseller_subscriptions')
+            ->where('reseller_id', $resellerId)
+            ->where('plan_id', $plan->id)
+            ->whereNotNull('price')
+            ->orderByDesc('created_at')
+            ->value('price');
+        return $prior !== null ? (float) $prior : (float) $plan->price;
     }
 
     /** The reseller's current subscription: the most recent row that is still in effect, or null (= implicitly on Free). */

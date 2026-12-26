@@ -123,13 +123,17 @@ final class Uddoktapay
                 if ($existing && $existing->status === 'active' && $existing->plan_id === $plan->id && $existing->current_period_end && strtotime($existing->current_period_end) > time()) {
                     return $bad('You are already subscribed to this plan until ' . date('Y-m-d', strtotime($existing->current_period_end)) . '.');
                 }
+                // Grandfathered price: a reseller who has subscribed to this exact plan before keeps
+                // the price they were originally charged, even if admin has since raised the plan's
+                // list price. A reseller new to this plan pays today's live price.
+                $chargePrice = ManageSubscriptions::priceFor($reseller->id, $plan);
                 $subId = (string) Str::uuid();
-                DB::table('reseller_subscriptions')->insert(['id' => $subId, 'reseller_id' => $reseller->id, 'plan_id' => $plan->id, 'status' => 'pending',
+                DB::table('reseller_subscriptions')->insert(['id' => $subId, 'reseller_id' => $reseller->id, 'plan_id' => $plan->id, 'price' => $chargePrice, 'status' => 'pending',
                     'auto_renew' => (bool) ($body['auto_renew'] ?? true), 'gateway' => 'uddoktapay', 'created_at' => now(), 'updated_at' => now()]);
                 $webhook = rtrim(config('app.url'), '/') . '/api/functions/uddoktapay/webhook';
                 $url = str_ends_with($apiUrl, '/api') ? "$apiUrl/checkout-v2" : rtrim($apiUrl, '/') . '/api/checkout-v2';
                 $res = Http::withHeaders(['RT-UDDOKTAPAY-API-KEY' => $key])->acceptJson()->timeout(25)->post($url, array_filter([
-                    'full_name' => $reseller->full_name ?: 'Reseller', 'email' => $reseller->email ?: 'reseller@example.com', 'amount' => (string) $plan->price,
+                    'full_name' => $reseller->full_name ?: 'Reseller', 'email' => $reseller->email ?: 'reseller@example.com', 'amount' => (string) $chargePrice,
                     'metadata' => ['type' => 'subscription', 'subscription_id' => $subId],
                     'redirect_url' => $body['redirect_url'] ?? null, 'return_type' => 'GET', 'cancel_url' => $body['cancel_url'] ?? null, 'webhook_url' => $webhook,
                 ], fn ($v) => $v !== null));
