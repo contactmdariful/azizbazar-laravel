@@ -1,3 +1,4 @@
+import WhatsAppCodeButton from '@/components/common/WhatsAppCodeButton';
 import { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -25,6 +26,7 @@ const CheckoutOtpModal = ({ open, onClose, onVerified, phone }: CheckoutOtpModal
   const [isSending, setIsSending] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
+  const [waAvailable, setWaAvailable] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
   // Send OTP when modal opens
@@ -72,6 +74,7 @@ const CheckoutOtpModal = ({ open, onClose, onVerified, phone }: CheckoutOtpModal
       if (data?.error) throw new Error(data.error);
       
       setOtpSent(true);
+      setWaAvailable(!!data?.whatsapp_available);
       setCooldown(60);
     } catch (err: any) {
       setError(err?.message || 'OTP পাঠাতে ব্যর্থ হয়েছে');
@@ -189,6 +192,7 @@ const CheckoutOtpModal = ({ open, onClose, onVerified, phone }: CheckoutOtpModal
                     'যাচাই করুন'
                   )}
                 </Button>
+                <WhatsAppCodeButton phone={phone} available={waAvailable} />
                 <Button
                   variant="ghost"
                   className="w-full text-sm"

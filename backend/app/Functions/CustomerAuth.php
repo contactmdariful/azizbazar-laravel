@@ -60,14 +60,24 @@ final class CustomerAuth
                 if (! preg_match('/^(?:\+?880|0)?1[3-9]\d{8}$/', $phone)) { return FunctionContext::fail('Invalid phone number'); }
                 $recent = DB::table('customer_otps')->where('phone', $phone)->where('created_at', '>=', now()->utc()->subMinutes(10)->format('Y-m-d H:i:s.u'))->count();
                 if ($recent >= 3) { return FunctionContext::fail('Too many OTP requests. Please wait 10 minutes.', 429); }
+                // channel "whatsapp" (Zabely parity): the code goes to the customer's WhatsApp when the SMS did not arrive.
+                $viaWhatsApp = ($b['channel'] ?? null) === 'whatsapp';
+                if ($viaWhatsApp && ! \App\Services\WhatsApp\WhatsApp::otpReady()) { return FunctionContext::fail('WhatsApp code is not available right now. Please use SMS.'); }
                 $otp = (string) random_int(100000, 999999);
                 DB::table('customer_otps')->insert(['id' => (string) Str::uuid(), 'phone' => $phone, 'otp_code' => $otp, 'expires_at' => now()->utc()->addMinutes(5)->format('Y-m-d H:i:s.u')]);
+                if ($viaWhatsApp) {
+                    $text = \App\Services\WhatsApp\WhatsApp::render(\App\Services\WhatsApp\WhatsApp::OTP_TEXT, ['code' => $otp, 'site_name' => 'Aziz Bazar']);
+                    $r = \App\Services\WhatsApp\WhatsApp::sendLogged('otp', $phone, $text, null, null, true);
+                    if ($r === 'not_on_whatsapp') { return FunctionContext::fail('This number does not use WhatsApp. Please use SMS.'); }
+                    return FunctionContext::ok(['success' => true, 'sent' => $r === 'sent', 'channel' => 'whatsapp']);
+                }
                 $sent = false;
                 $cfg = SmsService::config();
                 if ($cfg && ! empty($cfg['is_enabled'])) {
                     $sent = SmsService::dispatch($phone, SmsText::otp($otp, 5), (string) ($cfg['api_key'] ?? ''), (string) ($cfg['sender_id'] ?? ''))['success'];
                 }
-                return FunctionContext::ok(['success' => true, 'sent' => $sent]);
+                // whatsapp_available only when a WhatsApp code is possible, so the page can offer "WhatsApp-এ কোড নিন".
+                return FunctionContext::ok(['success' => true, 'sent' => $sent] + (\App\Services\WhatsApp\WhatsApp::otpReady() ? ['whatsapp_available' => true] : []));
 
             case 'verify-otp':
                 if ($phone === '' || empty($b['otp'])) { return FunctionContext::fail('Phone and OTP required'); }

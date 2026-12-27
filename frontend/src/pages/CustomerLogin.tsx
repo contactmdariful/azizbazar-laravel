@@ -1,3 +1,4 @@
+import WhatsAppCodeButton from '@/components/common/WhatsAppCodeButton';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
@@ -28,6 +29,7 @@ const CustomerLogin = () => {
   // OTP flow state
   const [phone, setPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [waAvailable, setWaAvailable] = useState(false);
   const [otp, setOtp] = useState('');
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
@@ -65,6 +67,7 @@ const CustomerLogin = () => {
       if (error) throw error;
       if (data?.success) {
         setOtpSent(true);
+        setWaAvailable(!!data?.whatsapp_available);
         toast.success('OTP sent to your mobile number');
       } else {
         toast.error(data?.error || 'Failed to send OTP');
@@ -454,6 +457,7 @@ const CustomerLogin = () => {
                         {verifyingOtp ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                         Verify OTP
                       </Button>
+                      <WhatsAppCodeButton phone={phone} available={waAvailable} />
                       <Button
                         variant="ghost"
                         className="w-full"
