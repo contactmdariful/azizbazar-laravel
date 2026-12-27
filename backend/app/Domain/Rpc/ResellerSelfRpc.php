@@ -279,7 +279,7 @@ final class ResellerSelfRpc
     }
 
     /** One line for "what happens next", from the order's lifecycle position. */
-    private static function nextStep(array $o): array
+    public static function nextStep(array $o): array
     {
         foreach ([['returned', 'Returned to Aziz Bazar', 'red'], ['return_in_transit', 'Coming back from the customer', 'red'], ['cancelled', 'Cancelled', 'gray'],
             ['delivered', 'Delivered', 'green'], ['delivery_pending', 'Courier could not deliver yet — will try again', 'amber'], ['in_transit', 'With the courier — on the way', 'violet'],
@@ -397,5 +397,72 @@ final class ResellerSelfRpc
         \App\Domain\OrderService::logEvent($o->id, 'courier_note', 'note', null, null, null, $note, ['note_id' => $id, 'source' => 'reseller']);
         \App\Domain\OrderService::refreshException($o->id);
         return ['id' => $id, 'sent_to_courier' => $toCourier];
+    }
+
+    // ---- API & integrations page ----
+
+    public static function reseller_api_overview(array $a): mixed
+    {
+        $r = self::me();
+        $key = DB::table('reseller_api_keys')->where('reseller_id', $r->id)->whereNull('revoked_at')->orderByDesc('created_at')->first();
+        $hook = \App\Services\ResellerApi\Webhooks::get($r->id);
+        return [
+            'premium' => \App\Functions\ManageSubscriptions::isPremiumActive($r->id),
+            'base_url' => rtrim((string) config('app.url'), '/') . '/api/reseller/v1',
+            'key' => $key ? ['prefix' => $key->key_prefix, 'created_at' => $key->created_at, 'last_used_at' => $key->last_used_at] : null,
+            'api_orders' => DB::table('orders')->where('reseller_id', $r->id)->whereNotNull('reseller_external_id')->count(),
+            'product_count' => \App\Services\ResellerApi\Catalog::base()->count(),
+            'webhook' => $hook ? ['url' => $hook->url, 'active' => (bool) $hook->is_active, 'secret' => $hook->secret, 'consecutive_failures' => (int) $hook->consecutive_failures] : null,
+            'deliveries' => \App\Services\ResellerApi\Webhooks::recent($r->id, 15),
+        ];
+    }
+
+    private static function premiumOnly(object $r): void
+    {
+        if (! \App\Functions\ManageSubscriptions::isPremiumActive($r->id)) { self::fail('This needs an active Premium plan.'); }
+    }
+
+    public static function reseller_webhook_save(array $a): mixed
+    {
+        $r = self::me();
+        self::premiumOnly($r);
+        $url = trim((string) ($a['_url'] ?? ''));
+        if ($bad = \App\Services\ResellerApi\Webhooks::validateUrl($url)) { self::fail($bad); }
+        $h = \App\Services\ResellerApi\Webhooks::save($r->id, $url, ($a['_active'] ?? true) !== false, ! empty($a['_rotate']));
+        return ['url' => $h->url, 'active' => (bool) $h->is_active, 'secret' => $h->secret];
+    }
+
+    public static function reseller_webhook_delete(array $a): mixed
+    {
+        $r = self::me();
+        DB::table('reseller_webhooks')->where('reseller_id', $r->id)->delete();
+        DB::table('reseller_webhook_deliveries')->where('reseller_id', $r->id)->where('status', 'pending')->update(['status' => 'failed', 'response_excerpt' => 'Webhook removed']);
+        return ['ok' => true];
+    }
+
+    public static function reseller_webhook_test(array $a): mixed
+    {
+        $r = self::me();
+        self::premiumOnly($r);
+        return \App\Services\ResellerApi\Webhooks::test($r->id);
+    }
+
+    public static function reseller_webhook_retry(array $a): mixed
+    {
+        $r = self::me();
+        if (! \App\Services\ResellerApi\Webhooks::retry($r->id, (string) ($a['_delivery_id'] ?? ''))) { self::fail('Only failed deliveries can be sent again'); }
+        return ['ok' => true];
+    }
+
+    /** CSV of the whole reseller catalogue for Shopify / WooCommerce import. */
+    public static function reseller_export_csv(array $a): mixed
+    {
+        $r = self::me();
+        self::premiumOnly($r);
+        $rule = in_array($a['_pricing'] ?? '', \App\Services\ResellerApi\CatalogExport::PRICING, true) ? $a['_pricing'] : 'suggested';
+        $value = max(0, min(100000, (float) ($a['_value'] ?? 0)));
+        $fmt = ($a['_format'] ?? '') === 'shopify' ? 'shopify' : 'woocommerce';
+        $csv = $fmt === 'shopify' ? \App\Services\ResellerApi\CatalogExport::shopify($rule, $value, (string) ($r->store_name ?: $r->business_name)) : \App\Services\ResellerApi\CatalogExport::woocommerce($rule, $value);
+        return ['filename' => "azizbazar-{$fmt}-products.csv", 'csv' => $csv];
     }
 }

@@ -21,3 +21,9 @@ Artisan::command('inspire', function () {
 \Illuminate\Support\Facades\Schedule::call(function () {
     if (\App\Services\Marketing\AdSpend::token() && \App\Services\Marketing\AdSpend::account()) { \App\Services\Marketing\AdSpend::sync(3); }
 })->hourlyAt(41)->name('ad-spend-sync')->withoutOverlapping(20);
+
+// Reseller API webhooks: detect order changes and deliver signed events (with retries).
+\Illuminate\Support\Facades\Schedule::call(function () {
+    \App\Services\ResellerApi\Webhooks::scan();
+    \App\Services\ResellerApi\Webhooks::deliver();
+})->everyMinute()->name('reseller-webhooks')->withoutOverlapping(10);

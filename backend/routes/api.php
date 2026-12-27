@@ -37,3 +37,23 @@ Route::post('/storage/{bucket}/remove', [\App\Http\Controllers\StorageController
 Route::post('/storage/{bucket}/list', [\App\Http\Controllers\StorageController::class, 'list']);
 Route::post('/storage/{bucket}/sign', [\App\Http\Controllers\StorageController::class, 'sign']);
 Route::get('/storage/signed/{bucket}/{path}', [\App\Http\Controllers\StorageController::class, 'signed'])->where('path', '.*');
+
+// Reseller API v1 — resellers' own websites / WordPress plugin. Auth = reseller API key (per-key limit inside the controller).
+// Docs: /developers ; spec: /api/reseller/v1/openapi.json
+Route::prefix('reseller/v1')->controller(\App\Http\Controllers\ResellerApiV1Controller::class)->group(function () {
+    Route::get('/openapi.json', 'openapi');
+    Route::get('/me', 'me');
+    Route::get('/shipping', 'shipping');
+    Route::get('/products', 'products');
+    Route::get('/products/{id}', 'product');
+    Route::get('/inventory', 'inventory');
+    Route::get('/categories', 'categories');
+    Route::get('/export/{format}', 'export')->whereIn('format', ['shopify', 'woocommerce']);
+    Route::get('/orders', 'orders');
+    Route::post('/orders', 'createOrder');
+    Route::get('/orders/{ref}', 'order')->where('ref', '[^/]+');
+    Route::post('/orders/{ref}/notes', 'addNote')->where('ref', '[^/]+');
+    Route::get('/webhook', 'webhook');
+    Route::put('/webhook', 'saveWebhook');
+    Route::post('/webhook/test', 'testWebhook');
+});

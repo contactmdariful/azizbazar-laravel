@@ -1,112 +1,214 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Check, Copy, Key, Loader2, Lock, RefreshCw, Trash2 } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, Code2, Copy, Download, FileSpreadsheet, KeyRound, Loader2, Lock, Plug, RefreshCw, Send, ShoppingBag, Trash2, Webhook } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { callManageResellers } from '@/components/admin/ResellerEditDialog';
+import { rr, shortDate, type Go } from '@/lib/resellerSelf';
+import { Card, IconTile, PageHead } from './rui';
 
-type ApiKeyStatus = { has_key: boolean; key_prefix: string | null; last_used_at: string | null; created_at: string | null; is_premium: boolean };
+interface Delivery { id: string; event: string; status: 'pending' | 'sent' | 'failed'; attempts: number; response_code: number | null; response_excerpt: string | null; created_at: string; order_number: string | null }
+interface Overview {
+  premium: boolean; base_url: string; product_count: number; api_orders: number;
+  key: { prefix: string; created_at: string; last_used_at: string | null } | null;
+  webhook: { url: string; active: boolean; secret: string; consecutive_failures: number } | null;
+  deliveries: Delivery[];
+}
 
-const API_BASE = `${window.location.origin}/api/reseller-products/v1`;
+export const PLUGIN_URL = '/downloads/azizbazar-reseller-sync.zip';
+export const DOCS_URL = '/developers';
 
-const ResellerApiAccess = () => {
+const copy = (text: string, what = 'Copied') => { void navigator.clipboard?.writeText(text); toast.success(what); };
+
+const CopyField = ({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) => (
+  <div>
+    <Label className="text-xs text-slate-500">{label}</Label>
+    <div className="mt-1 flex gap-2">
+      <Input readOnly value={value} className={`bg-slate-50 ${mono ? 'font-mono text-[13px]' : ''}`} onFocus={(e) => e.currentTarget.select()} aria-label={label} />
+      <Button type="button" variant="outline" size="icon" aria-label={`Copy ${label}`} onClick={() => copy(value, `${label} copied`)}><Copy className="h-4 w-4" /></Button>
+    </div>
+  </div>
+);
+
+const STATUS_CHIP: Record<Delivery['status'], string> = { sent: 'bg-emerald-100 text-emerald-800', pending: 'bg-amber-100 text-amber-800', failed: 'bg-red-100 text-red-800' };
+
+/** Reseller panel → API & integrations: key, website connection options, CSV files, webhook. */
+const ResellerApiAccess = ({ go }: { go?: Go }) => {
   const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const { data: ov, isLoading } = useQuery({ queryKey: ['reseller-api-overview'], queryFn: () => rr<Overview>('reseller_api_overview'), refetchInterval: 30000 });
+  const [newKey, setNewKey] = useState<string | null>(null);
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [fmt, setFmt] = useState<'shopify' | 'woocommerce'>('woocommerce');
+  const [pricing, setPricing] = useState('suggested');
+  const [markup, setMarkup] = useState('30');
+  const [hookUrl, setHookUrl] = useState<string | null>(null);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['reseller-api-overview'] });
 
-  const { data: status, refetch } = useQuery<ApiKeyStatus>({
-    queryKey: ['reseller-api-key-status'],
-    queryFn: async () => {
-      const data = await callManageResellers({ action: 'api_key_status' });
-      return { has_key: !!data.has_key, key_prefix: data.key_prefix ?? null, last_used_at: data.last_used_at ?? null, created_at: data.created_at ?? null, is_premium: !!data.is_premium };
+  const gen = useMutation({
+    mutationFn: async () => (await callManageResellers({ action: 'api_key_generate' })) as { api_key: string },
+    onSuccess: (d) => { setNewKey(d.api_key); setTest(null); refresh(); toast.success('New API key created. Copy it now — it is shown only once.'); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const revoke = useMutation({
+    mutationFn: () => callManageResellers({ action: 'api_key_revoke' }),
+    onSuccess: () => { setNewKey(null); refresh(); toast.success('API key revoked. Websites using it stop working now.'); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const runTest = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`${ov!.base_url}/me`, { headers: { Authorization: `Bearer ${newKey}`, Accept: 'application/json' } });
+      const j = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(j?.error?.message || `HTTP ${res.status}`);
+      return j.data as { business_name: string };
     },
+    onSuccess: (d) => setTest({ ok: true, text: `Connected as ${d.business_name}.` }),
+    onError: (e: Error) => setTest({ ok: false, text: e.message }),
   });
-
-  const wrap = async (key: string, fn: () => Promise<void>) => {
-    setBusy(key);
-    try { await fn(); } catch (e: any) { toast.error(e.message || 'Something went wrong'); }
-    finally { setBusy(null); }
-  };
-
-  const generate = () => wrap('generate', async () => {
-    const data = await callManageResellers({ action: 'api_key_generate' });
-    setRevealedKey(data.api_key);
-    refetch();
-    qc.invalidateQueries({ queryKey: ['reseller-api-key-status'] });
-    toast.success('নতুন API Key তৈরি হয়েছে। এটি শুধু একবারই দেখানো হবে — এখনই কপি করে রাখুন।');
+  const exportCsv = useMutation({
+    mutationFn: () => rr<{ filename: string; csv: string }>('reseller_export_csv', { _format: fmt, _pricing: pricing, _value: Number(markup) || 0 }),
+    onSuccess: (d) => {
+      const url = URL.createObjectURL(new Blob([d.csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a'); a.href = url; a.download = d.filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast.success('File downloaded');
+    },
+    onError: (e: Error) => toast.error(e.message),
+    meta: { refresh: false },
   });
-
-  const revoke = () => wrap('revoke', async () => {
-    await callManageResellers({ action: 'api_key_revoke' });
-    setRevealedKey(null);
-    refetch();
-    toast.success('API Key বাতিল করা হয়েছে।');
+  const saveHook = useMutation({
+    mutationFn: (v: { url?: string; active?: boolean; rotate?: boolean }) => rr('reseller_webhook_save', { _url: v.url ?? ov?.webhook?.url ?? '', _active: v.active ?? ov?.webhook?.active ?? true, _rotate: !!v.rotate }),
+    onSuccess: () => { setHookUrl(null); refresh(); toast.success('Webhook saved'); },
+    onError: (e: Error) => toast.error(e.message),
   });
+  const delHook = useMutation({ mutationFn: () => rr('reseller_webhook_delete'), onSuccess: () => { refresh(); toast.success('Webhook removed'); }, onError: (e: Error) => toast.error(e.message) });
+  const testHook = useMutation({
+    mutationFn: () => rr<{ ok: boolean; message: string }>('reseller_webhook_test'),
+    onSuccess: (d) => { (d.ok ? toast.success : toast.error)(d.message); refresh(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const retry = useMutation({ mutationFn: (id: string) => rr('reseller_webhook_retry', { _delivery_id: id }), onSuccess: () => { refresh(); toast.success('Will be sent again within a minute'); }, onError: (e: Error) => toast.error(e.message) });
 
-  const copy = (text: string) => { navigator.clipboard.writeText(text); toast.success('কপি হয়েছে।'); };
-
-  const isPremium = status?.is_premium ?? false;
+  if (isLoading || !ov) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-label="Loading" /></div>;
+  const locked = !ov.premium;
+  const urlValue = hookUrl ?? ov.webhook?.url ?? '';
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-base flex items-center gap-2"><Key className="h-4 w-4" />প্রোডাক্ট সিঙ্ক API</CardTitle>
-              <CardDescription>আপনার নিজের ওয়েবসাইটে এক ক্লিকে আমাদের রিসেলার-এনাবল্ড প্রোডাক্ট ক্যাটালগ নিয়ে যান — একটা একটা করে প্রোডাক্ট এন্ট্রি করতে হবে না।</CardDescription>
+    <div className="space-y-5">
+      <PageHead icon={Plug} tone="slate" title="API & integrations" sub="Bring every reseller product into your own website in one go, keep stock in sync, and send orders here automatically."
+        actions={<Button asChild variant="outline" className="rounded-xl bg-white font-bold"><a href={DOCS_URL} target="_blank" rel="noreferrer"><BookOpen className="mr-2 h-4 w-4" />API documentation</a></Button>} />
+
+      {locked && <Card className="flex flex-wrap items-center gap-4 border-violet-200 bg-violet-50 p-5">
+        <IconTile icon={Lock} tone="violet" />
+        <div className="min-w-0 flex-1"><p className="font-bold">Premium plan needed</p><p className="text-sm text-slate-600">The API, the WordPress plugin and the import files are part of Premium.</p></div>
+        {go && <Button className="rounded-xl bg-violet-600 font-bold hover:bg-violet-700" onClick={() => go('subscription')}>See plans</Button>}
+      </Card>}
+
+      <section aria-labelledby="ways-h" className="space-y-3">
+        <h3 id="ways-h" className="text-lg font-extrabold">Connect your website</h3>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Card className="flex flex-col gap-3 p-5">
+            <div className="flex items-center gap-2.5"><IconTile icon={Plug} tone="blue" /><div><p className="font-bold">WordPress / WooCommerce</p><p className="text-xs text-slate-500">Plugin · import, sync, orders</p></div></div>
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
+              <li>Download the plugin and upload it in WordPress → Plugins → Add New → Upload.</li>
+              <li>Open WooCommerce → Aziz Bazar, paste your API key.</li>
+              <li>Pick products (or all) and press Import. Stock and prices then stay in sync.</li>
+            </ol>
+            <Button asChild disabled={locked} className="mt-auto rounded-xl bg-blue-600 font-bold hover:bg-blue-700"><a href={locked ? undefined : PLUGIN_URL} download aria-disabled={locked}><Download className="mr-2 h-4 w-4" />Download plugin</a></Button>
+          </Card>
+          <Card className="flex flex-col gap-3 p-5">
+            <div className="flex items-center gap-2.5"><IconTile icon={ShoppingBag} tone="green" /><div><p className="font-bold">Shopify</p><p className="text-xs text-slate-500">Import file · all products at once</p></div></div>
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
+              <li>Choose Shopify below and download the file.</li>
+              <li>In Shopify admin: Products → Import → choose the file.</li>
+              <li>Developers can keep stock and orders in sync with the API.</li>
+            </ol>
+            <Button variant="outline" disabled={locked} className="mt-auto rounded-xl bg-white font-bold" onClick={() => { setFmt('shopify'); document.getElementById('csv-h')?.scrollIntoView({ behavior: 'smooth' }); }}><FileSpreadsheet className="mr-2 h-4 w-4" />Get Shopify file</Button>
+          </Card>
+          <Card className="flex flex-col gap-3 p-5">
+            <div className="flex items-center gap-2.5"><IconTile icon={Code2} tone="orange" /><div><p className="font-bold">Custom website / app</p><p className="text-xs text-slate-500">REST API · JSON · webhooks</p></div></div>
+            <p className="text-sm text-slate-600">Give your developer the API key and the documentation. Products, stock, prices, orders and order updates are all available.</p>
+            <Button asChild variant="outline" className="mt-auto rounded-xl bg-white font-bold"><a href={DOCS_URL} target="_blank" rel="noreferrer"><BookOpen className="mr-2 h-4 w-4" />Open documentation</a></Button>
+          </Card>
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="space-y-4 p-5">
+          <div className="flex items-center gap-2.5"><IconTile icon={KeyRound} tone="amber" /><h3 className="text-lg font-extrabold">API key</h3></div>
+          <CopyField label="Base URL" value={ov.base_url} />
+          {newKey ? <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+            <p className="text-sm font-bold text-amber-900">Copy your key now. For safety it is shown only once.</p>
+            <CopyField label="API key" value={newKey} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" className="bg-white" disabled={runTest.isPending} onClick={() => runTest.mutate()}>{runTest.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Test connection</Button>
+              {test && <span role="status" className={`text-sm font-semibold ${test.ok ? 'text-emerald-700' : 'text-red-700'}`}>{test.text}</span>}
             </div>
-            {!isPremium && <Badge variant="secondary" className="gap-1"><Lock className="h-3 w-3" />প্রিমিয়াম প্রয়োজন</Badge>}
+          </div> : ov.key ? <div className="rounded-2xl bg-slate-50 p-4 text-sm">
+            <p><span className="text-slate-500">Active key:</span> <span className="font-mono font-bold">{ov.key.prefix}…</span></p>
+            <p className="text-slate-500">Created {shortDate(ov.key.created_at)} · {ov.key.last_used_at ? `last used ${shortDate(ov.key.last_used_at, true)}` : 'not used yet'}</p>
+          </div> : <p className="text-sm text-slate-600">No key yet. Create one to connect your website.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={locked || gen.isPending} className="rounded-xl bg-orange-500 font-bold text-[#0B1120] hover:bg-orange-400" onClick={() => { if (!ov.key || window.confirm('Create a new key? The current key stops working immediately.')) gen.mutate(); }}>
+              {gen.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : ov.key ? <RefreshCw className="mr-2 h-4 w-4" /> : <KeyRound className="mr-2 h-4 w-4" />}{ov.key ? 'Create new key' : 'Create API key'}
+            </Button>
+            {ov.key && <Button variant="outline" className="rounded-xl bg-white" disabled={revoke.isPending} onClick={() => { if (window.confirm('Revoke this key? Connected websites stop working until you add a new key.')) revoke.mutate(); }}><Trash2 className="mr-2 h-4 w-4" />Revoke</Button>}
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {!isPremium && (
-            <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-              API Key জেনারেট করতে হলে একটি সক্রিয় প্রিমিয়াম সাবস্ক্রিপশন প্রয়োজন। "Subscription" মেনু থেকে প্রিমিয়ামে আপগ্রেড করুন।
-            </p>
-          )}
+          <p className="text-xs text-slate-500">Keep the key secret, like a password. Use it only on your website's server, never in a public page. {ov.product_count} products available · {ov.api_orders} orders received from websites.</p>
+        </Card>
 
-          {revealedKey && (
-            <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-3">
-              <p className="text-sm font-medium">আপনার নতুন API Key (এটি আর কখনো দেখানো হবে না — এখনই কপি করুন):</p>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 overflow-x-auto rounded bg-background px-2 py-1.5 text-xs">{revealedKey}</code>
-                <Button size="icon" variant="outline" onClick={() => copy(revealedKey)}><Copy className="h-4 w-4" /></Button>
-              </div>
-            </div>
-          )}
+        <Card className="space-y-4 p-5">
+          <div className="flex items-center gap-2.5"><IconTile icon={FileSpreadsheet} tone="green" /><h3 id="csv-h" className="text-lg font-extrabold">Import file (no coding)</h3></div>
+          <p className="text-sm text-slate-600">All {ov.product_count} reseller products with photos, description, variants and stock, in the format your shop platform imports.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><Label htmlFor="csv-fmt">Platform</Label><Select value={fmt} onValueChange={(v) => setFmt(v as typeof fmt)}><SelectTrigger id="csv-fmt" className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="woocommerce">WooCommerce</SelectItem><SelectItem value="shopify">Shopify</SelectItem></SelectContent></Select></div>
+            <div><Label htmlFor="csv-price">Your selling price</Label><Select value={pricing} onValueChange={setPricing}><SelectTrigger id="csv-price" className="mt-1"><SelectValue /></SelectTrigger><SelectContent>
+              <SelectItem value="suggested">Suggested price</SelectItem><SelectItem value="retail">Aziz Bazar shop price</SelectItem><SelectItem value="markup_percent">My cost + %</SelectItem><SelectItem value="markup_fixed">My cost + fixed ৳</SelectItem>
+            </SelectContent></Select></div>
+          </div>
+          {(pricing === 'markup_percent' || pricing === 'markup_fixed') && <div className="max-w-[200px]"><Label htmlFor="csv-mk">{pricing === 'markup_percent' ? 'Markup (%)' : 'Markup (৳)'}</Label><Input id="csv-mk" type="number" min={0} value={markup} onChange={(e) => setMarkup(e.target.value)} className="mt-1" /></div>}
+          <p className="text-xs text-slate-500">Prices are never set below your cost + packaging.</p>
+          <Button disabled={locked || exportCsv.isPending} className="rounded-xl bg-emerald-600 font-bold hover:bg-emerald-700" onClick={() => exportCsv.mutate()}>{exportCsv.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}Download {fmt === 'shopify' ? 'Shopify' : 'WooCommerce'} file</Button>
+        </Card>
+      </div>
 
-          {status?.has_key ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
-              <div>
-                <p className="flex items-center gap-2 text-sm font-medium"><Check className="h-4 w-4 text-primary" />সক্রিয় Key: <code className="text-xs">{status.key_prefix}…</code></p>
-                <p className="text-xs text-muted-foreground">
-                  তৈরি: {status.created_at ? new Date(status.created_at).toLocaleDateString() : '—'}
-                  {' · '}সর্বশেষ ব্যবহার: {status.last_used_at ? new Date(status.last_used_at).toLocaleString() : 'এখনো ব্যবহার হয়নি'}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" disabled={!!busy} onClick={generate}>{busy === 'generate' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}নতুন Key জেনারেট করুন</Button>
-                <Button size="sm" variant="outline" className="text-destructive" disabled={!!busy} onClick={revoke}>{busy === 'revoke' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}</Button>
-              </div>
-            </div>
-          ) : (
-            <Button disabled={!isPremium || !!busy} onClick={generate}>{busy === 'generate' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}API Key তৈরি করুন</Button>
-          )}
-          <p className="text-xs text-muted-foreground">নতুন Key জেনারেট করলে আগের Key সাথে সাথে বাতিল হয়ে যায় — একসাথে একটাই সক্রিয় Key থাকে।</p>
-        </CardContent>
+      <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5"><IconTile icon={Webhook} tone="violet" /><div><h3 className="text-lg font-extrabold">Webhook (order updates)</h3><p className="text-xs text-slate-500">We call your website when an order is created, changes status, or our team replies. The WordPress plugin sets this for you.</p></div></div>
+          {ov.webhook && <label className="flex items-center gap-2 text-sm font-semibold"><Switch checked={ov.webhook.active} disabled={saveHook.isPending} onCheckedChange={(v) => saveHook.mutate({ active: v })} />{ov.webhook.active ? 'On' : 'Off'}</label>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Input aria-label="Webhook URL" className="min-w-[260px] flex-1" placeholder="https://yourshop.com/azizbazar-webhook" value={urlValue} onChange={(e) => setHookUrl(e.target.value)} disabled={locked} />
+          <Button disabled={locked || !urlValue.trim() || saveHook.isPending} className="rounded-xl font-bold" onClick={() => saveHook.mutate({ url: urlValue.trim() })}>{saveHook.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}Save</Button>
+          {ov.webhook && <Button variant="outline" disabled={testHook.isPending} className="rounded-xl bg-white" onClick={() => testHook.mutate()}>{testHook.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send test</Button>}
+          {ov.webhook && <Button variant="ghost" className="rounded-xl text-red-700" onClick={() => { if (window.confirm('Remove the webhook?')) delHook.mutate(); }}>Remove</Button>}
+        </div>
+        {ov.webhook && <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
+          <CopyField label="Signing secret (verify X-AzizBazar-Signature)" value={ov.webhook.secret} />
+          <Button variant="outline" className="rounded-xl bg-white" onClick={() => { if (window.confirm('Create a new signing secret? Update it on your website too.')) saveHook.mutate({ rotate: true }); }}><RefreshCw className="mr-2 h-4 w-4" />New secret</Button>
+        </div>}
+        {ov.webhook && ov.webhook.consecutive_failures >= 3 && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">Your website has not accepted the last {ov.webhook.consecutive_failures} calls. Check the address and that it answers with status 200.</p>}
+        {ov.deliveries.length > 0 && <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-sm">
+            <thead className="text-xs font-bold uppercase text-slate-500"><tr><th scope="col" className="py-2">Time</th><th scope="col">Event</th><th scope="col">Order</th><th scope="col">Result</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>{ov.deliveries.map((d) => <tr key={d.id} className="border-t">
+              <td className="py-2 text-slate-600">{shortDate(d.created_at, true)}</td>
+              <td className="font-mono text-xs">{d.event}</td>
+              <td>{d.order_number ?? '—'}</td>
+              <td><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_CHIP[d.status]}`}>{d.status}</span> <span className="text-xs text-slate-500">{d.response_code ? `HTTP ${d.response_code}` : ''}{d.attempts > 1 ? ` · ${d.attempts} tries` : ''}</span>{d.status === 'failed' && d.response_excerpt && <p className="max-w-[320px] truncate text-xs text-red-700" title={d.response_excerpt}>{d.response_excerpt}</p>}</td>
+              <td className="text-right">{d.status === 'failed' && d.event !== 'ping' && <Button size="sm" variant="ghost" onClick={() => retry.mutate(d.id)}>Send again</Button>}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle className="text-base">কীভাবে ব্যবহার করবেন</CardTitle></CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <p className="text-muted-foreground">আপনার Key দিয়ে নিচের এন্ডপয়েন্টে রিকোয়েস্ট পাঠিয়ে আপনার জন্য সক্রিয় সব প্রোডাক্টের তথ্য (নাম, ছবি, আপনার কস্ট প্রাইস, সাজেস্টেড সেলিং প্রাইস, স্টক) পেয়ে যাবেন।</p>
-          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs"><code>{`GET ${API_BASE}?page=1&per_page=50
-Authorization: Bearer <YOUR_API_KEY>`}</code></pre>
-          <p className="text-muted-foreground">৫০টির বেশি প্রোডাক্ট থাকলে <code>page</code> বাড়িয়ে বাকিগুলো টেনে আনুন (প্রতি পেজে সর্বোচ্চ ১০০টি)। রেসপন্সে <code>total_pages</code> দেখে বুঝবেন কতগুলো পেজ আছে।</p>
-        </CardContent>
+      <Card className="space-y-3 p-5">
+        <div className="flex items-center gap-2.5"><IconTile icon={Code2} tone="orange" /><h3 className="text-lg font-extrabold">Quick test for developers</h3></div>
+        <pre className="overflow-x-auto rounded-2xl bg-[#0B1120] p-4 text-[13px] leading-relaxed text-slate-100"><code>{`curl ${ov.base_url}/products?per_page=5 \\\n  -H "Authorization: Bearer ${newKey ?? 'YOUR_API_KEY'}"`}</code></pre>
+        <p className="text-sm text-slate-600">Full reference with every field, examples in PHP and JavaScript, and webhook verification: <a className="font-bold text-orange-700 hover:underline" href={DOCS_URL} target="_blank" rel="noreferrer">API documentation</a>.</p>
       </Card>
     </div>
   );

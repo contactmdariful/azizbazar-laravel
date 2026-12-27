@@ -122,6 +122,7 @@ const AdminResellerReport = lazyRetry(() => import("./pages/admin/ResellerReport
 const AdminEmailSettings = lazyRetry(() => import("./pages/admin/EmailSettings"));
 const ResellerRegister = lazyRetry(() => import("./pages/reseller/ResellerRegister"));
 const ResellerLogin = lazyRetry(() => import("./pages/reseller/ResellerLogin"));
+const DeveloperDocs = lazyRetry(() => import("./pages/DeveloperDocs"));
 const ResellerResetPassword = lazyRetry(() => import("./pages/reseller/ResellerResetPassword"));
 const ResellerDashboard = lazyRetry(() => import("./pages/reseller/ResellerDashboard"));
 const ProtectedRoute = lazyRetry(() => import("./components/admin/ProtectedRoute"));
@@ -193,7 +194,8 @@ const App = () => (
                     {["shipping-policy","return-policy","privacy-policy","terms-conditions"].map((s) => <Route key={s} path={`/${s}`} element={<Navigate to={`/page/${s}`} replace />} />)}
                     <Route path="/contact" element={<Navigate to="/contact-us" replace />} />
                     <Route path="/install" element={<Install />} />
-<Route path="/reseller/register" element={<ResellerRegister />} />
+                    <Route path="/developers" element={<DeveloperDocs />} />
+                    <Route path="/reseller/register" element={<ResellerRegister />} />
                     <Route path="/reseller/login" element={<ResellerLogin />} />
                     <Route path="/reseller/reset-password" element={<ResellerResetPassword />} />
                     <Route path="/reseller" element={<ResellerDashboard />} />

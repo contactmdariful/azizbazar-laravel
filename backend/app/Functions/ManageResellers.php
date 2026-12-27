@@ -164,6 +164,7 @@ final class ManageResellers
     {
         $landingPageId = $extra['landing_page_id'] ?? null;
         $notes = $extra['notes'] ?? null;
+        $externalId = $extra['external_id'] ?? null; // reseller's own order id (API), unique per reseller
         $ids = array_values(array_unique(array_map(fn ($i) => (string) ($i['product_id'] ?? ''), $items)));
         $prods = DB::table('products')->whereIn('id', $ids)->get()->keyBy('id');
         $rprices = DB::table('product_reseller_prices')->whereIn('product_id', $ids)->pluck('reseller_price', 'product_id');
@@ -201,7 +202,7 @@ final class ManageResellers
             && DB::table('reseller_couriers')->where('reseller_id', $reseller->id)->where('is_active', true)->exists();
         $toReserve = $reseller ? ($useOwnCourier ? $base : ($shipping + $packaging)) : 0.0;
         try {
-            return DB::transaction(function () use ($reseller, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $notes, $toReserve, $useOwnCourier, $landingPageId) {
+            return DB::transaction(function () use ($reseller, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $notes, $toReserve, $useOwnCourier, $landingPageId, $externalId) {
                 $me = null;
                 if ($reseller) {
                     $me = DB::table('resellers')->where('id', $reseller->id)->lockForUpdate()->first();
@@ -254,7 +255,8 @@ final class ManageResellers
                 $row += $reseller
                     ? ['reseller_id' => $me->id, 'reseller_base_amount' => $base, 'reseller_sale_amount' => $sale, 'reseller_packaging_cost' => $packaging, 'reseller_profit' => $profit,
                         'reseller_delivery_prepaid' => $useOwnCourier ? 0 : $toReserve, 'reseller_product_prepaid' => $useOwnCourier ? $toReserve : 0,
-                        'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar', 'admin_notes' => 'Reseller order — ' . $me->business_name . ($landingPageId ? ' (landing page)' : '')]
+                        'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar', 'admin_notes' => 'Reseller order — ' . $me->business_name . ($landingPageId ? ' (landing page)' : '') . ($externalId !== null ? ' (website API)' : ''),
+                        'reseller_external_id' => $externalId]
                     : ['courier_source' => 'aziz_bazar', 'admin_notes' => $landingPageId ? 'Landing page order' : null];
                 $o = Writer::insert('orders', $row);
                 if ($reseller && ! empty($short)) { \App\Services\ResellerCredit::use($me->id, $short, $o['id'], $num); }
@@ -269,7 +271,7 @@ final class ManageResellers
                     }
                 }
                 DB::table('customers')->where('id', $cust->id)->update(['total_orders' => ($cust->total_orders ?: 0) + 1]);
-                return FunctionContext::ok(['success' => true, 'order_number' => $num, 'profit' => $profit !== null ? ($profit == (int) $profit ? (int) $profit : $profit) : null]);
+                return FunctionContext::ok(['success' => true, 'order_id' => $o['id'], 'order_number' => $num, 'profit' => $profit !== null ? ($profit == (int) $profit ? (int) $profit : $profit) : null]);
             });
         } catch (DomainException|\Illuminate\Database\QueryException $e) {
             return FunctionContext::fail($e->getMessage());

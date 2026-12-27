@@ -1,0 +1,571 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Check, Copy, ExternalLink, Menu, X } from 'lucide-react';
+import { useSiteInfo } from '@/hooks/useSettings';
+
+/**
+ * Public developer documentation for the Reseller API v1 (/developers).
+ * Standalone page (not the shop layout). The machine-readable spec is served at /api/reseller/v1/openapi.json
+ * by the backend; keep both in step when the API changes.
+ */
+
+const API_ORIGIN = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/api\/?$/, '') || (typeof window !== 'undefined' ? window.location.origin : 'https://azizbazar.com');
+const BASE = `${API_ORIGIN}/api/reseller/v1`;
+const SPEC = `${BASE}/openapi.json`;
+
+const NAV: { id: string; label: string; sub?: { id: string; label: string }[] }[] = [
+  { id: 'intro', label: 'Introduction' },
+  { id: 'quickstart', label: 'Quick start' },
+  { id: 'auth', label: 'Authentication' },
+  { id: 'conventions', label: 'Requests & responses' },
+  { id: 'errors', label: 'Errors' },
+  { id: 'limits', label: 'Rate limits' },
+  { id: 'sync', label: 'Syncing a shop' },
+  { id: 'ref', label: 'API reference', sub: [
+    { id: 'get-me', label: 'GET /me' }, { id: 'get-shipping', label: 'GET /shipping' }, { id: 'get-products', label: 'GET /products' }, { id: 'get-product', label: 'GET /products/{id}' },
+    { id: 'get-inventory', label: 'GET /inventory' }, { id: 'get-categories', label: 'GET /categories' }, { id: 'post-orders', label: 'POST /orders' }, { id: 'get-orders', label: 'GET /orders' },
+    { id: 'get-order', label: 'GET /orders/{ref}' }, { id: 'post-note', label: 'POST /orders/{ref}/notes' }, { id: 'export', label: 'GET /export/{format}' },
+  ] },
+  { id: 'money', label: 'How order money works' },
+  { id: 'stages', label: 'Order stages' },
+  { id: 'webhooks', label: 'Webhooks' },
+  { id: 'wordpress', label: 'WordPress plugin' },
+  { id: 'shopify', label: 'Shopify' },
+  { id: 'changelog', label: 'Changelog' },
+];
+
+// ---------------------------------------------------------------- small building blocks
+
+const CopyBtn = ({ text }: { text: string }) => {
+  const [ok, setOk] = useState(false);
+  return <button type="button" aria-label="Copy code" onClick={() => { void navigator.clipboard?.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500); }}
+    className="absolute right-2 top-2 rounded-md bg-white/10 p-1.5 text-slate-300 hover:bg-white/20 hover:text-white">{ok ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</button>;
+};
+
+const Code = ({ children, lang }: { children: string; lang?: string }) => (
+  <div className="group relative my-3">
+    {lang && <span className="absolute left-3 top-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{lang}</span>}
+    <pre className={`overflow-x-auto rounded-xl bg-[#0B1120] p-4 ${lang ? 'pt-7' : ''} text-[13px] leading-relaxed text-slate-100`}><code>{children}</code></pre>
+    <CopyBtn text={children} />
+  </div>
+);
+
+const Tabs = ({ items }: { items: { label: string; code: string }[] }) => {
+  const [i, setI] = useState(0);
+  return <div className="my-3">
+    <div role="tablist" aria-label="Code language" className="flex gap-1 rounded-t-xl bg-[#131B2E] px-2 pt-2">
+      {items.map((t, k) => <button key={t.label} role="tab" type="button" aria-selected={i === k} onClick={() => setI(k)} className={`rounded-t-lg px-3 py-1.5 text-xs font-semibold ${i === k ? 'bg-[#0B1120] text-white' : 'text-slate-400 hover:text-white'}`}>{t.label}</button>)}
+    </div>
+    <div className="relative" role="tabpanel"><pre className="overflow-x-auto rounded-b-xl bg-[#0B1120] p-4 text-[13px] leading-relaxed text-slate-100"><code>{items[i].code}</code></pre><CopyBtn text={items[i].code} /></div>
+  </div>;
+};
+
+const H2 = ({ id, children }: { id: string; children: ReactNode }) => <h2 id={id} className="scroll-mt-24 border-t border-slate-200 pt-10 text-2xl font-extrabold tracking-tight text-slate-900 first:border-0 first:pt-0">{children}</h2>;
+const H3 = ({ id, children }: { id?: string; children: ReactNode }) => <h3 id={id} className="scroll-mt-24 pt-6 text-lg font-bold text-slate-900">{children}</h3>;
+const P = ({ children }: { children: ReactNode }) => <p className="my-3 leading-7 text-slate-700">{children}</p>;
+const C = ({ children }: { children: ReactNode }) => <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[13px] text-slate-800">{children}</code>;
+const Note = ({ children, tone = 'blue' }: { children: ReactNode; tone?: 'blue' | 'amber' }) => <div className={`my-4 rounded-xl border p-4 text-sm leading-6 ${tone === 'amber' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-blue-200 bg-blue-50 text-blue-900'}`}>{children}</div>;
+
+const Method = ({ m }: { m: 'GET' | 'POST' | 'PUT' }) => <span className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${m === 'GET' ? 'bg-emerald-100 text-emerald-800' : m === 'POST' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}`}>{m}</span>;
+
+type Param = [name: string, type: string, desc: ReactNode, required?: boolean];
+const Params = ({ title = 'Parameters', rows }: { title?: string; rows: Param[] }) => (
+  <div className="my-4">
+    <p className="pb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{title}</p>
+    <table className="hidden w-full text-left text-sm sm:table">
+      <thead className="border-b text-xs text-slate-500"><tr><th scope="col" className="py-2 pr-4 font-semibold">Name</th><th scope="col" className="py-2 pr-4 font-semibold">Type</th><th scope="col" className="py-2 font-semibold">Description</th></tr></thead>
+      <tbody>{rows.map(([n, t, d, r]) => <tr key={n} className="border-b border-slate-100 align-top"><td className="py-2 pr-4 font-mono text-[13px] font-semibold text-slate-900">{n}{r && <span className="ml-1 font-sans text-[11px] font-bold text-red-600">required</span>}</td><td className="py-2 pr-4 font-mono text-xs text-slate-500">{t}</td><td className="py-2 text-slate-700">{d}</td></tr>)}</tbody>
+    </table>
+    <dl className="divide-y divide-slate-100 border-y border-slate-100 sm:hidden">{rows.map(([n, t, d, r]) => <div key={n} className="py-2.5 text-sm">
+      <dt className="flex flex-wrap items-baseline gap-x-2"><span className="break-all font-mono text-[13px] font-semibold text-slate-900">{n}</span>{t && <span className="font-mono text-xs text-slate-500">{t}</span>}{r && <span className="text-[11px] font-bold text-red-600">required</span>}</dt>
+      <dd className="mt-1 text-slate-700">{d}</dd>
+    </div>)}</dl>
+  </div>
+);
+
+const Endpoint = ({ id, m, path, title, children }: { id: string; m: 'GET' | 'POST' | 'PUT'; path: string; title: string; children: ReactNode }) => (
+  <section aria-labelledby={`${id}-h`} className="pt-8">
+    <h3 id={id} className="flex scroll-mt-24 flex-wrap items-center gap-2 text-lg font-bold text-slate-900"><span id={`${id}-h`}>{title}</span></h3>
+    <div className="mt-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm"><Method m={m} /><span className="break-all text-slate-800">{path}</span></div>
+    {children}
+  </section>
+);
+
+// ---------------------------------------------------------------- examples
+
+const productExample = `{
+  "data": [
+    {
+      "id": "9b2f6c1e-5a3d-4f0e-9d8a-2c1b7e4f5a60",
+      "sku": "SH-1",
+      "slug": "cotton-shirt",
+      "name": "Cotton Shirt",
+      "short_description": "Soft everyday shirt",
+      "description_html": "<p>Soft <b>cotton</b></p>",
+      "description_text": "Soft cotton",
+      "highlights": ["100% cotton", "Easy wash"],
+      "categories": [{ "id": "…", "name": "Men", "slug": "men", "parent_id": null }],
+      "brand": null,
+      "images": [
+        { "url": "https://azizbazar.com/storage/products/shirt-1.jpg", "alt": "Cotton Shirt", "position": 1 }
+      ],
+      "video_url": null,
+      "retail_price": 800,
+      "compare_price": 1000,
+      "your_cost": 500,
+      "suggested_price": 750,
+      "min_selling_price": 510,
+      "has_variants": true,
+      "variants": [
+        { "id": "4c1d…", "sku": "SH-1-4C1D2E", "size": "M", "color": null, "color_hex": null, "image": null, "stock": 5, "in_stock": true },
+        { "id": "8e7f…", "sku": "SH-1-8E7F90", "size": "L", "color": null, "color_hex": null, "image": null, "stock": 0, "in_stock": false }
+      ],
+      "total_stock": 5,
+      "in_stock": true,
+      "updated_at": "2026-12-28T06:15:00Z"
+    }
+  ],
+  "meta": { "page": 1, "per_page": 50, "total": 132, "total_pages": 3, "has_more": true }
+}`;
+
+const orderExample = `{
+  "data": {
+    "id": "0c5e9a…",
+    "order_number": "RS-20261228-0042",
+    "external_id": "WC-1001",
+    "status": "pending",
+    "stage": "pending_confirmation",
+    "next_step": "Aziz Bazar will call to confirm",
+    "customer": { "name": "Karim", "phone": "01712345678", "address": "House 5, Road 2, Mirpur, Dhaka" },
+    "shipping_zone": "inside_dhaka",
+    "items": [
+      { "product_id": "9b2f…", "variant_id": "4c1d…", "name": "Cotton Shirt", "size": "M", "color": null, "quantity": 2, "your_cost_each": 500 }
+    ],
+    "money": {
+      "customer_pays": 1560, "items": 1500, "delivery": 60,
+      "your_cost": 1000, "packaging": 10, "your_profit": 490,
+      "profit_state": "pending", "prepaid_reserved": 70
+    },
+    "courier": { "name": null, "consignment_id": null, "tracking_code": null, "status": null, "updated_at": null },
+    "return_status": "none",
+    "cancel_reason": null,
+    "notes": [],
+    "created_at": "2026-12-28T06:20:11Z",
+    "delivered_at": null,
+    "updated_at": "2026-12-28T06:20:11Z"
+  }
+}`;
+
+const createOrder = {
+  curl: `curl -X POST ${BASE}/orders \\
+  -H "Authorization: Bearer $AZB_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: wc-1001" \\
+  -d '{
+    "external_id": "WC-1001",
+    "customer": { "name": "Karim", "phone": "01712345678", "address": "House 5, Road 2, Mirpur, Dhaka" },
+    "shipping_zone": "inside_dhaka",
+    "items": [ { "product_id": "9b2f…", "variant_id": "4c1d…", "quantity": 2 } ],
+    "sale_amount": 1500,
+    "notes": "Call before delivery"
+  }'`,
+  php: `<?php
+$res = (new GuzzleHttp\\Client())->post('${BASE}/orders', [
+    'headers' => [
+        'Authorization'   => 'Bearer ' . getenv('AZB_KEY'),
+        'Idempotency-Key' => 'wc-' . $order->get_id(),
+    ],
+    'json' => [
+        'external_id'   => (string) $order->get_id(),
+        'customer'      => ['name' => 'Karim', 'phone' => '01712345678', 'address' => 'House 5, Road 2, Mirpur, Dhaka'],
+        'shipping_zone' => 'inside_dhaka',
+        'items'         => [['product_id' => '9b2f…', 'variant_id' => '4c1d…', 'quantity' => 2]],
+        'sale_amount'   => 1500,
+    ],
+    'http_errors' => false,
+]);
+$body = json_decode((string) $res->getBody(), true);
+if ($res->getStatusCode() >= 400) {
+    // $body['error']['code'] e.g. insufficient_balance, out_of_stock, validation_failed
+    throw new RuntimeException($body['error']['message']);
+}
+echo $body['data']['order_number']; // RS-20261228-0042`,
+  js: `// Node.js 18+ (server side only — never put the key in browser code)
+const res = await fetch('${BASE}/orders', {
+  method: 'POST',
+  headers: {
+    Authorization: \`Bearer \${process.env.AZB_KEY}\`,
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'web-' + order.id,
+  },
+  body: JSON.stringify({
+    external_id: String(order.id),
+    customer: { name: 'Karim', phone: '01712345678', address: 'House 5, Road 2, Mirpur, Dhaka' },
+    shipping_zone: 'inside_dhaka',
+    items: [{ product_id: '9b2f…', variant_id: '4c1d…', quantity: 2 }],
+    sale_amount: 1500,
+  }),
+});
+const body = await res.json();
+if (!res.ok) throw new Error(\`\${body.error.code}: \${body.error.message}\`);
+console.log(body.data.order_number);`,
+};
+
+const listProducts = {
+  curl: `curl "${BASE}/products?per_page=100&page=1" \\
+  -H "Authorization: Bearer $AZB_KEY"`,
+  php: `<?php
+$page = 1;
+do {
+    $ch = curl_init('${BASE}/products?per_page=100&page=' . $page);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . getenv('AZB_KEY'), 'Accept: application/json'],
+        CURLOPT_TIMEOUT        => 30,
+    ]);
+    $body = json_decode(curl_exec($ch), true);
+    curl_close($ch);
+    foreach ($body['data'] as $product) {
+        save_product_in_my_shop($product); // create or update by $product['id']
+    }
+    $page++;
+} while ($body['meta']['has_more']);`,
+  js: `async function allProducts() {
+  const out = [];
+  for (let page = 1; ; page++) {
+    const res = await fetch(\`${BASE}/products?per_page=100&page=\${page}\`, {
+      headers: { Authorization: \`Bearer \${process.env.AZB_KEY}\` },
+    });
+    if (res.status === 429) { await new Promise(r => setTimeout(r, 1000 * Number(res.headers.get('Retry-After') || 5))); page--; continue; }
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error.message);
+    out.push(...body.data);
+    if (!body.meta.has_more) return out;
+  }
+}`,
+};
+
+const verify = {
+  php: `<?php
+// Your webhook URL, e.g. https://yourshop.com/azizbazar-webhook.php
+$secret = getenv('AZB_WEBHOOK_SECRET');           // whsec_… from the reseller panel
+$body   = file_get_contents('php://input');        // raw body — do not re-encode
+$header = $_SERVER['HTTP_X_AZIZBAZAR_SIGNATURE'] ?? '';
+parse_str(str_replace(',', '&', $header), $sig);   // ['t' => …, 'v1' => …]
+
+$expected = hash_hmac('sha256', ($sig['t'] ?? '') . '.' . $body, $secret);
+if (empty($sig['v1']) || !hash_equals($expected, $sig['v1']) || abs(time() - (int) $sig['t']) > 600) {
+    http_response_code(401);
+    exit('bad signature');
+}
+
+$event = json_decode($body, true);
+if (already_processed($event['id'])) { http_response_code(200); exit; } // retries reuse the same id
+
+if (in_array($event['event'], ['order.created', 'order.updated', 'order.note_added'], true)) {
+    $o = $event['data']['order'];
+    update_my_order($o['external_id'], $o['stage'], $o['courier']['tracking_code']);
+}
+http_response_code(200);`,
+  js: `// Express — use the raw body for the signature
+import crypto from 'node:crypto';
+import express from 'express';
+const app = express();
+
+app.post('/azizbazar-webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  const header = req.get('X-AzizBazar-Signature') || '';
+  const sig = Object.fromEntries(header.split(',').map(p => p.split('=')));
+  const expected = crypto.createHmac('sha256', process.env.AZB_WEBHOOK_SECRET)
+    .update(\`\${sig.t}.\${req.body}\`).digest('hex');
+  const a = Buffer.from(expected), b = Buffer.from(sig.v1 || '');
+  const ok = a.length === b.length && crypto.timingSafeEqual(a, b)
+    && Math.abs(Date.now() / 1000 - Number(sig.t)) < 600;
+  if (!ok) return res.status(401).send('bad signature');
+
+  const event = JSON.parse(req.body);
+  // event.id is unique per delivery — ignore ids you already handled
+  if (event.event.startsWith('order.')) updateMyOrder(event.data.order);
+  res.sendStatus(200);
+});`,
+};
+
+// ---------------------------------------------------------------- page
+
+const DeveloperDocs = () => {
+  const { data: site } = useSiteInfo();
+  const [menu, setMenu] = useState(false);
+  const [active, setActive] = useState('intro');
+  const siteName = (site as { name_en?: string } | undefined)?.name_en || 'Aziz Bazar';
+
+  useEffect(() => { document.title = `Reseller API documentation — ${siteName}`; }, [siteName]);
+  useEffect(() => {
+    const ids = NAV.flatMap((n) => [n.id, ...(n.sub?.map((s) => s.id) ?? [])]);
+    const io = new IntersectionObserver((es) => { const v = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) setActive(v.target.id); }, { rootMargin: '-80px 0px -70% 0px' });
+    ids.forEach((id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+    return () => io.disconnect();
+  }, []);
+
+  const Nav = () => <nav aria-label="Documentation" className="space-y-0.5 text-sm">
+    {NAV.map((n) => <div key={n.id}>
+      <a href={`#${n.id}`} onClick={() => setMenu(false)} aria-current={active === n.id ? 'location' : undefined} className={`block rounded-lg px-3 py-1.5 ${active === n.id ? 'bg-orange-50 font-bold text-orange-800' : 'text-slate-700 hover:bg-slate-100'}`}>{n.label}</a>
+      {n.sub && <div className="ml-3 border-l border-slate-200 pl-2">{n.sub.map((s) => <a key={s.id} href={`#${s.id}`} onClick={() => setMenu(false)} aria-current={active === s.id ? 'location' : undefined} className={`block rounded-md px-2 py-1 font-mono text-[12px] ${active === s.id ? 'font-bold text-orange-800' : 'text-slate-500 hover:text-slate-900'}`}>{s.label}</a>)}</div>}
+    </div>)}
+  </nav>;
+
+  return (
+    <div className="min-h-screen bg-white text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 lg:px-8">
+          <div className="flex items-center gap-3">
+            <button type="button" className="rounded-lg p-2 hover:bg-slate-100 lg:hidden" aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} onClick={() => setMenu((v) => !v)}>{menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+            <a href="/" className="whitespace-nowrap font-extrabold">{siteName}</a>
+            <span className="hidden whitespace-nowrap rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800 sm:inline">Reseller API v1</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <a href={SPEC} target="_blank" rel="noreferrer" className="hidden items-center gap-1 rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 sm:inline-flex">OpenAPI spec<ExternalLink className="h-3.5 w-3.5" /></a>
+            <a href="/reseller" className="whitespace-nowrap rounded-lg bg-[#0B1120] px-3 py-2 font-semibold text-white hover:bg-slate-800">Reseller panel</a>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex max-w-[1400px] gap-10 px-4 lg:px-8">
+        <aside className={`${menu ? 'fixed inset-x-0 bottom-0 top-16 z-20 block overflow-y-auto bg-white p-4' : 'hidden'} lg:sticky lg:top-16 lg:block lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:overflow-y-auto lg:py-8`}><Nav /></aside>
+
+        <main id="main" className="min-w-0 max-w-3xl flex-1 py-8 lg:py-10">
+          <H2 id="intro">Aziz Bazar Reseller API</H2>
+          <P>The Reseller API lets an Aziz Bazar reseller run their own online shop — custom-built, WordPress/WooCommerce, Shopify or anything else — on top of the Aziz Bazar catalogue. With one integration you can:</P>
+          <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li><strong>Import every reseller product</strong> with title, description, photos, category, variants (size / colour), stock and prices.</li>
+            <li><strong>Keep stock and prices in sync</strong> automatically, and hide products that are no longer offered.</li>
+            <li><strong>Send your customers' orders</strong> to Aziz Bazar, which packs and delivers them under the same rules as orders placed in the reseller panel.</li>
+            <li><strong>Get order updates</strong> (confirmed, shipped, delivered, returned, tracking code) by webhook or by polling.</li>
+          </ul>
+          <P>It is a JSON REST API over HTTPS. Base URL:</P>
+          <Code>{BASE}</Code>
+          <Note>No coding? Use the <a className="font-bold underline" href="#wordpress">WordPress plugin</a> or the <a className="font-bold underline" href="#shopify">Shopify import file</a> from the reseller panel → <strong>API &amp; integrations</strong>.</Note>
+
+          <H2 id="quickstart">Quick start</H2>
+          <ol className="my-3 list-decimal space-y-2 pl-6 text-slate-700">
+            <li>Sign in to the <a className="font-semibold text-orange-700 underline" href="/reseller">reseller panel</a> (an active <strong>Premium</strong> plan is required) and open <strong>API &amp; integrations</strong>.</li>
+            <li>Press <strong>Create API key</strong> and copy the key (it starts with <C>rsk_</C> and is shown only once).</li>
+            <li>Call the API from your server:</li>
+          </ol>
+          <Code lang="bash">{`curl ${BASE}/me \\
+  -H "Authorization: Bearer rsk_your_key_here"`}</Code>
+          <P>A <C>200</C> response with your business name means you are connected. Next, list products:</P>
+          <Tabs items={[{ label: 'cURL', code: listProducts.curl }, { label: 'PHP', code: listProducts.php }, { label: 'Node.js', code: listProducts.js }]} />
+
+          <H2 id="auth">Authentication</H2>
+          <P>Every request (except the OpenAPI spec) needs your API key in the <C>Authorization</C> header:</P>
+          <Code>{'Authorization: Bearer rsk_8f3c…'}</Code>
+          <P>The header <C>X-Api-Key: rsk_…</C> is accepted too. Each reseller has one active key; creating a new key revokes the old one immediately, and you can revoke it at any time in the panel. The key works only while the reseller account is approved and the Premium plan is active.</P>
+          <Note tone="amber"><strong>Keep the key on your server.</strong> Anyone with the key can see your prices and place orders that use your prepaid balance. Never put it in browser JavaScript, a mobile app bundle, or a public repository.</Note>
+
+          <H2 id="conventions">Requests &amp; responses</H2>
+          <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li>Send and receive JSON (<C>Content-Type: application/json</C>), UTF-8. Bangla text is returned as-is.</li>
+            <li>Money is in Bangladeshi Taka (BDT) as numbers, e.g. <C>750</C> or <C>99.5</C>.</li>
+            <li>Times are ISO-8601 in UTC, e.g. <C>2026-12-28T06:20:11Z</C>.</li>
+            <li>Successful responses wrap results in <C>data</C>. Lists add <C>meta</C> with <C>page</C>, <C>per_page</C> (max 100), <C>total</C>, <C>total_pages</C> and <C>has_more</C>.</li>
+            <li>Every response carries an <C>X-Request-Id</C> header — include it when you contact support.</li>
+            <li>Ids are UUID strings. Unknown fields may be added in the future; ignore fields you do not use.</li>
+          </ul>
+
+          <H2 id="errors">Errors</H2>
+          <P>Errors use normal HTTP status codes and one body shape:</P>
+          <Code lang="json">{`{
+  "error": {
+    "code": "validation_failed",
+    "message": "Some fields are missing or invalid.",
+    "details": {
+      "customer.phone": "Must be a Bangladeshi mobile number like 01712345678",
+      "items.0.variant_id": "This product has sizes/colours: send variant_id"
+    }
+  }
+}`}</Code>
+          <Params title="Error codes" rows={[
+            ['missing_api_key', '401', 'No key was sent.'], ['invalid_api_key', '401', 'The key is wrong or was revoked.'],
+            ['account_inactive', '403', 'The reseller account is not approved.'], ['premium_required', '403', 'The Premium plan has ended. Renew it in the panel.'],
+            ['not_found', '404', 'The product or order does not exist for you.'], ['idempotency_conflict', '409', 'An Idempotency-Key was reused with a different body.'],
+            ['validation_failed', '422', <>See <C>details</C> for each field.</>], ['price_too_low', '422', <><C>sale_amount</C> is below cost + packaging.</>],
+            ['insufficient_balance', '422', 'Prepaid balance (plus credit) cannot cover the reservation. Top up in the panel.'], ['credit_overdue', '422', 'Your credit is overdue; repay it first.'],
+            ['out_of_stock', '422', 'Not enough stock for an item.'], ['order_rejected', '422', 'Any other reason the order was refused (message explains).'],
+            ['rate_limited', '429', <>Too many requests; wait <C>Retry-After</C> seconds.</>], ['server_error', '500', 'Our fault. Retry later; contact support with the X-Request-Id.'],
+          ]} />
+
+          <H2 id="limits">Rate limits</H2>
+          <P>Each key may make <strong>300 requests per minute</strong>. Responses include <C>X-RateLimit-Limit</C> and <C>X-RateLimit-Remaining</C>. Above the limit you get <C>429</C> with a <C>Retry-After</C> header (seconds). Fetch 100 products per page and use <C>/inventory</C> for stock checks to stay well inside the limit.</P>
+
+          <H2 id="sync">Syncing a shop (recommended pattern)</H2>
+          <ol className="my-3 list-decimal space-y-2 pl-6 text-slate-700">
+            <li><strong>First import:</strong> page through <C>GET /products?per_page=100</C> until <C>has_more</C> is false. Store each product's <C>id</C> (and each variant's <C>id</C>) next to the product you create in your shop.</li>
+            <li><strong>Stock &amp; price sync</strong> (every 15–60 minutes): send your stored ids to <C>GET /inventory?ids=…</C> in batches of 100. Update stock; if <C>available</C> is <C>false</C>, hide or unpublish the product.</li>
+            <li><strong>Content updates</strong> (daily): <C>GET /products?updated_since=&lt;last run&gt;</C> returns products whose title, description, photos or prices changed.</li>
+            <li><strong>Orders:</strong> when your customer orders, <C>POST /orders</C> with your own order id as <C>external_id</C>. Then follow it by webhook (best) or by polling <C>GET /orders?updated_since=…</C>.</li>
+          </ol>
+          <Note>Products without variants do not track stock (<C>total_stock</C> is <C>null</C> and <C>in_stock</C> is <C>true</C>); Aziz Bazar confirms availability when it calls to confirm the order.</Note>
+
+          <H2 id="ref">API reference</H2>
+          <P>Machine-readable OpenAPI 3.1 spec (for Postman, Insomnia or code generators): <a className="font-semibold text-orange-700 underline" href={SPEC} target="_blank" rel="noreferrer">{SPEC}</a></P>
+
+          <Endpoint id="get-me" m="GET" path="/me" title="Your account">
+            <P>Business name, plan, balances and the order rules. Use it as a connection test.</P>
+            <Code lang="json">{`{
+  "data": {
+    "reseller_id": "…", "business_name": "Rafi Mart", "store_name": "Rafi Mart",
+    "plan": { "premium": true, "name": "Premium (Monthly)", "renews_or_ends_at": "2027-01-27T00:00:00Z", "auto_renew": true },
+    "balances": { "prepaid": 1000, "pending_profit": 490, "withdrawable": 1250, "credit_available": 0 },
+    "rules": { "currency": "BDT", "packaging_cost": 10, "delivery_charges": { "inside_dhaka": 60, "outside_dhaka": 120 }, "min_selling_price": "…", "prepaid": "…" },
+    "api_key": { "prefix": "rsk_8f3c1a2b", "created_at": "2026-12-28T05:00:00Z" }
+  }
+}`}</Code>
+          </Endpoint>
+
+          <Endpoint id="get-shipping" m="GET" path="/shipping" title="Delivery zones and charges">
+            <P>Same <C>rules</C> object plus <C>zones</C>: <C>inside_dhaka</C> (Dhaka city) and <C>outside_dhaka</C> (rest of Bangladesh) with their delivery charge. Show these charges at your checkout.</P>
+          </Endpoint>
+
+          <Endpoint id="get-products" m="GET" path="/products" title="List products">
+            <P>All products Aziz Bazar offers to resellers, sorted by name.</P>
+            <Params title="Query parameters" rows={[
+              ['page', 'integer', 'Page number, default 1.'], ['per_page', 'integer', 'Default 50, max 100.'],
+              ['updated_since', 'date-time', 'Only products changed after this time.'], ['category', 'string', 'Category id or slug; includes its direct sub-categories.'],
+              ['search', 'string', 'Matches name or SKU.'], ['ids', 'string', 'Comma-separated ids (max 100).'], ['in_stock', 'boolean', <><C>true</C> to skip sold-out products.</>],
+            ]} />
+            <Params title="Product fields" rows={[
+              ['id', 'string', 'Use this to link your product to ours.'], ['sku', 'string', <>Our SKU, or a generated <C>AZB-…</C> code.</>],
+              ['name / slug', 'string', 'Title and URL-friendly name.'], ['short_description', 'string|null', 'One-line summary.'],
+              ['description_html', 'string|null', 'Full description (HTML).'], ['description_text', 'string', 'Same description as plain text.'],
+              ['highlights', 'string[]', 'Bullet points.'], ['categories', 'object[]', 'id, name, slug, parent_id.'], ['brand', 'object|null', 'id, name, slug.'],
+              ['images', 'object[]', 'Absolute url, alt, position (1 = main photo). You may download and host them yourself.'],
+              ['retail_price', 'number', 'Price on the Aziz Bazar shop.'], ['compare_price', 'number|null', 'Crossed-out "regular" price, if any.'],
+              ['your_cost', 'number', 'What Aziz Bazar charges you per unit.'], ['suggested_price', 'number|null', 'Our suggested selling price.'],
+              ['min_selling_price', 'number', 'your_cost + packaging, for a one-unit order.'], ['variants', 'object[]', 'id, sku, size, color, color_hex, image, stock, in_stock.'],
+              ['total_stock', 'integer|null', 'Sum of variant stock; null when the product has no variants.'], ['in_stock', 'boolean', 'Can be ordered now.'], ['updated_at', 'date-time', 'Last change.'],
+            ]} />
+            <Code lang="json">{productExample}</Code>
+          </Endpoint>
+
+          <Endpoint id="get-product" m="GET" path="/products/{id}" title="Get one product">
+            <P><C>id</C> may be the product id or slug. Returns <C>404 not_found</C> if the product is not offered to resellers.</P>
+          </Endpoint>
+
+          <Endpoint id="get-inventory" m="GET" path="/inventory" title="Stock and price feed">
+            <P>A light response for frequent syncing. Send <C>ids</C> (up to 100) — every id gets an answer, and products no longer offered come back as <C>{'{ "product_id": "…", "available": false }'}</C>. Alternatively send <C>updated_since</C>.</P>
+            <Code lang="json">{`{
+  "data": [
+    { "product_id": "9b2f…", "available": true, "retail_price": 800, "compare_price": 1000, "your_cost": 500,
+      "suggested_price": 750, "min_selling_price": 510, "total_stock": 5, "in_stock": true,
+      "variants": [ { "id": "4c1d…", "stock": 5, "in_stock": true }, { "id": "8e7f…", "stock": 0, "in_stock": false } ] },
+    { "product_id": "71aa…", "available": false }
+  ],
+  "meta": { "generated_at": "2026-12-28T06:30:00Z" }
+}`}</Code>
+          </Endpoint>
+
+          <Endpoint id="get-categories" m="GET" path="/categories" title="Categories">
+            <P>Active categories that contain reseller products, with <C>id</C>, <C>name</C>, <C>slug</C>, <C>parent_id</C>, <C>image</C> and <C>product_count</C>. Build your menu from <C>parent_id</C>.</P>
+          </Endpoint>
+
+          <Endpoint id="post-orders" m="POST" path="/orders" title="Send an order">
+            <P>Places an order exactly as the reseller panel does. Aziz Bazar calls the customer to confirm, packs, books the courier and collects cash on delivery.</P>
+            <Params title="Body" rows={[
+              ['external_id', 'string', 'Your own order id (max 100). Recommended: a second request with the same value returns the first order instead of creating another.'],
+              ['customer.name', 'string', 'Customer name.', true], ['customer.phone', 'string', <>Bangladeshi mobile <C>01XXXXXXXXX</C> (<C>+880…</C> accepted).</>, true],
+              ['customer.address', 'string', 'Full delivery address with area and district.', true], ['shipping_zone', 'string', <><C>inside_dhaka</C> or <C>outside_dhaka</C>.</>, true],
+              ['items[].product_id', 'string', 'Product id.', true], ['items[].variant_id', 'string', 'Required when the product has variants.'], ['items[].quantity', 'integer', '1–999.', true],
+              ['sale_amount', 'number', <>What your customer pays for the items, <strong>without</strong> delivery. At least Σ(your_cost × qty) + packaging.</>, true],
+              ['notes', 'string', 'Delivery instructions (max 1000).'],
+            ]} />
+            <Params title="Headers" rows={[['Idempotency-Key', 'string', 'Optional unique string per order attempt (max 120). Safe retries even without external_id.']]} />
+            <Tabs items={[{ label: 'cURL', code: createOrder.curl }, { label: 'PHP', code: createOrder.php }, { label: 'Node.js', code: createOrder.js }]} />
+            <P>Response <C>201 Created</C> (or <C>200</C> with <C>meta.duplicate: true</C> for a retry):</P>
+            <Code lang="json">{orderExample}</Code>
+            <Note>If the request times out, simply send it again with the same <C>external_id</C> / <C>Idempotency-Key</C>. You will never be charged twice.</Note>
+          </Endpoint>
+
+          <Endpoint id="get-orders" m="GET" path="/orders" title="List orders">
+            <Params title="Query parameters" rows={[
+              ['page / per_page', 'integer', 'Paging (max 100).'], ['updated_since', 'date-time', 'Orders changed after this time — ideal for polling.'],
+              ['stage', 'string', <>One <a className="underline" href="#stages">stage</a>.</>], ['status', 'string', 'Raw status, comma separated.'], ['external_id', 'string', 'Find by your order id.'],
+            ]} />
+          </Endpoint>
+
+          <Endpoint id="get-order" m="GET" path="/orders/{ref}" title="Get one order">
+            <P><C>ref</C> can be the order <C>id</C>, the order number (<C>RS-…</C>) or <C>ext:&lt;your external_id&gt;</C>, e.g. <C>/orders/ext:WC-1001</C>.</P>
+          </Endpoint>
+
+          <Endpoint id="post-note" m="POST" path="/orders/{ref}/notes" title="Add a note">
+            <P>Message the Aziz Bazar team about an order (changes, cancellation requests, questions) or leave an instruction for the delivery rider. Team replies arrive as <C>notes</C> with <C>from: "aziz_bazar"</C> and trigger an <C>order.note_added</C> webhook.</P>
+            <Code lang="json">{`POST /orders/RS-20261228-0042/notes
+{ "text": "Customer wants size L instead of M", "for": "team" }`}</Code>
+            <P><C>for: "rider"</C> before the parcel is booked attaches the note to the parcel (<C>meta.sent_to_courier: true</C>); after booking, the team passes it on.</P>
+          </Endpoint>
+
+          <Endpoint id="export" m="GET" path="/export/{format}" title="Catalogue as an import file">
+            <P><C>format</C> = <C>shopify</C> or <C>woocommerce</C>. Returns a CSV (UTF-8) ready for the platform's product importer. <C>pricing</C> = <C>suggested</C> | <C>retail</C> | <C>markup_percent</C> | <C>markup_fixed</C> with <C>value</C> for markups. Prices are never set below cost + packaging.</P>
+          </Endpoint>
+
+          <H2 id="money">How order money works</H2>
+          <P>Example: you sell 2 shirts (your_cost 500 each) for 1,500, delivery inside Dhaka 60, packaging 10.</P>
+          <div className="my-4 overflow-x-auto"><table className="w-full min-w-[420px] text-sm"><tbody>
+            {[['Customer pays the courier', '1,500 + 60 = 1,560'], ['Your cost', '2 × 500 = 1,000'], ['Packaging', '10'], ['Your profit', '1,500 − 1,000 − 10 = 490'], ['Reserved from prepaid when ordering', '60 + 10 = 70 (returned if cancelled before pickup)']].map(([a, b]) =>
+              <tr key={a} className="border-b border-slate-100"><th scope="row" className="py-2 pr-4 text-left font-semibold text-slate-700">{a}</th><td className="py-2 font-mono text-slate-900">{b}</td></tr>)}
+          </tbody></table></div>
+          <P>Profit is <C>pending</C> until the customer receives the parcel, then becomes withdrawable (<C>credited</C>). If the order is returned, the profit is <C>void</C>. Resellers shipping with their own courier account reserve the full product cost instead. Top up prepaid in the reseller panel.</P>
+
+          <H2 id="stages">Order stages</H2>
+          <Params title="stage" rows={[
+            ['pending_confirmation', '', 'New; Aziz Bazar will call the customer.'], ['on_hold', '', 'Paused (e.g. customer asked to wait).'], ['confirmed', '', 'Confirmed, being prepared.'],
+            ['ready_to_ship', '', 'Packed, courier being booked.'], ['pickup_pending', '', 'Booked, waiting for courier pickup (consignment_id set).'],
+            ['in_transit', '', 'With the courier (tracking_code set).'], ['delivery_pending', '', 'Delivery attempt failed; courier will retry.'], ['delivered', '', 'Received by the customer. Final.'],
+            ['return_in_transit', '', 'Coming back.'], ['returned', '', 'Returned to Aziz Bazar. Final.'], ['cancelled', '', 'Cancelled before shipping. Final.'],
+          ]} />
+          <P>Map stages to your shop's statuses, e.g. WooCommerce: <C>delivered</C> → Completed, <C>cancelled</C>/<C>returned</C> → Cancelled, everything else → Processing.</P>
+
+          <H2 id="webhooks">Webhooks</H2>
+          <P>Set an <strong>https</strong> URL in the panel (or <C>PUT /webhook</C> with <C>{'{ "url": "https://…" }'}</C>). Aziz Bazar then POSTs an event within about a minute whenever one of your orders is created, changes (status, courier, tracking, return, profit) or receives a team reply.</P>
+          <Code lang="json">{`POST https://yourshop.com/azizbazar-webhook
+X-AzizBazar-Event: order.updated
+X-AzizBazar-Delivery: 5f0c2b9e-…
+X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
+
+{
+  "id": "5f0c2b9e-…",
+  "event": "order.updated",
+  "created_at": "2026-12-28T07:03:20Z",
+  "data": { "order": { …same object as GET /orders/{ref}… } }
+}`}</Code>
+          <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li>Events: <C>order.created</C>, <C>order.updated</C>, <C>order.note_added</C>, and <C>ping</C> (the panel's test button / <C>POST /webhook/test</C>).</li>
+            <li>Answer with any <C>2xx</C> within 10 seconds. Otherwise we retry after 1, 5, 30, 120 and 360 minutes; the panel shows every delivery and lets you resend failed ones.</li>
+            <li>The same delivery can arrive more than once — use <C>id</C> to ignore repeats. Events may arrive out of order; trust the order object's <C>updated_at</C>.</li>
+            <li>Verify <C>X-AzizBazar-Signature</C>: HMAC-SHA256 of <C>{'"<t>.<raw body>"'}</C> with your signing secret (<C>whsec_…</C>, in the panel), compared in constant time; reject timestamps older than 10 minutes.</li>
+          </ul>
+          <Tabs items={[{ label: 'PHP', code: verify.php }, { label: 'Node.js', code: verify.js }]} />
+
+          <H2 id="wordpress">WordPress / WooCommerce plugin</H2>
+          <P>The free <strong>Aziz Bazar Reseller Sync</strong> plugin does all of the above without code. Download it from the reseller panel → API &amp; integrations.</P>
+          <ol className="my-3 list-decimal space-y-2 pl-6 text-slate-700">
+            <li>WordPress admin → Plugins → Add New → Upload Plugin → choose <C>azizbazar-reseller-sync.zip</C> → Activate (WooCommerce must be active).</li>
+            <li>WooCommerce → <strong>Aziz Bazar</strong> → Settings: paste your API key → <strong>Test connection</strong>. Choose how your prices are set (suggested, shop price, cost + %, cost + fixed).</li>
+            <li>Import tab: search or filter, tick products (or <strong>Select all</strong>) → <strong>Import</strong>. Photos go into your Media Library; sizes/colours become variations.</li>
+            <li>Stock and prices sync automatically (hourly by default) and products we stop offering are set to draft.</li>
+            <li>Orders: open a WooCommerce order and press <strong>Send to Aziz Bazar</strong>, or turn on automatic sending for Processing orders. The Aziz Bazar order number, status and tracking code appear on the order, and delivered orders are marked Completed.</li>
+          </ol>
+          <P>Requirements: WordPress 6.0+, WooCommerce 7.0+, PHP 7.4+, HTTPS. Compatible with WooCommerce High-Performance Order Storage.</P>
+
+          <H2 id="shopify">Shopify</H2>
+          <P>Download the Shopify file from the reseller panel (or <C>GET /export/shopify</C>) and import it in Shopify admin → <strong>Products → Import</strong>. Titles, descriptions, photos, sizes/colours, stock and your chosen prices are filled in. To send Shopify orders automatically and keep stock in sync, a developer can connect Shopify webhooks/Admin API to the endpoints above (<C>POST /orders</C> on order creation, <C>/inventory</C> on a schedule).</P>
+
+          <H2 id="changelog">Changelog</H2>
+          <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li><strong>v1.0 — 28 Dec 2026:</strong> products, inventory, categories, shipping, orders (idempotent), order notes, webhooks, Shopify/WooCommerce export, OpenAPI spec. The older <C>/api/reseller-products/v1</C> endpoint keeps working.</li>
+          </ul>
+          <p className="mt-12 border-t pt-6 text-sm text-slate-500">Questions? Contact Aziz Bazar from the reseller panel → Support, and include the <C>X-Request-Id</C> of the request.</p>
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default DeveloperDocs;
