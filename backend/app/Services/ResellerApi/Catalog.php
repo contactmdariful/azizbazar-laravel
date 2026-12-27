@@ -125,4 +125,34 @@ final class Catalog
     {
         return ['p.*', 'prp.reseller_price', 'prp.suggested_selling_price', 'prp.updated_at as prp_updated_at'];
     }
+
+    /**
+     * Stock/price items for the given product ids (the /inventory shape). Ids that are not (or no longer)
+     * offered to resellers come back as ['product_id' => …, 'available' => false].
+     * @return list<array<string,mixed>>
+     */
+    public static function inventory(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('strval', $ids))));
+        if (! $ids) { return []; }
+        $packaging = self::packaging();
+        $data = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $rows = self::base()->whereIn('p.id', $chunk)->get(['p.id', 'p.price', 'p.compare_price', 'prp.reseller_price', 'prp.suggested_selling_price']);
+            $vars = self::variants($rows->pluck('id')->all());
+            foreach ($rows as $p) {
+                $all = $vars[$p->id] ?? [];
+                $vs = array_map(fn ($v) => ['id' => $v['id'], 'stock' => $v['stock'], 'in_stock' => $v['in_stock']], $all);
+                $stock = $vs ? array_sum(array_column($vs, 'stock')) : null;
+                $data[$p->id] = ['product_id' => $p->id, 'available' => true, 'retail_price' => round((float) $p->price, 2),
+                    'compare_price' => $p->compare_price !== null ? round((float) $p->compare_price, 2) : null,
+                    'your_cost' => round((float) $p->reseller_price, 2), 'suggested_price' => $p->suggested_selling_price !== null ? round((float) $p->suggested_selling_price, 2) : null,
+                    'min_selling_price' => round((float) $p->reseller_price + $packaging, 2), 'total_stock' => $stock,
+                    'in_stock' => $vs ? $stock > 0 : true, 'variants' => $vs];
+            }
+        }
+        $out = [];
+        foreach ($ids as $id) { $out[] = $data[$id] ?? ['product_id' => $id, 'available' => false]; }
+        return $out;
+    }
 }

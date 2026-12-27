@@ -83,11 +83,22 @@ final class Webhooks
         }
     }
 
-    /** Find changed orders for every active webhook and queue events. */
+    public const PRODUCT_EVENTS = ['product.created', 'product.updated', 'product.removed', 'inventory.updated'];
+    public const ORDER_EVENTS = ['order.created', 'order.updated', 'order.note_added'];
+
+    /** Find catalogue and order changes and queue events for every active webhook. */
     public static function scan(): int
     {
         $queued = 0;
-        foreach (DB::table('reseller_webhooks')->where('is_active', true)->get() as $hook) {
+        $hooks = DB::table('reseller_webhooks')->where('is_active', true)->get();
+        // Keep the delivery log small: 30 days is plenty for the panel and for support.
+        DB::table('reseller_webhook_deliveries')->whereIn('status', ['sent', 'failed'])->where('created_at', '<', now()->subDays(30)->format('Y-m-d H:i:s'))->limit(1000)->delete();
+        // Always runs (keeps `updated_since` exact for polling integrations), even with no webhooks.
+        $changes = ProductWatch::scan();
+        if (! $changes['baseline']) {
+            foreach ($hooks as $hook) { $queued += self::queueProductChanges($hook->reseller_id, $changes); }
+        }
+        foreach ($hooks as $hook) {
             $orders = self::recentOrders($hook->reseller_id)->get()->map(fn ($o) => (array) $o)->all();
             if (! $orders) { continue; }
             $state = DB::table('reseller_webhook_state')->whereIn('order_id', array_column($orders, 'id'))->get()->keyBy('order_id');
@@ -107,13 +118,73 @@ final class Webhooks
         return $queued;
     }
 
-    public static function queue(string $resellerId, string $event, ?array $order, ?array $data = null): string
+    /**
+     * Queue product events for one reseller. Not-yet-sent events for the same product are not duplicated:
+     * every payload is built from the current state when it is sent, so one pending event is enough.
+     */
+    public static function queueProductChanges(string $resellerId, array $changes): int
+    {
+        $n = 0;
+        $pending = DB::table('reseller_webhook_deliveries')->where('reseller_id', $resellerId)->where('status', 'pending')->where('attempts', 0)
+            ->whereIn('event', self::PRODUCT_EVENTS)->get(['id', 'event', 'product_id', 'ref_ids']);
+        $has = fn (string $ev, string $pid) => $pending->contains(fn ($d) => $d->event === $ev && $d->product_id === $pid);
+        foreach (['created' => 'product.created', 'updated' => 'product.updated', 'removed' => 'product.removed'] as $k => $ev) {
+            foreach ($changes[$k] as $pid) {
+                if ($has($ev, $pid)) { continue; }
+                self::queue($resellerId, $ev, null, null, ['product_id' => $pid]);
+                $n++;
+            }
+        }
+        // Stock/price changes travel together in one inventory.updated event (one request, up to 500 products).
+        $inv = array_values(array_unique(array_merge($changes['inventory'], $changes['created'])));
+        if ($inv) {
+            $open = $pending->first(fn ($d) => $d->event === 'inventory.updated' && count(json_decode((string) $d->ref_ids, true) ?: []) < 500);
+            if ($open) {
+                $ids = array_values(array_unique(array_merge(json_decode((string) $open->ref_ids, true) ?: [], $inv)));
+                DB::table('reseller_webhook_deliveries')->where('id', $open->id)->update(['ref_ids' => json_encode(array_slice($ids, 0, 500))]);
+                $inv = array_slice($ids, 500);
+            }
+            foreach (array_chunk($inv, 500) as $chunk) {
+                self::queue($resellerId, 'inventory.updated', null, null, ['ref_ids' => $chunk]);
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    public static function queue(string $resellerId, string $event, ?array $order, ?array $data = null, array $refs = []): string
     {
         $id = (string) Str::uuid();
-        $payload = ['id' => $id, 'event' => $event, 'created_at' => gmdate('Y-m-d\TH:i:s\Z'), 'data' => $data ?? ['order' => Orders::present([$order])[0]]];
         DB::table('reseller_webhook_deliveries')->insert(['id' => $id, 'reseller_id' => $resellerId, 'event' => $event, 'order_id' => $order['id'] ?? null,
-            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION), 'status' => 'pending', 'next_attempt_at' => now()]);
+            'product_id' => $refs['product_id'] ?? null, 'ref_ids' => isset($refs['ref_ids']) ? json_encode(array_values($refs['ref_ids'])) : null,
+            'payload' => $data !== null ? json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '', 'status' => 'pending', 'next_attempt_at' => now()]);
         return $id;
+    }
+
+    /**
+     * The body for a delivery, built from the CURRENT state at send time — so a late retry can never
+     * overwrite newer stock, price or status on the receiver with old values.
+     * @return array{0: string, 1: string} [event, json body]
+     */
+    public static function body(object $d): array
+    {
+        $event = $d->event;
+        $data = null;
+        if (str_starts_with($event, 'order.') && $d->order_id) {
+            $o = DB::table('orders')->where('id', $d->order_id)->first();
+            $data = $o ? ['order' => Orders::present([(array) $o])[0]] : null;
+        } elseif ($event === 'product.created' || $event === 'product.updated') {
+            $row = Catalog::base()->where('p.id', $d->product_id)->first(Catalog::columns());
+            if ($row) { $data = ['product' => Catalog::present(collect([$row]))[0]]; }
+            else { $event = 'product.removed'; $data = ['product_id' => $d->product_id]; } // no longer offered by now
+        } elseif ($event === 'product.removed') {
+            $data = ['product_id' => $d->product_id];
+            if (Catalog::base()->where('p.id', $d->product_id)->exists()) { $event = 'inventory.updated'; $data = ['items' => Catalog::inventory([$d->product_id])]; } // offered again since
+        } elseif ($event === 'inventory.updated') {
+            $data = ['items' => Catalog::inventory(json_decode((string) $d->ref_ids, true) ?: [])];
+        }
+        $data ??= json_decode((string) $d->payload, true) ?: [];
+        return [$event, json_encode(['id' => $d->id, 'event' => $event, 'created_at' => gmdate('Y-m-d\TH:i:s\Z'), 'data' => $data], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION)];
     }
 
     public static function sign(string $secret, int $ts, string $body): string
@@ -122,9 +193,10 @@ final class Webhooks
     }
 
     /** Send due deliveries (oldest first, per reseller in order). */
-    public static function deliver(int $limit = 50): int
+    public static function deliver(int $limit = 200): int
     {
         $sent = 0;
+        $down = []; // a receiver that just failed is not called again in this run (avoids many 10 s timeouts)
         $due = DB::table('reseller_webhook_deliveries')->where('status', 'pending')->where('next_attempt_at', '<=', now())->orderBy('created_at')->limit($limit)->get();
         $hooks = DB::table('reseller_webhooks')->whereIn('reseller_id', $due->pluck('reseller_id')->unique()->all())->get()->keyBy('reseller_id');
         foreach ($due as $d) {
@@ -133,7 +205,8 @@ final class Webhooks
                 DB::table('reseller_webhook_deliveries')->where('id', $d->id)->update(['status' => 'failed', 'response_excerpt' => 'Webhook is turned off']);
                 continue;
             }
-            if (self::attempt($hook, $d)) { $sent++; }
+            if (isset($down[$d->reseller_id])) { continue; }
+            if (self::attempt($hook, $d)) { $sent++; } else { $down[$d->reseller_id] = true; }
         }
         return $sent;
     }
@@ -142,6 +215,7 @@ final class Webhooks
     public static function attempt(object $hook, object $d): bool
     {
         $ts = time();
+        [$event, $body] = self::body($d);
         $code = null; $excerpt = null;
         // Checked again at send time: the address may now point somewhere private.
         if ($bad = self::validateUrl($hook->url)) { $excerpt = $bad; }
@@ -149,10 +223,10 @@ final class Webhooks
             $res = Http::timeout(10)->connectTimeout(5)->withoutRedirecting()->withHeaders([
                 'Content-Type' => 'application/json',
                 'User-Agent' => 'AzizBazar-Webhooks/1.0',
-                'X-AzizBazar-Event' => $d->event,
+                'X-AzizBazar-Event' => $event,
                 'X-AzizBazar-Delivery' => $d->id,
-                'X-AzizBazar-Signature' => self::sign($hook->secret, $ts, $d->payload),
-            ])->withBody($d->payload, 'application/json')->post($hook->url);
+                'X-AzizBazar-Signature' => self::sign($hook->secret, $ts, $body),
+            ])->withBody($body, 'application/json')->post($hook->url);
             $code = $res->status();
             $excerpt = mb_substr(trim(strip_tags((string) $res->body())), 0, 300) ?: null;
         } catch (\Throwable $e) {
@@ -160,7 +234,7 @@ final class Webhooks
         }
         $ok = $code !== null && $code >= 200 && $code < 300;
         $attempts = (int) $d->attempts + 1;
-        $upd = ['attempts' => $attempts, 'response_code' => $code, 'response_excerpt' => $excerpt];
+        $upd = ['attempts' => $attempts, 'response_code' => $code, 'response_excerpt' => $excerpt, 'payload' => $body, 'event' => $event];
         if ($ok) {
             $upd += ['status' => 'sent', 'delivered_at' => now(), 'next_attempt_at' => null];
             DB::table('reseller_webhooks')->where('id', $hook->id)->update(['consecutive_failures' => 0]);
@@ -188,9 +262,16 @@ final class Webhooks
 
     public static function recent(string $resellerId, int $limit = 20): array
     {
-        return DB::table('reseller_webhook_deliveries as d')->leftJoin('orders as o', 'o.id', '=', 'd.order_id')->where('d.reseller_id', $resellerId)
-            ->orderByDesc('d.created_at')->limit($limit)->get(['d.id', 'd.event', 'd.status', 'd.attempts', 'd.response_code', 'd.response_excerpt', 'd.created_at', 'd.delivered_at', 'd.next_attempt_at', 'o.order_number'])
-            ->map(fn ($r) => (array) $r)->all();
+        return DB::table('reseller_webhook_deliveries as d')->leftJoin('orders as o', 'o.id', '=', 'd.order_id')->leftJoin('products as p', 'p.id', '=', 'd.product_id')
+            ->where('d.reseller_id', $resellerId)->orderByDesc('d.created_at')->limit($limit)
+            ->get(['d.id', 'd.event', 'd.status', 'd.attempts', 'd.response_code', 'd.response_excerpt', 'd.created_at', 'd.delivered_at', 'd.next_attempt_at', 'o.order_number', 'p.name_en as product_name', 'd.ref_ids'])
+            ->map(function ($r) {
+                $a = (array) $r;
+                $n = $a['ref_ids'] ? count(json_decode($a['ref_ids'], true) ?: []) : 0;
+                unset($a['ref_ids']);
+                $a['subject'] = $a['order_number'] ?? $a['product_name'] ?? ($n ? $n . ' product' . ($n === 1 ? '' : 's') : null);
+                return $a;
+            })->all();
     }
 
     /** Resend a failed delivery now. */

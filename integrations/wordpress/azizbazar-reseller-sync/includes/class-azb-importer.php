@@ -40,7 +40,7 @@ class AZB_Importer {
 	 * @param array $p API product object
 	 * @return array{id:int, created:bool}|WP_Error
 	 */
-	public static function import( array $p, $is_sync = false ) {
+	public static function import( array $p, $is_sync = false, $auto_new = false ) {
 		try {
 			$existing = self::find_product( $p['id'] );
 			$variable = ! empty( $p['has_variants'] );
@@ -55,7 +55,7 @@ class AZB_Importer {
 			$created = empty( $product );
 			if ( $created ) {
 				$product = $variable ? new WC_Product_Variable() : new WC_Product_Simple();
-				$product->set_status( AZB_Settings::get( 'default_status' ) );
+				$product->set_status( $auto_new && 'draft' === AZB_Settings::get( 'auto_import' ) ? 'draft' : AZB_Settings::get( 'default_status' ) );
 			}
 
 			if ( $created || ! $is_sync || 'yes' === AZB_Settings::get( 'update_content' ) ) {

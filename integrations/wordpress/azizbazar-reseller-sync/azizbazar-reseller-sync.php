@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       Aziz Bazar Reseller Sync
  * Plugin URI:        https://azizbazar.com/developers#wordpress
- * Description:       Import Aziz Bazar reseller products into WooCommerce in one click, keep stock and prices in sync, and send your orders to Aziz Bazar for delivery.
- * Version:           1.0.0
+ * Description:       Import Aziz Bazar reseller products into WooCommerce in one click, keep stock, prices and new products in sync instantly, and send your orders to Aziz Bazar for delivery.
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Aziz Bazar
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'AZB_VERSION', '1.0.0' );
+define( 'AZB_VERSION', '1.1.0' );
 define( 'AZB_FILE', __FILE__ );
 define( 'AZB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AZB_URL', plugin_dir_url( __FILE__ ) );
@@ -32,6 +32,7 @@ require_once AZB_DIR . 'includes/class-azb-settings.php';
 require_once AZB_DIR . 'includes/class-azb-importer.php';
 require_once AZB_DIR . 'includes/class-azb-sync.php';
 require_once AZB_DIR . 'includes/class-azb-orders.php';
+require_once AZB_DIR . 'includes/class-azb-checkout.php';
 require_once AZB_DIR . 'includes/class-azb-admin.php';
 
 // WooCommerce High-Performance Order Storage compatibility.
@@ -59,6 +60,7 @@ add_action(
 		}
 		AZB_Sync::init();
 		AZB_Orders::init();
+		AZB_Checkout::init();
 		AZB_Admin::init();
 	}
 );

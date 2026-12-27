@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
-/** Staff write what the customer said; Lovable AI summarizes verification concerns (hold vs confirm). */
+/** Staff write what the customer said; the AI summarizes verification concerns (hold vs confirm). */
 const OrderAiReview = ({ orderId }: { orderId: string }) => {
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);

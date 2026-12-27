@@ -190,10 +190,10 @@ export function initMetaPixel(pixelId: string, advancedMatchingData?: Record<str
   window.fbq('set', 'autoConfig', false, pixelId);
   window.fbq('consent', 'grant');
   const matchData = matchingAllowed() ? advancedMatchingData || {} : {};
-  window.fbq('init', pixelId, matchData, { agent: 'lovable' });
+  window.fbq('init', pixelId, matchData);
   // Every later fbq('track') goes to all initialised Pixels, with the same eventID, so each deduplicates on its own.
   extraPixelIds = extraIds.filter((id) => /^\d{5,30}$/.test(id) && id !== pixelId).slice(0, 5);
-  for (const id of extraPixelIds) window.fbq('init', id, matchData, { agent: 'lovable' });
+  for (const id of extraPixelIds) window.fbq('init', id, matchData);
   hasBrowserMatching = Object.keys(matchData).length > 0;
   pixelInitialized = true;
 }
@@ -217,8 +217,8 @@ export async function updateAdvancedMatching(userData: TrackEventOptions['userDa
   }
   if (!Object.keys(matchData).length) return;
   if (window.fbq && _config?.pixel_id && matchingAllowed()) {
-    window.fbq('init', _config.pixel_id, matchData, { agent: 'lovable' });
-    for (const id of extraPixelIds) window.fbq('init', id, matchData, { agent: 'lovable' });
+    window.fbq('init', _config.pixel_id, matchData);
+    for (const id of extraPixelIds) window.fbq('init', id, matchData);
     hasBrowserMatching = true;
   }
 }

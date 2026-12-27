@@ -152,7 +152,12 @@ class ResellerApiV1Controller extends Controller
         return $this->guard($r, function () use ($r) {
             [$page, $per] = self::page($r);
             $q = Catalog::base();
-            if ($since = self::since($r)) { $q->where(fn ($w) => $w->where('p.updated_at', '>', $since)->orWhere('prp.updated_at', '>', $since)); }
+            if ($since = self::since($r)) {
+                // reseller_product_state records every content/stock/price change (see ProductWatch), incl. ones that do not touch products.updated_at.
+                $q->where(fn ($w) => $w->where('p.updated_at', '>', $since)->orWhere('prp.updated_at', '>', $since)
+                    ->orWhereExists(fn ($e) => $e->from('reseller_product_state as st')->whereColumn('st.product_id', 'p.id')
+                        ->where(fn ($x) => $x->where('st.content_changed_at', '>', $since)->orWhere('st.inv_changed_at', '>', $since))));
+            }
             if ($cat = trim((string) $r->query('category'))) {
                 $q->whereExists(fn ($e) => $e->from('product_categories as pc')->join('categories as c', 'c.id', '=', 'pc.category_id')->whereColumn('pc.product_id', 'p.id')
                     ->where(fn ($w) => $w->where('c.id', $cat)->orWhere('c.slug', $cat)->orWhere('c.parent_id', $cat)));
@@ -181,28 +186,21 @@ class ResellerApiV1Controller extends Controller
         });
     }
 
-    /** Light stock/price feed. With ids: every id gets an answer, unavailable ones as available:false (so shops can hide them). */
+    /**
+     * Light stock/price feed. With ids: every id gets an answer, unavailable ones as available:false (so shops
+     * can hide them). With updated_since: every product whose stock or price changed, or that was added or
+     * removed, after that time.
+     */
     public function inventory(Request $r): Response
     {
         return $this->guard($r, function () use ($r) {
             $ids = array_values(array_unique(array_slice(array_filter(array_map('trim', explode(',', (string) $r->query('ids')))), 0, 100)));
             $since = self::since($r);
             if (! $ids && ! $since) { return $this->error(422, 'validation_failed', 'Send ids (comma separated, up to 100) or updated_since.'); }
-            $q = Catalog::base();
-            $ids ? $q->whereIn('p.id', $ids) : $q->where(fn ($w) => $w->where('p.updated_at', '>', $since)->orWhere('prp.updated_at', '>', $since));
-            $rows = $q->limit(500)->get(['p.id', 'p.price', 'p.compare_price', 'prp.reseller_price', 'prp.suggested_selling_price']);
-            $vars = Catalog::variants($rows->pluck('id')->all());
-            $packaging = Catalog::packaging();
-            $data = [];
-            foreach ($rows as $p) {
-                $vs = array_map(fn ($v) => ['id' => $v['id'], 'stock' => $v['stock'], 'in_stock' => $v['in_stock']], $vars[$p->id] ?? []);
-                $data[$p->id] = ['product_id' => $p->id, 'available' => true, 'retail_price' => round((float) $p->price, 2), 'compare_price' => $p->compare_price !== null ? round((float) $p->compare_price, 2) : null,
-                    'your_cost' => round((float) $p->reseller_price, 2), 'suggested_price' => $p->suggested_selling_price !== null ? round((float) $p->suggested_selling_price, 2) : null,
-                    'min_selling_price' => round((float) $p->reseller_price + $packaging, 2), 'total_stock' => $vs ? array_sum(array_column($vs, 'stock')) : null,
-                    'in_stock' => $vs ? array_sum(array_column($vs, 'stock')) > 0 : true, 'variants' => $vs];
+            if (! $ids) {
+                $ids = DB::table('reseller_product_state')->where('inv_changed_at', '>', $since)->orderBy('inv_changed_at')->limit(500)->pluck('product_id')->all();
             }
-            foreach ($ids as $id) { $data[$id] ??= ['product_id' => $id, 'available' => false]; }
-            return $this->json(['data' => array_values($data), 'meta' => ['generated_at' => gmdate('Y-m-d\TH:i:s\Z')]]);
+            return $this->json(['data' => Catalog::inventory($ids), 'meta' => ['generated_at' => gmdate('Y-m-d\TH:i:s\Z')]]);
         });
     }
 
@@ -380,7 +378,7 @@ class ResellerApiV1Controller extends Controller
     {
         if (! $h) { return ['configured' => false]; }
         return ['configured' => true, 'url' => $h->url, 'active' => (bool) $h->is_active, 'consecutive_failures' => (int) $h->consecutive_failures,
-            'events' => ['order.created', 'order.updated', 'order.note_added']] + ($withSecret ? ['secret' => $h->secret] : ['secret_hint' => substr($h->secret, 0, 10) . '…']);
+            'events' => array_merge(Webhooks::PRODUCT_EVENTS, Webhooks::ORDER_EVENTS)] + ($withSecret ? ['secret' => $h->secret] : ['secret_hint' => substr($h->secret, 0, 10) . '…']);
     }
 
     public function webhook(Request $r): Response

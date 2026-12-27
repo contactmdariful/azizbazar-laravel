@@ -35,7 +35,7 @@ it('passes normalized plain matching values as the third init argument only afte
   window.fbq = Object.assign(vi.fn(), { queue: [] }); accept(true);
   setMetaConfig({ pixel_id: '829369460019364', browser_pixel_enabled: true, server_capi_enabled: true, debug_enabled: false });
   await updateAdvancedMatching({ em: ' Customer@Example.com ', ph: '01712345678' });
-  expect(window.fbq).toHaveBeenCalledWith('init', '829369460019364', { country: 'bd', em: 'customer@example.com', ph: '8801712345678' }, { agent: 'lovable' });
+  expect(window.fbq).toHaveBeenCalledWith('init', '829369460019364', { country: 'bd', em: 'customer@example.com', ph: '8801712345678' });
   expect(localStorage.getItem('meta_adv_match')).toBeNull();
 });
 

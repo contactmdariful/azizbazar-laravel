@@ -23,6 +23,8 @@ class AZB_Settings {
 			'complete_on_delivered' => 'yes',
 			'cancel_on_cancelled'   => 'yes',
 			'default_status'  => 'publish',
+			'auto_import'     => 'publish', // new Aziz Bazar products: publish | draft | off
+			'checkout_check'  => 'yes',     // check live Aziz Bazar stock before checkout
 			'webhook_secret'  => '',
 			'webhook_url'     => '',
 		);
@@ -57,6 +59,8 @@ class AZB_Settings {
 		$out['order_mode']    = in_array( $in['order_mode'] ?? '', array( 'manual', 'auto' ), true ) ? $in['order_mode'] : 'manual';
 		$out['auto_status']   = in_array( $in['auto_status'] ?? '', array( 'processing', 'on-hold', 'completed' ), true ) ? $in['auto_status'] : 'processing';
 		$out['dhaka_rule']    = in_array( $in['dhaka_rule'] ?? '', array( 'city', 'state', 'always_outside' ), true ) ? $in['dhaka_rule'] : 'city';
+		$out['auto_import']    = in_array( $in['auto_import'] ?? '', array( 'publish', 'draft', 'off' ), true ) ? $in['auto_import'] : 'publish';
+		$out['checkout_check'] = ! empty( $in['checkout_check'] ) ? 'yes' : 'no';
 		$out['default_status'] = in_array( $in['default_status'] ?? '', array( 'publish', 'draft' ), true ) ? $in['default_status'] : 'publish';
 		return $out;
 	}

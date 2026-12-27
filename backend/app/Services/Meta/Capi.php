@@ -56,7 +56,7 @@ final class Capi
     /** @return array{ok: bool, status: int, body: mixed} */
     public static function send(array $config, array $event): array
     {
-        $body = ['data' => [$event], 'partner_agent' => 'lovable'];
+        $body = ['data' => [$event]];
         if (! empty($config['test_event_code'])) { $body['test_event_code'] = $config['test_event_code']; }
         $r = Http::timeout(20)->post("https://graph.facebook.com/v21.0/{$config['pixel_id']}/events?access_token={$config['capi_access_token']}", $body);
         // While the main Pixel is in test mode (Test Event Code set) nothing goes to the additional Pixels as a real event.
@@ -94,7 +94,7 @@ final class Capi
     {
         foreach ($targets as $t) {
             try {
-                $r = Http::timeout(8)->post("https://graph.facebook.com/v21.0/{$t['pixel']}/events?access_token={$t['token']}", ['data' => [$event], 'partner_agent' => 'lovable']);
+                $r = Http::timeout(8)->post("https://graph.facebook.com/v21.0/{$t['pixel']}/events?access_token={$t['token']}", ['data' => [$event]]);
                 if (! $r->successful()) { \Illuminate\Support\Facades\Log::warning('META_EXTRA_PIXEL', ['pixel' => $t['pixel'], 'status' => $r->status()]); }
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('META_EXTRA_PIXEL', ['pixel' => $t['pixel'], 'm' => $e->getMessage()]);

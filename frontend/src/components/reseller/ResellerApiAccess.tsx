@@ -11,7 +11,7 @@ import { callManageResellers } from '@/components/admin/ResellerEditDialog';
 import { rr, shortDate, type Go } from '@/lib/resellerSelf';
 import { Card, IconTile, PageHead } from './rui';
 
-interface Delivery { id: string; event: string; status: 'pending' | 'sent' | 'failed'; attempts: number; response_code: number | null; response_excerpt: string | null; created_at: string; order_number: string | null }
+interface Delivery { id: string; event: string; status: 'pending' | 'sent' | 'failed'; attempts: number; response_code: number | null; response_excerpt: string | null; created_at: string; order_number: string | null; subject: string | null }
 interface Overview {
   premium: boolean; base_url: string; product_count: number; api_orders: number;
   key: { prefix: string; created_at: string; last_used_at: string | null } | null;
@@ -177,7 +177,7 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
 
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5"><IconTile icon={Webhook} tone="violet" /><div><h3 className="text-lg font-extrabold">Webhook (order updates)</h3><p className="text-xs text-slate-500">We call your website when an order is created, changes status, or our team replies. The WordPress plugin sets this for you.</p></div></div>
+          <div className="flex items-center gap-2.5"><IconTile icon={Webhook} tone="violet" /><div><h3 className="text-lg font-extrabold">Webhook (instant updates)</h3><p className="text-xs text-slate-500">We call your website within about a minute when stock or a price changes, a product is added or removed, or one of your orders changes. The WordPress plugin sets this for you.</p></div></div>
           {ov.webhook && <label className="flex items-center gap-2 text-sm font-semibold"><Switch checked={ov.webhook.active} disabled={saveHook.isPending} onCheckedChange={(v) => saveHook.mutate({ active: v })} />{ov.webhook.active ? 'On' : 'Off'}</label>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -193,11 +193,11 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
         {ov.webhook && ov.webhook.consecutive_failures >= 3 && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">Your website has not accepted the last {ov.webhook.consecutive_failures} calls. Check the address and that it answers with status 200.</p>}
         {ov.deliveries.length > 0 && <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="text-xs font-bold uppercase text-slate-500"><tr><th scope="col" className="py-2">Time</th><th scope="col">Event</th><th scope="col">Order</th><th scope="col">Result</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <thead className="text-xs font-bold uppercase text-slate-500"><tr><th scope="col" className="py-2">Time</th><th scope="col">Event</th><th scope="col">About</th><th scope="col">Result</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{ov.deliveries.map((d) => <tr key={d.id} className="border-t">
               <td className="py-2 text-slate-600">{shortDate(d.created_at, true)}</td>
               <td className="font-mono text-xs">{d.event}</td>
-              <td>{d.order_number ?? '—'}</td>
+              <td className="max-w-[200px] truncate">{d.subject ?? '—'}</td>
               <td><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_CHIP[d.status]}`}>{d.status}</span> <span className="text-xs text-slate-500">{d.response_code ? `HTTP ${d.response_code}` : ''}{d.attempts > 1 ? ` · ${d.attempts} tries` : ''}</span>{d.status === 'failed' && d.response_excerpt && <p className="max-w-[320px] truncate text-xs text-red-700" title={d.response_excerpt}>{d.response_excerpt}</p>}</td>
               <td className="text-right">{d.status === 'failed' && d.event !== 'ping' && <Button size="sm" variant="ghost" onClick={() => retry.mutate(d.id)}>Send again</Button>}</td>
             </tr>)}</tbody>

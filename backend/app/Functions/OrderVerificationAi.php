@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Port of order-verification-ai. The old one used Lovable's AI gateway (LOVABLE_API_KEY). Here any OpenAI-compatible
+ * Port of order-verification-ai. Any OpenAI-compatible
  * endpoint works: set AI_API_KEY (and optionally AI_BASE_URL, AI_MODEL) in .env. Without a key it answers "AI is not configured".
  */
 final class OrderVerificationAi

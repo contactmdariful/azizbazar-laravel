@@ -261,9 +261,19 @@ if (empty($sig['v1']) || !hash_equals($expected, $sig['v1']) || abs(time() - (in
 $event = json_decode($body, true);
 if (already_processed($event['id'])) { http_response_code(200); exit; } // retries reuse the same id
 
-if (in_array($event['event'], ['order.created', 'order.updated', 'order.note_added'], true)) {
-    $o = $event['data']['order'];
-    update_my_order($o['external_id'], $o['stage'], $o['courier']['tracking_code']);
+switch ($event['event']) {
+    case 'inventory.updated':
+        foreach ($event['data']['items'] as $item) {
+            $item['available'] ? update_my_stock_and_price($item) : hide_my_product($item['product_id']);
+        }
+        break;
+    case 'product.created': import_product($event['data']['product']); break;
+    case 'product.updated': update_product_details($event['data']['product']); break;
+    case 'product.removed': hide_my_product($event['data']['product_id']); break;
+    case 'order.created': case 'order.updated': case 'order.note_added':
+        $o = $event['data']['order'];
+        update_my_order($o['external_id'], $o['stage'], $o['courier']['tracking_code']);
+        break;
 }
 http_response_code(200);`,
   js: `// Express — use the raw body for the signature
@@ -283,7 +293,11 @@ app.post('/azizbazar-webhook', express.raw({ type: 'application/json' }), (req, 
 
   const event = JSON.parse(req.body);
   // event.id is unique per delivery — ignore ids you already handled
-  if (event.event.startsWith('order.')) updateMyOrder(event.data.order);
+  if (event.event === 'inventory.updated') event.data.items.forEach(applyStockAndPrice);
+  else if (event.event === 'product.created') importProduct(event.data.product);
+  else if (event.event === 'product.updated') updateProduct(event.data.product);
+  else if (event.event === 'product.removed') hideProduct(event.data.product_id);
+  else if (event.event.startsWith('order.')) updateMyOrder(event.data.order);
   res.sendStatus(200);
 });`,
 };
@@ -335,7 +349,7 @@ const DeveloperDocs = () => {
           <P>The Reseller API lets an Aziz Bazar reseller run their own online shop — custom-built, WordPress/WooCommerce, Shopify or anything else — on top of the Aziz Bazar catalogue. With one integration you can:</P>
           <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
             <li><strong>Import every reseller product</strong> with title, description, photos, category, variants (size / colour), stock and prices.</li>
-            <li><strong>Keep stock and prices in sync</strong> automatically, and hide products that are no longer offered.</li>
+            <li><strong>Stay in sync instantly:</strong> webhooks tell your shop within about a minute when stock or a price changes, a product sells out, a new product is added or one is removed.</li>
             <li><strong>Send your customers' orders</strong> to Aziz Bazar, which packs and delivers them under the same rules as orders placed in the reseller panel.</li>
             <li><strong>Get order updates</strong> (confirmed, shipped, delivered, returned, tracking code) by webhook or by polling.</li>
           </ul>
@@ -396,11 +410,13 @@ const DeveloperDocs = () => {
           <P>Each key may make <strong>300 requests per minute</strong>. Responses include <C>X-RateLimit-Limit</C> and <C>X-RateLimit-Remaining</C>. Above the limit you get <C>429</C> with a <C>Retry-After</C> header (seconds). Fetch 100 products per page and use <C>/inventory</C> for stock checks to stay well inside the limit.</P>
 
           <H2 id="sync">Syncing a shop (recommended pattern)</H2>
+          <P>Stock is the part that must never be wrong: if Aziz Bazar sells the last unit, your shop must stop selling it. Use all three layers below.</P>
           <ol className="my-3 list-decimal space-y-2 pl-6 text-slate-700">
             <li><strong>First import:</strong> page through <C>GET /products?per_page=100</C> until <C>has_more</C> is false. Store each product's <C>id</C> (and each variant's <C>id</C>) next to the product you create in your shop.</li>
-            <li><strong>Stock &amp; price sync</strong> (every 15–60 minutes): send your stored ids to <C>GET /inventory?ids=…</C> in batches of 100. Update stock; if <C>available</C> is <C>false</C>, hide or unpublish the product.</li>
-            <li><strong>Content updates</strong> (daily): <C>GET /products?updated_since=&lt;last run&gt;</C> returns products whose title, description, photos or prices changed.</li>
-            <li><strong>Orders:</strong> when your customer orders, <C>POST /orders</C> with your own order id as <C>external_id</C>. Then follow it by webhook (best) or by polling <C>GET /orders?updated_since=…</C>.</li>
+            <li><strong>Instant updates by <a className="underline" href="#webhooks">webhook</a>:</strong> <C>inventory.updated</C> (stock or price changed, sold out, restocked), <C>product.created</C> (new product — import it), <C>product.updated</C> (title, photos, description, sizes changed), <C>product.removed</C> (hide it). They arrive within about a minute.</li>
+            <li><strong>Safety-net sync</strong> (every 15–60 minutes, or when you cannot receive webhooks): <C>GET /inventory?updated_since=&lt;last run&gt;</C> returns every product whose stock or price changed, or that was added or removed; or send all your stored ids to <C>GET /inventory?ids=…</C> in batches of 100. <C>GET /products?updated_since=…</C> returns products whose content changed.</li>
+            <li><strong>Check before you accept an order:</strong> at checkout, call <C>GET /inventory?ids=…</C> for the products in the cart and refuse quantities above <C>stock</C>. This closes the last minute between a sale on Aziz Bazar and the webhook.</li>
+            <li><strong>Orders:</strong> when your customer orders, <C>POST /orders</C> with your own order id as <C>external_id</C>. If stock ran out in the meantime you get <C>422 out_of_stock</C> and nothing is charged. Follow the order by webhook or by polling <C>GET /orders?updated_since=…</C>.</li>
           </ol>
           <Note>Products without variants do not track stock (<C>total_stock</C> is <C>null</C> and <C>in_stock</C> is <C>true</C>); Aziz Bazar confirms availability when it calls to confirm the order.</Note>
 
@@ -523,7 +539,35 @@ const DeveloperDocs = () => {
           <P>Map stages to your shop's statuses, e.g. WooCommerce: <C>delivered</C> → Completed, <C>cancelled</C>/<C>returned</C> → Cancelled, everything else → Processing.</P>
 
           <H2 id="webhooks">Webhooks</H2>
-          <P>Set an <strong>https</strong> URL in the panel (or <C>PUT /webhook</C> with <C>{'{ "url": "https://…" }'}</C>). Aziz Bazar then POSTs an event within about a minute whenever one of your orders is created, changes (status, courier, tracking, return, profit) or receives a team reply.</P>
+          <P>Set an <strong>https</strong> URL in the panel (or <C>PUT /webhook</C> with <C>{'{ "url": "https://…" }'}</C>). Aziz Bazar checks for changes every minute and POSTs an event to that URL for catalogue changes and for changes to your orders.</P>
+          <Params title="Events" rows={[
+            ['inventory.updated', 'items[]', <>Stock or price changed for one or more products (sold out, restocked, new price, new product). <C>items</C> has the same shape as <a className="underline" href="#get-inventory">/inventory</a>, up to 500 per event; <C>available: false</C> means hide it.</>],
+            ['product.created', 'product', 'A product was added to the reseller list (or offered again). Import it if you want all products.'],
+            ['product.updated', 'product', 'Title, description, photos, categories or sizes/colours changed.'],
+            ['product.removed', 'product_id', 'No longer offered to resellers. Hide or unpublish it.'],
+            ['order.created', 'order', 'An order of yours was created (by the API, the panel or a landing page).'],
+            ['order.updated', 'order', 'Status, stage, courier, tracking, return or profit changed.'],
+            ['order.note_added', 'order', 'The Aziz Bazar team replied on the order.'],
+            ['ping', 'message', 'Test from the panel or POST /webhook/test.'],
+          ]} />
+          <Code lang="json">{`POST https://yourshop.com/azizbazar-webhook
+X-AzizBazar-Event: inventory.updated
+X-AzizBazar-Delivery: 9a41d3c2-…
+X-AzizBazar-Signature: t=1766903000,v1=1f0e9b…
+
+{
+  "id": "9a41d3c2-…",
+  "event": "inventory.updated",
+  "created_at": "2026-12-28T07:03:20Z",
+  "data": {
+    "items": [
+      { "product_id": "9b2f…", "available": true, "your_cost": 500, "suggested_price": 750, "min_selling_price": 510,
+        "retail_price": 800, "compare_price": 1000, "total_stock": 3, "in_stock": true,
+        "variants": [ { "id": "4c1d…", "stock": 3, "in_stock": true }, { "id": "8e7f…", "stock": 0, "in_stock": false } ] },
+      { "product_id": "71aa…", "available": false }
+    ]
+  }
+}`}</Code>
           <Code lang="json">{`POST https://yourshop.com/azizbazar-webhook
 X-AzizBazar-Event: order.updated
 X-AzizBazar-Delivery: 5f0c2b9e-…
@@ -538,7 +582,8 @@ X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
           <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
             <li>Events: <C>order.created</C>, <C>order.updated</C>, <C>order.note_added</C>, and <C>ping</C> (the panel's test button / <C>POST /webhook/test</C>).</li>
             <li>Answer with any <C>2xx</C> within 10 seconds. Otherwise we retry after 1, 5, 30, 120 and 360 minutes; the panel shows every delivery and lets you resend failed ones.</li>
-            <li>The same delivery can arrive more than once — use <C>id</C> to ignore repeats. Events may arrive out of order; trust the order object's <C>updated_at</C>.</li>
+            <li>The same delivery can arrive more than once — use <C>id</C> to ignore repeats.</li>
+            <li>Every payload is built <strong>when it is sent</strong> and carries the current state (stock, price, status), not a list of changes. A late retry therefore never brings back an old stock figure — just apply what you receive.</li>
             <li>Verify <C>X-AzizBazar-Signature</C>: HMAC-SHA256 of <C>{'"<t>.<raw body>"'}</C> with your signing secret (<C>whsec_…</C>, in the panel), compared in constant time; reject timestamps older than 10 minutes.</li>
           </ul>
           <Tabs items={[{ label: 'PHP', code: verify.php }, { label: 'Node.js', code: verify.js }]} />
@@ -549,7 +594,8 @@ X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
             <li>WordPress admin → Plugins → Add New → Upload Plugin → choose <C>azizbazar-reseller-sync.zip</C> → Activate (WooCommerce must be active).</li>
             <li>WooCommerce → <strong>Aziz Bazar</strong> → Settings: paste your API key → <strong>Test connection</strong>. Choose how your prices are set (suggested, shop price, cost + %, cost + fixed).</li>
             <li>Import tab: search or filter, tick products (or <strong>Select all</strong>) → <strong>Import</strong>. Photos go into your Media Library; sizes/colours become variations.</li>
-            <li>Stock and prices sync automatically (hourly by default) and products we stop offering are set to draft.</li>
+            <li>Stock, prices, new products and removed products update <strong>instantly</strong> by webhook (HTTPS sites), with a scheduled full sync as a safety net. New Aziz Bazar products are added automatically (or as drafts, or not at all — your choice). Products we stop offering are set to draft and published again if they come back.</li>
+            <li>A live stock check in the cart and at checkout stops customers from ordering what Aziz Bazar has just sold out.</li>
             <li>Orders: open a WooCommerce order and press <strong>Send to Aziz Bazar</strong>, or turn on automatic sending for Processing orders. The Aziz Bazar order number, status and tracking code appear on the order, and delivered orders are marked Completed.</li>
           </ol>
           <P>Requirements: WordPress 6.0+, WooCommerce 7.0+, PHP 7.4+, HTTPS. Compatible with WooCommerce High-Performance Order Storage.</P>
@@ -559,6 +605,7 @@ X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
 
           <H2 id="changelog">Changelog</H2>
           <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li><strong>v1.1 — 28 Dec 2026:</strong> product webhooks (<C>inventory.updated</C>, <C>product.created</C>, <C>product.updated</C>, <C>product.removed</C>); webhook payloads always carry the current state; <C>updated_since</C> now also covers stock changes and removed products. WordPress plugin 1.1.</li>
             <li><strong>v1.0 — 28 Dec 2026:</strong> products, inventory, categories, shipping, orders (idempotent), order notes, webhooks, Shopify/WooCommerce export, OpenAPI spec. The older <C>/api/reseller-products/v1</C> endpoint keeps working.</li>
           </ul>
           <p className="mt-12 border-t pt-6 text-sm text-slate-500">Questions? Contact Aziz Bazar from the reseller panel → Support, and include the <C>X-Request-Id</C> of the request.</p>

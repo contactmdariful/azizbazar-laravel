@@ -16,7 +16,7 @@ const DynamicFavicon = () => {
   
   useEffect(() => {
     const extendedInfo = siteInfo as ExtendedSiteInfo | undefined;
-    const faviconUrl = extendedInfo?.favicon_url || '/favicon.png';
+    const faviconUrl = extendedInfo?.favicon_url || '/favicon.ico';
     
     let link: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
     

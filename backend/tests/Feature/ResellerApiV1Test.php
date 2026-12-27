@@ -275,4 +275,46 @@ class ResellerApiV1Test extends TestCase
         DB::table('orders')->where('id', $o['id'])->update(['status' => 'shipped']);
         $this->assertSame('in_transit', $this->api('GET', '/orders/' . $o['id'])->json('data.stage'));
     }
+
+    public function test_product_changes_reach_websites_by_webhook_with_current_state(): void
+    {
+        $this->api('PUT', '/webhook', ['url' => 'https://shop.example.com/hook'])->assertOk();
+        $this->assertSame(0, Webhooks::scan()); // first run only records the catalogue
+        $sent = [];
+        Http::fake(function ($req) use (&$sent) { $sent[] = json_decode($req->body(), true) + ['_event' => $req->header('X-AzizBazar-Event')[0]]; return Http::response('ok', 200); });
+
+        // Stock sold elsewhere + a price change → one inventory.updated with both products.
+        DB::table('product_variants')->where('id', $this->vM)->update(['stock' => 1]);
+        DB::table('product_reseller_prices')->where('product_id', $this->mug)->update(['reseller_price' => 130]);
+        // A new reseller product, and one removed from the reseller list.
+        $new = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $new, 'name_en' => 'New Bottle', 'slug' => 'new-bottle', 'price' => 300, 'is_active' => 1]);
+        DB::table('product_reseller_prices')->insert(['product_id' => $new, 'reseller_price' => 150, 'suggested_selling_price' => 250]);
+        DB::table('products')->where('id', $this->shirt)->update(['name_en' => 'Cotton Shirt (new fit)']);
+        $this->assertGreaterThanOrEqual(3, Webhooks::scan());
+        // Nothing changed → nothing new; a second scan does not duplicate pending events.
+        DB::table('product_variants')->where('id', $this->vM)->update(['stock' => 0]); // changes again before sending
+        Webhooks::scan();
+        $this->assertSame(1, DB::table('reseller_webhook_deliveries')->where('event', 'inventory.updated')->where('status', 'pending')->count());
+        Webhooks::deliver();
+
+        $by = collect($sent)->groupBy('_event');
+        $inv = collect($by['inventory.updated'][0]['data']['items'])->keyBy('product_id');
+        $this->assertSame(0, $inv[$this->shirt]['total_stock']);            // the latest stock, not the value at detection time
+        $this->assertFalse($inv[$this->shirt]['in_stock']);
+        $this->assertEquals(130, $inv[$this->mug]['your_cost']);
+        $this->assertTrue($inv[$new]['available']);
+        $this->assertSame('New Bottle', $by['product.created'][0]['data']['product']['name']);
+        $this->assertSame('Cotton Shirt (new fit)', $by['product.updated'][0]['data']['product']['name']);
+
+        DB::table('product_reseller_prices')->where('product_id', $this->mug)->delete();
+        Webhooks::scan(); Webhooks::deliver();
+        $this->assertSame($this->mug, collect($sent)->firstWhere('_event', 'product.removed')['data']['product_id']);
+
+        // Polling integrations see the same changes through updated_since.
+        $since = now()->subMinutes(5)->toIso8601String();
+        $d = collect($this->api('GET', '/inventory?updated_since=' . urlencode($since))->json('data'))->keyBy('product_id');
+        $this->assertFalse($d[$this->mug]['available']);
+        $this->assertSame(0, $d[$this->shirt]['total_stock']);
+    }
 }

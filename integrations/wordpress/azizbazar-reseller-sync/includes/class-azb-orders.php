@@ -349,8 +349,23 @@ class AZB_Orders {
 		if ( $id && get_transient( 'azb_evt_' . md5( $id ) ) ) {
 			return new WP_REST_Response( array( 'ok' => true, 'duplicate' => true ), 200 );
 		}
-		if ( isset( $event['data']['order'] ) && is_array( $event['data']['order'] ) ) {
-			self::handle_remote( $event['data']['order'] );
+		$type = isset( $event['event'] ) ? (string) $event['event'] : '';
+		$data = isset( $event['data'] ) && is_array( $event['data'] ) ? $event['data'] : array();
+		if ( isset( $data['order'] ) && is_array( $data['order'] ) ) {
+			self::handle_remote( $data['order'] );
+		} elseif ( 'inventory.updated' === $type && ! empty( $data['items'] ) ) {
+			AZB_Sync::receive_items( (array) $data['items'] );
+		} elseif ( 'product.removed' === $type && ! empty( $data['product_id'] ) ) {
+			AZB_Sync::receive_items( array( array( 'product_id' => (string) $data['product_id'], 'available' => false ) ) );
+		} elseif ( in_array( $type, array( 'product.created', 'product.updated' ), true ) && ! empty( $data['product']['id'] ) ) {
+			$pid    = (string) $data['product']['id'];
+			$linked = AZB_Importer::find_product( $pid );
+			if ( $linked ) {
+				AZB_Sync::enqueue( $pid, false );
+			} elseif ( 'product.created' === $type && 'off' !== AZB_Settings::get( 'auto_import' ) && ! AZB_Sync::is_known( $pid ) ) {
+				AZB_Sync::remember( array( $pid ) );
+				AZB_Sync::enqueue( $pid, true );
+			}
 		}
 		if ( $id ) {
 			set_transient( 'azb_evt_' . md5( $id ), 1, DAY_IN_SECONDS );

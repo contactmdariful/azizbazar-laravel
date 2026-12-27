@@ -283,7 +283,7 @@
           "Catalogue"
         ],
         "summary": "Stock and price feed for syncing",
-        "description": "Send the product ids your shop has imported (up to 100 per call). Every id gets an answer; products no longer offered to resellers come back with available=false so you can hide them.",
+        "description": "Send the product ids your shop has imported (up to 100 per call). Every id gets an answer; products no longer offered to resellers come back with available=false so you can hide them. Or send updated_since to get every product whose stock or price changed, or that was added or removed, after that time (up to 500).",
         "operationId": "getInventory",
         "parameters": [
           {
@@ -989,6 +989,26 @@
       "post": {
         "summary": "Order created / updated / team note added",
         "description": "POSTed to your webhook URL. Headers: X-AzizBazar-Event, X-AzizBazar-Delivery (unique id, use it to ignore repeats), X-AzizBazar-Signature: t=<unix time>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\" with your secret>. Answer 2xx within 10 seconds. Failed deliveries are retried after 1, 5, 30, 120 and 360 minutes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Received"
+          }
+        }
+      }
+    },
+    "productEvent": {
+      "post": {
+        "summary": "Catalogue changed: product.created / product.updated / product.removed / inventory.updated",
+        "description": "Sent within about a minute of the change. inventory.updated carries stock and prices for every product whose stock or price changed (sold out, restocked, price change, new product). product.created: a product was added to the reseller list (or offered again). product.updated: title, description, photos, categories or sizes/colours changed. product.removed: no longer offered — hide it. Payloads are built at send time, so a retried delivery never carries older data than the current state.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1784,7 +1804,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Events sent to this URL"
           },
           "secret": {
             "type": "string",
@@ -1805,6 +1826,10 @@
           "event": {
             "type": "string",
             "enum": [
+              "product.created",
+              "product.updated",
+              "product.removed",
+              "inventory.updated",
               "order.created",
               "order.updated",
               "order.note_added",
@@ -1817,9 +1842,24 @@
           },
           "data": {
             "type": "object",
+            "description": "Depends on the event. Always the CURRENT state at the moment of sending.",
             "properties": {
               "order": {
                 "$ref": "#/components/schemas/Order"
+              },
+              "product": {
+                "$ref": "#/components/schemas/Product"
+              },
+              "product_id": {
+                "type": "string",
+                "description": "product.removed"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InventoryItem"
+                },
+                "description": "inventory.updated (up to 500 products)"
               }
             }
           }

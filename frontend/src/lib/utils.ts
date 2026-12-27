@@ -10,6 +10,6 @@ export function getPublicOrigin(): string {
   const PRODUCTION_ORIGIN = 'https://azizbazar.com';
   if (typeof window === 'undefined') return PRODUCTION_ORIGIN;
   const host = window.location.hostname;
-  if (/(^|\.)(localhost|lovable\.app|lovableproject\.com)$/.test(host) || /^[\d.]+$/.test(host)) return PRODUCTION_ORIGIN;
+  if (/(^|\.)localhost$/.test(host) || /^[\d.]+$/.test(host)) return PRODUCTION_ORIGIN;
   return window.location.origin;
 }

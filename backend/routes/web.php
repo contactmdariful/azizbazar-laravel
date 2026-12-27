@@ -15,3 +15,6 @@ Route::get('/sitemap.xml', \App\Http\Controllers\SitemapController::class);
 // page, hit via deploy/web/htaccess's `^lp/` rewrite (NOT the `/api` prefix — this returns real
 // HTML, not JSON). See LandingPageSeoController for why this exists.
 Route::get('/lp/{slug}', \App\Http\Controllers\LandingPageSeoController::class)->where('slug', '[a-z0-9-]+');
+
+// The favicon saved in Settings (see FaviconController); deploy/web/htaccess sends /favicon.ico here.
+Route::get('/favicon.ico', \App\Http\Controllers\FaviconController::class);

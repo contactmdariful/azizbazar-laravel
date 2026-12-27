@@ -13,6 +13,8 @@ RewriteRule (^|/)\.(?!well-known/) - [F,L]
 # API, legacy Supabase-style storage URLs, sitemap -> Laravel
 RewriteRule ^(api|storage/v1)(/|$) index.php [L]
 RewriteRule ^sitemap\.xml$ index.php [L]
+# favicon saved in Settings → Branding (no static favicon.ico is shipped)
+RewriteRule ^favicon\.ico$ index.php [L]
 
 # Landing pages -> Laravel (server-rendered SEO tags + bootstrap data; see LandingPageSeoController).
 # Must come before the "real files" / SPA-fallback rules below, and before any /lp/ asset path

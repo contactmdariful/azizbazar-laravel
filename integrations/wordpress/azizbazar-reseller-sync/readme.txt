@@ -6,7 +6,7 @@ Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
 WC tested up to: 9.5
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,10 @@ For Aziz Bazar resellers with a Premium plan.
 
 * One-click import of every reseller product: title, description, photos (into your Media Library), categories, sizes/colours as variations, stock and your price.
 * Your price rule: Aziz Bazar suggested price, shop price, cost + %, or cost + fixed amount, with rounding. Never below the minimum Aziz Bazar accepts.
-* Automatic stock and price sync (every 15 minutes, hourly or twice a day). Products Aziz Bazar stops offering are set to draft.
+* Instant updates on HTTPS sites: stock, price, new products and removed products arrive by signed webhook within about a minute (plus a scheduled full sync as a safety net).
+* New products Aziz Bazar adds later are added to your shop automatically (publish, draft for review, or off).
+* Live stock check in the cart and at checkout, so customers cannot order what Aziz Bazar has sold out.
+* Products Aziz Bazar stops offering are set to draft, and published again if they come back.
 * Send WooCommerce orders to Aziz Bazar with one button, or automatically when an order is Processing.
 * Order status, courier, tracking code and team replies come back to the order (instantly by signed webhook on HTTPS sites, otherwise every 15 minutes). Delivered orders become Completed.
 * Compatible with WooCommerce High-Performance Order Storage.
@@ -46,6 +49,10 @@ Yes. By default the plugin only updates stock and prices; turn on "Also update t
 Settings and schedules are removed. Your products, photos and orders stay.
 
 == Changelog ==
+
+= 1.1.0 =
+* Instant product webhooks (stock, price, new, removed), automatic import of new products, live stock check at checkout, prices never left below the Aziz Bazar minimum, auto-drafted products re-published when offered again.
+
 
 = 1.0.0 =
 * First release: import, sync, order sending, webhook status updates.
