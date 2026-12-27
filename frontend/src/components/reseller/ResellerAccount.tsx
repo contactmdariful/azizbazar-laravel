@@ -11,6 +11,7 @@ import { Camera, CheckCircle2, Loader2, Mail, Phone, ShieldCheck } from 'lucide-
 import { callManageResellers } from '@/components/admin/ResellerEditDialog';
 import { useAuth } from '@/contexts/AuthContext';
 import ResellerVerificationWarning from './ResellerVerificationWarning';
+import { AppDevices } from './mobileApp';
 
 const ResellerAccount = ({ reseller }: { reseller: any }) => {
   const qc = useQueryClient();
@@ -199,6 +200,7 @@ const ResellerAccount = ({ reseller }: { reseller: any }) => {
         </Card>
       </div>
       </div>
+      <AppDevices />
     </div>
   );
 };

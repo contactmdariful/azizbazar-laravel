@@ -32,6 +32,21 @@ Route::prefix('auth')->middleware('throttle:data')->group(function () {
     Route::put('/user', [\App\Http\Controllers\AuthController::class, 'update']);
 });
 
+// AB Reseller mobile app sign-in (approved resellers only, no sign-up).
+Route::prefix('app')->controller(\App\Http\Controllers\ResellerAppController::class)->group(function () {
+    Route::middleware('throttle:60,1')->group(function () {
+        Route::post('/login', 'login');
+        Route::post('/password/code', 'passwordCode');
+        Route::post('/password/reset', 'passwordReset');
+    });
+    Route::middleware('throttle:data')->group(function () {
+        Route::post('/unlock', 'unlock');
+        Route::post('/pin', 'pin');
+        Route::post('/password', 'changePassword');
+        Route::post('/logout', 'logout');
+    });
+});
+
 Route::post('/storage/{bucket}/upload', [\App\Http\Controllers\StorageController::class, 'upload'])->middleware('throttle:120,1');
 Route::post('/storage/{bucket}/remove', [\App\Http\Controllers\StorageController::class, 'remove']);
 Route::post('/storage/{bucket}/list', [\App\Http\Controllers\StorageController::class, 'list']);

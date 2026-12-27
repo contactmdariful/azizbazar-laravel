@@ -71,6 +71,19 @@ final class Mailer
         return $out;
     }
 
+    /** 6-digit password reset code for the AB Reseller app. */
+    public function sendAppResetCode(string $email, string $code): void
+    {
+        $s = self::settings();
+        $brand = $s->from_name ?? 'Aziz Bazar';
+        if (! $s || ! $s->enabled || ! $s->smtp_host || ! $s->from_email || ! $s->send_password_reset) {
+            Log::warning('app reset code not sent: SMTP is not configured or password-reset emails are disabled');
+            return;
+        }
+        $html = self::render($brand, 'পাসওয়ার্ড রিসেট কোড', "AB Reseller অ্যাপে এই কোডটি দিন: {$code}\n\nকোডটি ১৫ মিনিট পর্যন্ত কাজ করবে। আপনি অনুরোধ না করে থাকলে এই ইমেইলটি উপেক্ষা করুন।", null, null);
+        self::send($email, "$brand - AB Reseller পাসওয়ার্ড কোড", $html, 'password_reset', $s);
+    }
+
     public function sendPasswordReset(string $email, string $link): void
     {
         $s = self::settings();

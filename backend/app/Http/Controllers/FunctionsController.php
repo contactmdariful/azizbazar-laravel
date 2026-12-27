@@ -32,6 +32,7 @@ class FunctionsController extends Controller
         'coupons' => \App\Functions\Coupons::class,
         'low-stock-notification' => \App\Functions\LowStockNotification::class,
         'check-courier-history' => \App\Functions\CheckCourierHistory::class,
+        'reseller-app' => \App\Functions\ResellerApp::class,
         'reseller-fraud-check' => \App\Functions\ResellerFraudCheck::class,
         'reseller-website-orders' => \App\Functions\ResellerWebsiteOrders::class,
         'order-verification-ai' => \App\Functions\OrderVerificationAi::class,
