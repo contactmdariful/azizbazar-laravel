@@ -3,7 +3,7 @@ import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient } from "@tanstack/react-query";
+import { createAppQueryClient } from "./lib/liveData";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { shopPersister, SHOP_CACHE_BUSTER, PERSISTED_KEYS } from "@/lib/shopCache";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -126,15 +126,8 @@ const ResellerResetPassword = lazyRetry(() => import("./pages/reseller/ResellerR
 const ResellerDashboard = lazyRetry(() => import("./pages/reseller/ResellerDashboard"));
 const ProtectedRoute = lazyRetry(() => import("./components/admin/ProtectedRoute"));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 60_000,
-      gcTime: 24 * 60 * 60 * 1000,
-      refetchOnWindowFocus: true,
-    },
-  },
-});
+// Every save refreshes what is on screen (see lib/liveData.ts) so changes show without a reload.
+const queryClient = createAppQueryClient();
 
 // Public storefront data remembered in the browser so repeat visits render instantly
 const persistOptions = {

@@ -77,7 +77,7 @@ const ResellerDashboardInner = () => {
   const { user, isLoading, signOut } = useAuth();
   const cart = useResellerCart();
   const qc = useQueryClient();
-  const { data: reseller, isLoading: rLoading } = useMyReseller();
+  const { data: reseller, isLoading: rLoading, error: rError, refetch: rRefetch } = useMyReseller();
   const [params, setParams] = useSearchParams();
   const requested = params.get('section') as ResellerSection | null;
   const section = navigation.some((item) => item.id === requested) ? requested as ResellerSection : 'overview';
@@ -96,6 +96,8 @@ const ResellerDashboardInner = () => {
 
   if (isLoading || rLoading) return <div className="flex min-h-screen items-center justify-center bg-background"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   if (!user) return <Navigate to="/reseller/login" replace />;
+  // A failed lookup (busy server / network) is not "no reseller account": offer a retry instead of the sign-up page.
+  if (rError && !reseller) return <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center"><h2 className="text-xl font-semibold">Could not load your account</h2><p className="max-w-sm text-sm text-muted-foreground">{(rError as Error).message}</p><Button onClick={() => void rRefetch()}>Try again</Button></div>;
   if (!reseller) return <Navigate to="/reseller/register" replace />;
   if (reseller.status !== 'approved') return <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4"><div className="w-full max-w-lg border bg-card p-8 text-center shadow-sm"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">{reseller.status === 'pending' ? <Clock /> : <XCircle />}</div><h1 className="text-2xl font-semibold">{reseller.status === 'pending' ? 'Application under review' : reseller.status === 'rejected' ? 'Application not approved' : 'Account suspended'}</h1><p className="mt-2 text-muted-foreground">{reseller.status === 'pending' ? 'Our team will review your application and contact you soon.' : 'Please contact support for details.'}</p>{reseller.admin_note && <p className="mt-3 text-sm">Note: {reseller.admin_note}</p>}<Button variant="outline" className="mt-6" onClick={signOut}>Sign out</Button></div></div>;
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -14,6 +14,9 @@ interface AuthContextType {
   userRoles: string[];
   permissions: string[];
   hasPermission: (permission: string) => boolean;
+  /** Set when the account's roles could not be loaded (network / busy server) — not the same as "no access". */
+  rolesError: string | null;
+  retryRoles: () => void;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
@@ -39,6 +42,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isRolesLoading, setIsRolesLoading] = useState(false);
   const [customerPhone, setCustomerPhone] = useState<string | null>(null);
+  const [rolesError, setRolesError] = useState<string | null>(null);
+  // Only the newest role check may write state: an older, slower check (e.g. for a previous session) must not
+  // overwrite the roles of the account that just signed in.
+  const roleGen = useRef(0);
 
   const isLoading = isAuthLoading || isRolesLoading;
   const isCustomer = !!user && !isAdmin && !isStaff && !isSuperAdmin;
@@ -49,85 +56,81 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [isSuperAdmin, permissions]);
 
   const resetRoles = () => {
+    roleGen.current++;
     setIsAdmin(false);
     setIsStaff(false);
     setIsSuperAdmin(false);
     setUserRoles([]);
     setPermissions([]);
     setCustomerPhone(null);
+    setRolesError(null);
     setIsRolesLoading(false);
   };
 
-  const checkUserRole = async (userId: string, userMeta?: Record<string, any>) => {
-    setIsRolesLoading(true);
-    try {
-      if (userMeta?.phone) {
-        setCustomerPhone(userMeta.phone);
-      }
-
-      const { data: roles, error } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', userId);
-
-      if (error) {
-        console.error('Error fetching user roles:', error);
-        resetRoles();
-        return;
-      }
-
-      const roleNames = roles?.map((r: any) => r.role as string) || [];
-      setUserRoles(roleNames);
-      setIsSuperAdmin(roleNames.includes('super_admin'));
-      setIsAdmin(roleNames.includes('admin') || roleNames.includes('super_admin'));
-      setIsStaff(
-        roleNames.includes('admin') || 
-        roleNames.includes('super_admin') || roleNames.includes('manager') ||
-        roleNames.includes('support') || roleNames.includes('technical')
-      );
-
-      // Fetch permissions for user's roles + user-level overrides
-      if (roleNames.includes('super_admin')) {
-        const { data: allPerms } = await supabase
-          .from('permissions')
-          .select('key')
-          .limit(500);
-        setPermissions(allPerms?.map((p: any) => p.key as string) || []);
-      } else if (roleNames.length > 0) {
-        type AppRole = "admin" | "manager" | "super_admin" | "support" | "technical";
-        const typedRoles = roleNames.filter((r): r is AppRole => 
-          ['admin','manager','super_admin','support','technical'].includes(r)
-        );
-        // Fetch role permissions and user overrides in parallel
-        const [rolePermsRes, userPermsRes] = await Promise.all([
-          supabase.from('role_permissions').select('permission_key').in('role', typedRoles),
-          supabase.from('user_permissions').select('permission_key, permission, override_type').eq('user_id', userId),
-        ]);
-        const rolePerms = new Set<string>(rolePermsRes.data?.map((rp: any) => rp.permission_key as string) || []);
-        // Apply user-level overrides: add grants, remove revokes
-        const userOverrides = userPermsRes.data || [];
-        userOverrides.forEach((uo: any) => {
-          const key = uo.permission_key || uo.permission;
-          if (uo.override_type === 'grant') rolePerms.add(key);
-          if (uo.override_type === 'revoke') rolePerms.delete(key);
-        });
-        setPermissions([...rolePerms]);
-      } else {
-        // No roles — check for user-level grants only
-        const { data: userPerms } = await supabase
-          .from('user_permissions')
-          .select('permission_key')
-          .eq('user_id', userId)
-          .eq('override_type', 'grant');
-        setPermissions(userPerms?.map((up: any) => up.permission_key as string) || []);
-      }
-    } catch (error) {
-      console.error('Error checking user role:', error);
-      resetRoles();
-    } finally {
-      setIsRolesLoading(false);
+  /** Loads roles + permissions in one go; throws when any lookup fails so nothing half-loaded is applied. */
+  const loadAccess = async (userId: string) => {
+    const must = <T,>(r: { data: T; error: any }) => { if (r.error) throw new Error(r.error.message || 'Could not load your access'); return r.data; };
+    const roles = must(await supabase.from('user_roles').select('role').eq('user_id', userId)) as any[] | null;
+    const roleNames = roles?.map((r: any) => r.role as string) || [];
+    let perms: string[] = [];
+    if (roleNames.includes('super_admin')) {
+      const all = must(await supabase.from('permissions').select('key').limit(500)) as any[] | null;
+      perms = all?.map((p: any) => p.key as string) || [];
+    } else if (roleNames.length > 0) {
+      type AppRole = 'admin' | 'manager' | 'super_admin' | 'support' | 'technical';
+      const typedRoles = roleNames.filter((r): r is AppRole => ['admin', 'manager', 'super_admin', 'support', 'technical'].includes(r));
+      const [rolePermsRes, userPermsRes] = await Promise.all([
+        supabase.from('role_permissions').select('permission_key').in('role', typedRoles),
+        supabase.from('user_permissions').select('permission_key, permission, override_type').eq('user_id', userId),
+      ]);
+      const rolePerms = new Set<string>((must(rolePermsRes) as any[] | null)?.map((rp: any) => rp.permission_key as string) || []);
+      ((must(userPermsRes) as any[] | null) || []).forEach((uo: any) => {
+        const key = uo.permission_key || uo.permission;
+        if (uo.override_type === 'grant') rolePerms.add(key);
+        if (uo.override_type === 'revoke') rolePerms.delete(key);
+      });
+      perms = [...rolePerms];
+    } else {
+      const up = must(await supabase.from('user_permissions').select('permission_key').eq('user_id', userId).eq('override_type', 'grant')) as any[] | null;
+      perms = up?.map((x: any) => x.permission_key as string) || [];
     }
+    return { roleNames, perms };
   };
+
+  const checkUserRole = async (userId: string, userMeta?: Record<string, any>) => {
+    const gen = ++roleGen.current;
+    setIsRolesLoading(true);
+    setRolesError(null);
+    if (userMeta?.phone) setCustomerPhone(userMeta.phone);
+    let lastError = '';
+    // A busy or slow server right after sign-in used to leave the user on the login page with no roles;
+    // try a few times before giving up, and then say so instead of pretending the account has no access.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const { roleNames, perms } = await loadAccess(userId);
+        if (gen !== roleGen.current) return;
+        setUserRoles(roleNames);
+        setIsSuperAdmin(roleNames.includes('super_admin'));
+        setIsAdmin(roleNames.includes('admin') || roleNames.includes('super_admin'));
+        setIsStaff(['admin', 'super_admin', 'manager', 'support', 'technical'].some((r) => roleNames.includes(r)));
+        setPermissions(perms);
+        setIsRolesLoading(false);
+        return;
+      } catch (error) {
+        lastError = (error as Error).message;
+        console.error('Error checking user role:', error);
+        if (gen !== roleGen.current) return;
+        await new Promise((r) => setTimeout(r, [800, 2000][attempt] ?? 0));
+        if (gen !== roleGen.current) return;
+      }
+    }
+    setRolesError(lastError || 'Could not load your access');
+    setIsRolesLoading(false);
+  };
+
+  const retryRoles = useCallback(() => {
+    void supabase.auth.getSession().then(({ data: { session } }: any) => { if (session?.user) checkUserRole(session.user.id, session.user.user_metadata); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let mounted = true;
@@ -216,6 +219,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         userRoles,
         permissions,
         hasPermission,
+        rolesError,
+        retryRoles,
         signIn,
         signOut,
       }}

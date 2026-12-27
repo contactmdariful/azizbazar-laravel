@@ -16,7 +16,8 @@ const AdminLogin = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [resetSent, setResetSent] = useState(false);
-  const { signIn, user, isAdmin, isStaff, isLoading: authLoading } = useAuth();
+  const { signIn, signOut, user, isAdmin, isStaff, isLoading: authLoading, rolesError, retryRoles } = useAuth();
+  const [justSignedIn, setJustSignedIn] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -43,9 +44,23 @@ const AdminLogin = () => {
       setIsLoading(false);
       return;
     }
-    toast({ title: 'Welcome back!', description: 'You have successfully logged in.' });
-    navigate(from, { replace: true });
+    // Go in only once the account's roles are loaded (the effect above navigates); navigating now raced
+    // the role check and could land back here with "Welcome back" and no dashboard until a reload.
+    setJustSignedIn(true);
+    setIsLoading(false);
   };
+
+  useEffect(() => {
+    if (!justSignedIn || authLoading || !user) return;
+    if (isAdmin || isStaff) {
+      toast({ title: 'Welcome back!', description: 'You have successfully logged in.' });
+      setJustSignedIn(false);
+    } else if (!rolesError) {
+      toast({ title: 'No admin access', description: 'This account is not an admin or staff account.', variant: 'destructive' });
+      setJustSignedIn(false);
+      void signOut();
+    }
+  }, [justSignedIn, authLoading, user, isAdmin, isStaff, rolesError]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,8 +148,9 @@ const AdminLogin = () => {
                 </div>
                 <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} required />
               </div>
-              <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing in...</> : 'Sign In'}
+              {user && rolesError && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"><p className="font-medium">Signed in, but your access could not be loaded.</p><p className="text-muted-foreground">{rolesError}</p><Button type="button" variant="outline" size="sm" className="mt-2" onClick={retryRoles}>Try again</Button></div>}
+              <Button type="submit" className="w-full" disabled={isLoading || (justSignedIn && authLoading)}>
+                {isLoading || (justSignedIn && authLoading) ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing in...</> : 'Sign In'}
               </Button>
             </form>
           )}

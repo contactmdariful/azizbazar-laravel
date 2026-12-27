@@ -9,7 +9,7 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute = ({ children, requireAdmin = false, requiredPermission }: ProtectedRouteProps) => {
-  const { user, isAdmin, isStaff, isSuperAdmin, isLoading, hasPermission } = useAuth();
+  const { user, isAdmin, isStaff, isSuperAdmin, isLoading, hasPermission, rolesError, retryRoles, signOut } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -22,6 +22,20 @@ const ProtectedRoute = ({ children, requireAdmin = false, requiredPermission }: 
 
   if (!user) {
     return <Navigate to="/admin/login" state={{ from: location }} replace />;
+  }
+
+  // Roles could not be loaded (busy server / network) — don't bounce a real admin back to the login page.
+  if (rolesError) {
+    return (
+      <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
+        <h2 className="text-xl font-semibold">Could not load your account</h2>
+        <p className="max-w-sm text-sm text-muted-foreground">{rolesError}</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={retryRoles} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Try again</button>
+          <button type="button" onClick={() => void signOut()} className="rounded-md border px-4 py-2 text-sm">Sign out</button>
+        </div>
+      </div>
+    );
   }
 
   if (requireAdmin && !isAdmin && !isSuperAdmin) {

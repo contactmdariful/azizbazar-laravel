@@ -61,15 +61,50 @@ async function raw(path: string, init: RequestInit & { auth?: boolean } = {}): P
   return fetch(`${API_URL}${path}`, { ...init, headers });
 }
 
-/** fetch with one automatic refresh+retry when the access token has expired. */
-async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  let res = await raw(path, init);
-  if (res.status === 401 && current?.refresh_token) {
-    const s = await refresh();
-    if (s) res = await raw(path, init);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Statuses that mean "the server did not handle this request" (busy / overloaded / gateway), worth one more try. */
+const BUSY = new Set([429, 502, 503, 504]);
+const waitFor = (res: Response | null, attempt: number) => {
+  const ra = Number(res?.headers.get('Retry-After'));
+  return Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 8000) : [600, 1500, 3500][attempt] ?? 3500;
+};
+
+/**
+ * fetch with one automatic refresh+retry when the access token has expired, and short retries when the
+ * server is busy (429) or a gateway hiccups. `safe` requests (reads) are also retried on network errors and
+ * 502/503/504; writes are only retried on 429, which Laravel returns before running the request.
+ */
+async function call(path: string, init: RequestInit = {}, safe = false): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response | null = null;
+    try {
+      res = await raw(path, init);
+    } catch (e) {
+      if (!safe || attempt >= 2) throw e;
+      await sleep(waitFor(null, attempt));
+      continue;
+    }
+    if (res.status === 401 && current?.refresh_token) {
+      const s = await refresh();
+      if (s) res = await raw(path, init);
+    }
+    const retry = res.status === 429 || (safe && BUSY.has(res.status));
+    if (!retry || attempt >= 2) return res;
+    await sleep(waitFor(res, attempt));
   }
-  return res;
 }
+
+/** Turn any non-OK answer without our own { error } shape (429, 500 HTML/JSON, proxy pages) into a real error. */
+async function readJson(res: Response): Promise<any> {
+  const j = await res.json().catch(() => null);
+  if (res.ok && j) return j;
+  if (j?.error) return j;
+  const msg = res.status === 429 ? 'The server is busy. Please try again in a moment.' : (j?.message && res.status < 500 ? j.message : `Server error (${res.status}). Please try again.`);
+  return { ...(j || {}), data: null, error: { message: msg, code: String(res.status), status: res.status } };
+}
+
+/** Writes tell the app that data changed, so open screens refresh themselves (see App.tsx). */
+const notifyWrite = () => { try { window.dispatchEvent(new Event('az:data-changed')); } catch { /* not in a browser */ } };
 
 function refresh(): Promise<Session | null> {
   load();
@@ -166,9 +201,11 @@ if (typeof window !== 'undefined') { load(); void consumeRecoveryLink(); }
 // ---------------------------------------------------------------- tables
 async function dbCall(req: Json): Promise<{ data: Json; count: number | null; error: Err; status: number; statusText: string }> {
   try {
-    const res = await call('/db', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
-    const j = await res.json();
+    const read = req.action === 'select';
+    const res = await call('/db', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) }, read);
+    const j = await readJson(res);
     const error: Err = j.error ? { ...j.error, name: 'PostgrestError' } : null;
+    if (!read && !error) notifyWrite();
     return { data: error ? null : j.data, count: j.count ?? null, error, status: error ? 400 : 200, statusText: error ? 'Bad Request' : 'OK' };
   } catch (e) {
     return { data: null, count: null, error: { message: (e as Error).message || 'Network error', code: '', name: 'FetchError' }, status: 0, statusText: '' };
@@ -235,7 +272,7 @@ function rpc(fn: string, args: Json = {}, _opts?: unknown): PromiseLike<any> {
   return (async () => {
     try {
       const res = await call('/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn, args }) });
-      const j = await res.json();
+      const j = await readJson(res);
       return { data: j.data ?? null, error: j.error ? { ...j.error, name: 'PostgrestError' } : null, count: null, status: res.status, statusText: res.statusText };
     } catch (e) { return { data: null, error: { message: (e as Error).message, name: 'FetchError' }, count: null, status: 0, statusText: '' }; }
   })() as PromiseLike<any>;
@@ -246,7 +283,7 @@ const functions = {
     try {
       const method = opts.method || 'POST';
       const hasBody = opts.body !== undefined && method !== 'GET';
-      const res = await call(`/functions/${name}`, { method, headers: { ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) }, body: hasBody ? JSON.stringify(opts.body) : undefined });
+      const res = await call(`/functions/${name}`, { method, headers: { ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) }, body: hasBody ? JSON.stringify(opts.body) : undefined }, method === 'GET');
       const ct = res.headers.get('content-type') || '';
       const data = ct.includes('json') ? await res.clone().json().catch(() => null) : await res.clone().text();
       if (!res.ok) return { data: null, error: Object.assign(new Error('Edge Function returned a non-2xx status code'), { name: 'FunctionsHttpError', context: res }) };
