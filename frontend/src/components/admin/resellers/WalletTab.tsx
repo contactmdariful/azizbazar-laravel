@@ -12,8 +12,8 @@ import { Download, Loader2 } from 'lucide-react';
 import { BUCKET_LABEL, bdDate, downloadText, LEDGER_LABEL, rr, signedTaka, taka } from '@/lib/resellerAdmin';
 import type { LedgerRow } from './types';
 
-interface Res { balances: { wallet: number; pending: number; prepaid: number; withdrawn: number; withdrawal_pending: number }; rows: LedgerRow[] }
-const FILTERS = [['all', 'All'], ['orders', 'Order profit'], ['withdrawals', 'Withdrawal'], ['prepaid', 'Prepaid'], ['returns', 'Return deduction'], ['adjustments', 'Manual adjustment']] as const;
+interface Res { balances: { wallet: number; pending: number; prepaid: number; withdrawn: number; withdrawal_pending: number; credit_limit: number; credit_used: number; credit_due_at: string | null }; rows: LedgerRow[] }
+const FILTERS = [['all', 'All'], ['orders', 'Order profit'], ['withdrawals', 'Withdrawal'], ['prepaid', 'Prepaid'], ['returns', 'Return deduction'], ['adjustments', 'Manual adjustment'], ['credit', 'Credit'], ['plan', 'Plan']] as const;
 const REASONS = ['Wrong courier charge refund', 'Bonus', 'Compensation', 'Profit correction'];
 const TONE: Record<string, string> = { adjustment: 'bg-purple-50 text-purple-800', order_credit: 'bg-emerald-50 text-emerald-700', order_pending: 'bg-emerald-50 text-emerald-700',
   order_clawback: 'bg-red-50 text-red-700', order_void: 'bg-red-50 text-red-700', withdrawal_paid: 'bg-blue-50 text-blue-800', withdrawal_request: 'bg-blue-50 text-blue-800',
@@ -38,6 +38,12 @@ export default function WalletTab({ id }: { id: string }) {
     onError: (e: Error) => toast({ title: 'Failed', description: e.message, variant: 'destructive' }),
   });
   const b = data?.balances;
+  const [limit, setLimit] = useState<string | null>(null);
+  const credit = useMutation({
+    mutationFn: () => rr('admin_reseller_set_credit', { _id: id, _limit: Number(limit) || 0, _notify: true }),
+    onSuccess: () => { setLimit(null); qc.invalidateQueries({ queryKey: ['reseller-profile', id] }); toast({ title: 'Credit limit saved' }); },
+    onError: (e: Error) => toast({ title: 'Failed', description: e.message, variant: 'destructive' }),
+  });
   const csv = () => downloadText('reseller-ledger.csv', ['Date,Type,Balance,Amount,Balance after,Order,Note,By', ...(data?.rows ?? []).map((r) =>
     [r.created_at, LEDGER_LABEL[r.type] ?? r.type, BUCKET_LABEL[r.bucket] ?? r.bucket, r.amount, r.balance_after, r.order_number ?? '', r.note ?? '', r.actor_name ?? ''].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n'));
 
@@ -49,6 +55,14 @@ export default function WalletTab({ id }: { id: string }) {
         <div className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">Prepaid top-up</p><p className="mt-1 text-2xl font-bold">{b ? taka(b.prepaid) : '…'}</p><p className="text-xs text-muted-foreground">Delivery charge advance</p></div>
         <div className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">Pending withdrawals</p><p className="mt-1 text-2xl font-bold text-orange-700">{b ? taka(b.withdrawal_pending) : '…'}</p><Link to="/admin/resellers/withdrawals" className="text-xs text-primary hover:underline">View in queue →</Link></div>
       </div>
+      <section aria-label="Credit" className="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4">
+        <div className="min-w-[220px] flex-1">
+          <p className="text-sm font-semibold">Credit line</p>
+          <p className="text-sm text-muted-foreground">{b ? (b.credit_limit > 0 ? `${taka(b.credit_used)} used of ${taka(b.credit_limit)}${b.credit_due_at && b.credit_used > 0 ? ` · due ${bdDate(b.credit_due_at)}` : ''}` : 'No credit. Give a limit so orders can go through when prepaid is short; it is repaid from the reseller’s next profit or top up.') : '…'}</p>
+        </div>
+        <div className="space-y-1"><Label htmlFor="cr-lim">Credit limit (৳)</Label><Input id="cr-lim" inputMode="numeric" className="w-36" value={limit ?? String(b?.credit_limit ?? 0)} onChange={(e) => setLimit(e.target.value.replace(/[^\d]/g, ''))} /></div>
+        <Button variant="outline" disabled={limit === null || credit.isPending} onClick={() => credit.mutate()}>Save limit</Button>
+      </section>
 
       <div className="flex flex-wrap items-start gap-4">
         <section className="min-w-0 flex-[2_1_560px] overflow-hidden rounded-xl border bg-card">

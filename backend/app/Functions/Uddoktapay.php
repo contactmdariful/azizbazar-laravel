@@ -55,11 +55,9 @@ final class Uddoktapay
         if (! $sub) { return null; }
         if ($sub->status === 'active') { return $sub; } // already activated — never extend twice from one invoice
         $plan = DB::table('reseller_subscription_plans')->where('id', $sub->plan_id)->first();
-        $days = $plan ? (int) $plan->billing_period_days : 30;
-        DB::table('reseller_subscriptions')->where('id', $sub->id)->update([
-            'status' => 'active', 'started_at' => now(), 'current_period_end' => now()->addDays(max(1, $days)), 'updated_at' => now(),
-        ]);
-        return DB::table('reseller_subscriptions')->where('id', $sub->id)->first();
+        if (! $plan) { return null; }
+        // Unused days of a running premium period carry over (ManageSubscriptions::activate).
+        return DB::transaction(fn () => ManageSubscriptions::activate($sub->reseller_id, $plan, (float) $sub->price, 'uddoktapay', (bool) $sub->auto_renew, $sub->id));
     }
 
     public static function handle(array $body, FunctionContext $c): array
@@ -119,10 +117,7 @@ final class Uddoktapay
                 $plan = DB::table('reseller_subscription_plans')->where('id', $body['plan_id'] ?? null)->first();
                 if (! $plan || ! $plan->is_active) { return $bad('Plan not found', 404); }
                 if (! $plan->is_premium || (float) $plan->price <= 0) { return $bad('This plan has no charge. Use subscribe_free instead.'); }
-                $existing = DB::table('reseller_subscriptions')->where('reseller_id', $reseller->id)->whereIn('status', ['active', 'pending'])->orderByDesc('created_at')->first();
-                if ($existing && $existing->status === 'active' && $existing->plan_id === $plan->id && $existing->current_period_end && strtotime($existing->current_period_end) > time()) {
-                    return $bad('You are already subscribed to this plan until ' . date('Y-m-d', strtotime($existing->current_period_end)) . '.');
-                }
+                // Paying again while a period is running is allowed: the new period starts when the current one ends.
                 // Grandfathered price: a reseller who has subscribed to this exact plan before keeps
                 // the price they were originally charged, even if admin has since raised the plan's
                 // list price. A reseller new to this plan pays today's live price.

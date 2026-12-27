@@ -255,20 +255,56 @@ final class Hooks
         }
         DB::table('resellers')->where('id', $resellerId)->update($upd);
         $buckets = ['wallet_balance' => 'wallet', 'pending_balance' => 'pending', 'prepaid_balance' => 'prepaid', 'total_withdrawn' => 'withdrawn'];
-        $uid = Ctx::uid();
         foreach ($upd as $col => $v) {
             $moved = round($v - (float) $r->{$col}, 6);
             if (abs($moved) < 0.000001 || ! isset($buckets[$col])) {
                 continue;
             }
-            DB::table('reseller_wallet_transactions')->insert([
-                'id' => (string) Str::uuid(), 'reseller_id' => $resellerId, 'bucket' => $buckets[$col], 'type' => mb_substr((string) ($log['type'] ?? 'other'), 0, 40),
-                'amount' => $moved, 'balance_after' => $v, 'order_id' => $log['order_id'] ?? null,
-                'order_number' => isset($log['order_number']) ? mb_substr((string) $log['order_number'], 0, 60) : null,
-                'withdrawal_id' => $log['withdrawal_id'] ?? null, 'note' => isset($log['note']) ? mb_substr((string) $log['note'], 0, 500) : null,
-                'actor_id' => $uid, 'actor_name' => $uid ? Ctx::actorName() : null, 'created_at' => Ctx::now(),
-            ]);
+            self::ledger($resellerId, $buckets[$col], (string) ($log['type'] ?? 'other'), $moved, $v, $log);
         }
+
+        // Credit: money that lands in the profit wallet or prepaid repays any credit used first.
+        $used = round((float) ($r->credit_used ?? 0), 6);
+        if ($used > 0 && empty($log['no_repay'])) {
+            $after = $upd;
+            foreach (['wallet_balance', 'prepaid_balance'] as $col) {
+                if (! isset($upd[$col]) || $used <= 0) {
+                    continue;
+                }
+                $gain = $upd[$col] - (float) $r->{$col};
+                $pay = round(min($used, $gain, $after[$col]), 6);
+                if ($pay <= 0) {
+                    continue;
+                }
+                $used = round($used - $pay, 6);
+                $after[$col] = round($after[$col] - $pay, 6);
+                DB::table('resellers')->where('id', $resellerId)->update([$col => $after[$col], 'credit_used' => $used] + ($used <= 0 ? ['credit_due_at' => null] : []));
+                $note = 'Credit repaid' . (isset($log['order_number']) ? ' from order ' . $log['order_number'] : '');
+                self::ledger($resellerId, $buckets[$col], 'credit_repay', -$pay, $after[$col], ['note' => $note] + $log);
+                self::ledger($resellerId, 'credit', 'credit_repay', -$pay, $used, ['note' => $note] + $log);
+                $upd[$col] = $after[$col];
+            }
+        }
+
+        // Low prepaid alert: once, when prepaid drops below the reseller's own threshold.
+        $th = $r->low_balance_alert ?? null;
+        if ($th !== null && isset($upd['prepaid_balance']) && (float) $r->prepaid_balance >= (float) $th && $upd['prepaid_balance'] < (float) $th) {
+            $left = $upd['prepaid_balance'];
+            DB::afterCommit(fn () => \App\Services\ResellerNotify::send($resellerId, 'Aziz Bazar: আপনার প্রিপেইড ব্যালেন্স কমে ' . \App\Services\ResellerNotify::taka($left) . ' হয়েছে। অর্ডার চালু রাখতে টপ আপ করুন।'));
+        }
+    }
+
+    /** One row of the reseller money ledger (reseller_wallet_transactions). */
+    public static function ledger(string $resellerId, string $bucket, string $type, float $amount, float $after, ?array $log = null): void
+    {
+        $uid = Ctx::uid();
+        DB::table('reseller_wallet_transactions')->insert([
+            'id' => (string) Str::uuid(), 'reseller_id' => $resellerId, 'bucket' => $bucket, 'type' => mb_substr($type, 0, 40),
+            'amount' => round($amount, 6), 'balance_after' => round($after, 6), 'order_id' => $log['order_id'] ?? null,
+            'order_number' => isset($log['order_number']) ? mb_substr((string) $log['order_number'], 0, 60) : null,
+            'withdrawal_id' => $log['withdrawal_id'] ?? null, 'note' => isset($log['note']) ? mb_substr((string) $log['note'], 0, 500) : null,
+            'actor_id' => $uid, 'actor_name' => $uid ? Ctx::actorName() : null, 'created_at' => Ctx::now(),
+        ]);
     }
 
     private static function ordersBeforeDelete(array $o): void

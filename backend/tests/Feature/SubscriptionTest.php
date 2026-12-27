@@ -123,14 +123,22 @@ class SubscriptionTest extends TestCase
         $this->assertSame('premium_monthly', $my->json('plan.slug'));
     }
 
-    public function test_cannot_checkout_a_second_time_while_already_active_for_the_same_plan(): void
+    public function test_paying_again_while_active_is_allowed_and_carries_over_the_remaining_days(): void
     {
         [$rid, $rh] = $this->approvedReseller('sub6@example.com', '01711111106');
         $planId = DB::table('reseller_subscription_plans')->where('slug', 'premium_monthly')->value('id');
         DB::table('reseller_subscriptions')->insert(['id' => (string) Str::uuid(), 'reseller_id' => $rid, 'plan_id' => $planId, 'status' => 'active', 'started_at' => now(), 'current_period_end' => now()->addDays(20), 'created_at' => now(), 'updated_at' => now()]);
         DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'payment_gateway', 'value' => json_encode(['is_enabled' => true, 'uddoktapay_api_key' => 'k', 'uddoktapay_api_url' => 'https://pay.test/api'])]);
 
-        $this->postJson('/api/functions/uddoktapay', ['action' => 'subscription_checkout_create', 'plan_id' => $planId], $rh)->assertStatus(400);
+        \Illuminate\Support\Facades\Http::fake([
+            '*/checkout-v2' => \Illuminate\Support\Facades\Http::response(['status' => true, 'payment_url' => 'https://pay.test/p/1', 'invoice_id' => 'INV-RENEW']),
+            '*/verify-payment' => \Illuminate\Support\Facades\Http::response(['status' => 'COMPLETED', 'metadata' => ['type' => 'subscription']]),
+        ]);
+        $this->postJson('/api/functions/uddoktapay', ['action' => 'subscription_checkout_create', 'plan_id' => $planId], $rh)->assertOk();
+        $this->postJson('/api/functions/uddoktapay', ['action' => 'verify', 'invoice_id' => 'INV-RENEW'], $rh)->assertOk();
+        $active = DB::table('reseller_subscriptions')->where('reseller_id', $rid)->where('status', 'active')->get();
+        $this->assertCount(1, $active);
+        $this->assertEqualsWithDelta(50, (strtotime($active[0]->current_period_end) - time()) / 86400, 0.1); // 20 left + 30
     }
 
     public function test_cancel_and_resume_auto_renew(): void
@@ -256,9 +264,9 @@ class SubscriptionTest extends TestCase
 
         // Expiring in 2 days, auto_renew on, not yet notified -> should be reminded (0 subscribers, so sent=0, but notified flag still set).
         DB::table('reseller_subscriptions')->insert(['id' => (string) Str::uuid(), 'reseller_id' => $rid1, 'plan_id' => $planId, 'status' => 'active', 'auto_renew' => true, 'started_at' => now()->subDays(28), 'current_period_end' => now()->addDays(2), 'created_at' => now(), 'updated_at' => now()]);
-        // Already lapsed -> should flip to expired.
+        // Lapsed past the grace days -> should flip to expired.
         $lapsedId = (string) Str::uuid();
-        DB::table('reseller_subscriptions')->insert(['id' => $lapsedId, 'reseller_id' => $rid2, 'plan_id' => $planId, 'status' => 'active', 'auto_renew' => false, 'started_at' => now()->subDays(40), 'current_period_end' => now()->subDay(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('reseller_subscriptions')->insert(['id' => $lapsedId, 'reseller_id' => $rid2, 'plan_id' => $planId, 'status' => 'active', 'auto_renew' => false, 'started_at' => now()->subDays(40), 'current_period_end' => now()->subDays(4), 'created_at' => now(), 'updated_at' => now()]);
 
         $this->artisan('subscription:renewal-check')->assertExitCode(0);
 

@@ -15,7 +15,7 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   nid_verified: 'NID verified', nid_unverified: 'NID verification removed', payout_edit_allowed: 'Payout account change allowed', payout_locked: 'Payout account locked',
   own_courier_on: 'Own courier on', own_courier_off: 'Own courier off', api_key_revoked: 'API key revoked', landing_unpublished: 'Landing page unpublished',
   logged_out_everywhere: 'Log out of all devices', plan_extended: 'Plan extended', profile_updated: 'Profile updated', password_set: 'New password set',
-  email_changed: 'Email changed', ticket_resolved: 'Ticket resolved',
+  email_changed: 'Email changed', ticket_resolved: 'Ticket resolved', credit_limit: 'Credit limit changed', rules_accepted: 'Rules accepted',
 };
 
 /** Admin notes and everything that changed on the account. */

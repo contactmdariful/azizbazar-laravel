@@ -135,11 +135,14 @@ final class ManageSubscriptions
     /** The reseller's current subscription: the most recent row that is still in effect, or null (= implicitly on Free). */
     public static function current(string $resellerId): ?object
     {
-        return DB::table('reseller_subscriptions')
-            ->where('reseller_id', $resellerId)
-            ->whereIn('status', ['active', 'pending'])
-            ->orderByDesc('created_at')
-            ->first();
+        // An unpaid checkout (pending) must never hide a subscription that is already active.
+        return DB::table('reseller_subscriptions')->where('reseller_id', $resellerId)->where('status', 'active')->orderByDesc('created_at')->first()
+            ?? DB::table('reseller_subscriptions')->where('reseller_id', $resellerId)->where('status', 'pending')->orderByDesc('created_at')->first();
+    }
+
+    public static function graceDays(): int
+    {
+        return max(0, (int) (DB::table('reseller_settings')->value('plan_grace_days') ?? 3));
     }
 
     /** True only if the reseller has an active, currently-in-period subscription to a premium plan. Used to gate landing pages / white-label courier. */
@@ -147,7 +150,8 @@ final class ManageSubscriptions
     {
         $sub = self::current($resellerId);
         if (! $sub || $sub->status !== 'active') { return false; }
-        if ($sub->current_period_end && strtotime($sub->current_period_end) <= time()) { return false; }
+        // After the period ends the reseller keeps premium for the grace days, so a late renewal loses nothing.
+        if ($sub->current_period_end && strtotime($sub->current_period_end) + self::graceDays() * 86400 <= time()) { return false; }
         $plan = self::plan($sub->plan_id);
         return (bool) ($plan->is_premium ?? false);
     }
@@ -156,7 +160,7 @@ final class ManageSubscriptions
     {
         $q = DB::table('reseller_subscription_plans')->orderBy('sort_order');
         if (! $includeInactive) { $q->where('is_active', true); }
-        return FunctionContext::ok(['plans' => $q->get()->all()]);
+        return FunctionContext::ok(['plans' => $q->get()->map(fn ($p) => self::withFeatures($p))->all()]);
     }
 
     private static function mySubscription(string $resellerId): array
@@ -164,10 +168,10 @@ final class ManageSubscriptions
         $sub = self::current($resellerId);
         if (! $sub) {
             $free = DB::table('reseller_subscription_plans')->where('slug', 'free')->first();
-            return FunctionContext::ok(['subscription' => null, 'plan' => $free]);
+            return FunctionContext::ok(['subscription' => null, 'plan' => $free ? self::withFeatures($free) : null, 'grace_days' => self::graceDays()]);
         }
         $plan = self::plan($sub->plan_id);
-        return FunctionContext::ok(['subscription' => $sub, 'plan' => $plan]);
+        return FunctionContext::ok(['subscription' => $sub, 'plan' => $plan ? self::withFeatures($plan) : null, 'grace_days' => self::graceDays()]);
     }
 
     private static function subscribeFree(array $b, string $resellerId): array
@@ -213,6 +217,7 @@ final class ManageSubscriptions
             'landing_page_limit' => $limit, 'is_premium' => (bool) ($b['is_premium'] ?? false), 'is_active' => (bool) ($b['is_active'] ?? true),
             'sort_order' => (int) ($b['sort_order'] ?? 0), 'created_at' => now(), 'updated_at' => now(),
         ]);
+        if (array_key_exists('features', $b)) { DB::table('reseller_subscription_plans')->where('id', $id)->update(['features' => self::cleanFeatures($b['features'])]); }
         return FunctionContext::ok(['success' => true, 'plan_id' => $id]);
     }
 
@@ -234,6 +239,7 @@ final class ManageSubscriptions
             'is_active' => array_key_exists('is_active', $b) ? (bool) $b['is_active'] : $plan->is_active,
             'sort_order' => (int) ($b['sort_order'] ?? $plan->sort_order),
         ]);
+        if (array_key_exists('features', $b)) { DB::table('reseller_subscription_plans')->where('id', $plan->id)->update(['features' => self::cleanFeatures($b['features'])]); }
         return FunctionContext::ok(['success' => true]);
     }
 
@@ -246,5 +252,61 @@ final class ManageSubscriptions
         }
         DB::table('reseller_subscription_plans')->where('id', $plan->id)->delete();
         return FunctionContext::ok(['success' => true]);
+    }
+
+    /** Plan row with `features` as a list of strings (admin-written, one per line). */
+    public static function withFeatures(object $p): object
+    {
+        $f = $p->features ?? null;
+        $list = is_string($f) ? json_decode($f, true) : $f;
+        $p->features = is_array($list) ? array_values(array_filter(array_map('strval', $list), fn ($x) => trim($x) !== '')) : [];
+        return $p;
+    }
+
+    private static function cleanFeatures(mixed $v): ?string
+    {
+        $list = is_array($v) ? $v : preg_split('/\r?\n/', (string) $v);
+        $list = array_values(array_filter(array_map(fn ($x) => mb_substr(trim((string) $x), 0, 160), $list), fn ($x) => $x !== ''));
+        return $list ? json_encode(array_slice($list, 0, 20), JSON_UNESCAPED_UNICODE) : null;
+    }
+
+    /**
+     * Starts or extends a paid plan period. Unused days of a running premium period carry over:
+     * the new period starts when the current one ends. Same plan = the current row is extended;
+     * another plan = a new row, and the old row is closed.
+     */
+    public static function activate(string $resellerId, object $plan, float $price, string $gateway, bool $autoRenew, ?string $rowId = null): object
+    {
+        $days = max(1, (int) $plan->billing_period_days);
+        $cur = DB::table('reseller_subscriptions')->where('reseller_id', $resellerId)->where('status', 'active')->when($rowId, fn ($q) => $q->where('id', '!=', $rowId))->orderByDesc('created_at')->first();
+        $curPlan = $cur ? self::plan($cur->plan_id) : null;
+        $running = $cur && $curPlan && $curPlan->is_premium && $cur->current_period_end && strtotime($cur->current_period_end) > time();
+        $start = $running ? \Carbon\Carbon::parse($cur->current_period_end) : now();
+        $end = $start->copy()->addDays($days);
+        if ($cur && ! $rowId && $cur->plan_id === $plan->id && $running) {
+            DB::table('reseller_subscriptions')->where('id', $cur->id)->update(['current_period_end' => $end, 'auto_renew' => $autoRenew, 'renewal_stage' => null, 'renewal_notified_at' => null, 'updated_at' => now()]);
+            return DB::table('reseller_subscriptions')->where('id', $cur->id)->first();
+        }
+        if ($cur) { DB::table('reseller_subscriptions')->where('id', $cur->id)->update(['status' => 'expired', 'auto_renew' => false, 'updated_at' => now()]); }
+        if ($rowId) {
+            DB::table('reseller_subscriptions')->where('id', $rowId)->update(['status' => 'active', 'started_at' => now(), 'current_period_end' => $end, 'updated_at' => now()]);
+            return DB::table('reseller_subscriptions')->where('id', $rowId)->first();
+        }
+        $id = (string) Str::uuid();
+        DB::table('reseller_subscriptions')->insert(['id' => $id, 'reseller_id' => $resellerId, 'plan_id' => $plan->id, 'price' => $price, 'status' => 'active',
+            'started_at' => now(), 'current_period_end' => $end, 'auto_renew' => $autoRenew, 'gateway' => $gateway, 'created_at' => now(), 'updated_at' => now()]);
+        return DB::table('reseller_subscriptions')->where('id', $id)->first();
+    }
+
+    /** Pays a premium plan from the reseller's withdrawable profit. Caller holds the reseller row lock. */
+    public static function payFromBalance(object $reseller, object $plan, bool $autoRenew): array
+    {
+        $price = self::priceFor($reseller->id, $plan);
+        if ((float) $reseller->wallet_balance + 0.000001 < $price) {
+            return ['ok' => false, 'error' => 'Not enough withdrawable profit. You need ৳' . number_format($price, 0) . '.', 'price' => $price];
+        }
+        $sub = self::activate($reseller->id, $plan, $price, 'balance', $autoRenew);
+        \App\Domain\Hooks::adjustReseller($reseller->id, ['wallet_balance' => -$price], log: ['type' => 'plan_payment', 'note' => $plan->name . ' paid from profit', 'no_repay' => true]);
+        return ['ok' => true, 'price' => $price, 'current_period_end' => $sub->current_period_end, 'subscription_id' => $sub->id];
     }
 }

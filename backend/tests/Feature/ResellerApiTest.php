@@ -123,8 +123,8 @@ class ResellerApiTest extends TestCase
         $key = $gen->json('api_key');
         $this->getJson('/api/reseller-products/v1', ['Authorization' => 'Bearer ' . $key])->assertOk();
 
-        // Subscription lapses (expired), but the key itself is untouched -- access must still be refused.
-        DB::table('reseller_subscriptions')->where('reseller_id', $rid)->update(['current_period_end' => now()->subDay()]);
+        // Subscription lapses past the grace days (expired), but the key itself is untouched -- access must still be refused.
+        DB::table('reseller_subscriptions')->where('reseller_id', $rid)->update(['current_period_end' => now()->subDays(4)]);
         $this->getJson('/api/reseller-products/v1', ['Authorization' => 'Bearer ' . $key])->assertStatus(403);
     }
 

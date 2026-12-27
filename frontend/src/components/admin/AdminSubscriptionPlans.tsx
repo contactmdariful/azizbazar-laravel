@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +15,7 @@ import { Loader2, Trash2 } from 'lucide-react';
 
 type Plan = {
   id: string; slug: string; name: string; price: string | number; billing_period_days: number;
-  landing_page_limit: number | null; is_premium: boolean | number; is_active: boolean | number; sort_order: number;
+  landing_page_limit: number | null; is_premium: boolean | number; is_active: boolean | number; sort_order: number; features?: string[];
 };
 
 async function call(body: Record<string, unknown>) {
@@ -28,7 +29,7 @@ async function call(body: Record<string, unknown>) {
   return data;
 }
 
-const emptyForm = { slug: '', name: '', price: '0', billing_period_days: '0', landing_page_limit: '', is_premium: false, is_active: true, sort_order: '0' };
+const emptyForm = { slug: '', name: '', price: '0', billing_period_days: '0', landing_page_limit: '', is_premium: false, is_active: true, sort_order: '0', features: '' };
 
 const AdminSubscriptionPlans = () => {
   const qc = useQueryClient();
@@ -44,7 +45,7 @@ const AdminSubscriptionPlans = () => {
 
   const openEdit = (p: Plan) => {
     setEditing(p);
-    setForm({ slug: p.slug, name: p.name, price: String(p.price), billing_period_days: String(p.billing_period_days), landing_page_limit: p.landing_page_limit === null ? '' : String(p.landing_page_limit), is_premium: !!p.is_premium, is_active: !!p.is_active, sort_order: String(p.sort_order) });
+    setForm({ slug: p.slug, name: p.name, price: String(p.price), billing_period_days: String(p.billing_period_days), landing_page_limit: p.landing_page_limit === null ? '' : String(p.landing_page_limit), is_premium: !!p.is_premium, is_active: !!p.is_active, sort_order: String(p.sort_order), features: (p.features ?? []).join('\n') });
     setOpen(true);
   };
 
@@ -53,6 +54,7 @@ const AdminSubscriptionPlans = () => {
       const payload: Record<string, unknown> = {
         name: form.name, price: Number(form.price) || 0, billing_period_days: Number(form.billing_period_days) || 0,
         landing_page_limit: form.landing_page_limit === '' ? null : Number(form.landing_page_limit),
+        features: form.features,
         is_premium: form.is_premium, is_active: form.is_active, sort_order: Number(form.sort_order) || 0,
       };
       if (editing) return call({ action: 'plan_update', plan_id: editing.id, ...payload });
@@ -98,6 +100,7 @@ const AdminSubscriptionPlans = () => {
                 <div><Label>Billing period (days)</Label><Input type="number" min={0} value={form.billing_period_days} onChange={(e) => setForm({ ...form, billing_period_days: e.target.value })} /></div>
               </div>
               <div><Label>Landing page limit (blank = unlimited)</Label><Input type="number" min={0} value={form.landing_page_limit} onChange={(e) => setForm({ ...form, landing_page_limit: e.target.value })} placeholder="Unlimited" /></div>
+              <div><Label htmlFor="plan-features">Features shown to resellers (one per line, blank = automatic list)</Label><Textarea id="plan-features" rows={4} value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} placeholder={'Unlimited landing pages\nShip with your own courier'} /></div>
               <div><Label>Sort order</Label><Input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} /></div>
               <div className="flex items-center justify-between rounded-md border p-3"><Label>Premium plan (unlocks landing pages, own courier)</Label><Switch checked={form.is_premium} onCheckedChange={(v) => setForm({ ...form, is_premium: v })} /></div>
               <div className="flex items-center justify-between rounded-md border p-3"><Label>Active (visible to resellers)</Label><Switch checked={form.is_active} onCheckedChange={(v) => setForm({ ...form, is_active: v })} /></div>

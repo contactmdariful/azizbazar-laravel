@@ -42,13 +42,13 @@ final class ResellerAdminRpc
         return $r;
     }
 
-    private static function n(mixed $v): int|float
+    public static function n(mixed $v): int|float
     {
         $f = round((float) $v, 2);
         return $f == (int) $f ? (int) $f : $f;
     }
 
-    private static function monthStart(): string
+    public static function monthStart(): string
     {
         return CarbonImmutable::now('Asia/Dhaka')->startOfMonth()->utc()->format('Y-m-d H:i:s');
     }
@@ -62,7 +62,7 @@ final class ResellerAdminRpc
     }
 
     /** Current plan per reseller: [reseller_id => ['name','is_premium','ends']]. */
-    private static function plans(array $ids): array
+    public static function plans(array $ids): array
     {
         if (! $ids) { return []; }
         $rows = DB::table('reseller_subscriptions as s')->join('reseller_subscription_plans as p', 'p.id', '=', 's.plan_id')
@@ -75,7 +75,7 @@ final class ResellerAdminRpc
     }
 
     /** Orders stats per reseller: this month's sales/orders, 90-day delivered/returned, last order. */
-    private static function stats(array $ids): array
+    public static function stats(array $ids): array
     {
         if (! $ids) { return []; }
         $month = self::monthStart();
@@ -97,7 +97,7 @@ final class ResellerAdminRpc
         return $out;
     }
 
-    private static function risk(?array $s): ?string
+    public static function risk(?array $s): ?string
     {
         return $s && $s['finished_90'] >= 10 && $s['return_rate'] !== null && $s['return_rate'] >= 25 ? 'high_return' : null;
     }
@@ -205,7 +205,8 @@ final class ResellerAdminRpc
             'kpis' => ['month_sales' => $sx['month_sales'] ?? 0, 'prev_month_sales' => self::n($prevSales), 'month_orders' => $sx['month_orders'] ?? 0,
                 'total_orders' => $sx['total_orders'] ?? 0, 'delivered_rate' => $sx['delivered_rate'] ?? null, 'return_rate' => $sx['return_rate'] ?? null,
                 'wallet' => self::n($r->wallet_balance), 'pending' => self::n($r->pending_balance), 'prepaid' => self::n($r->prepaid_balance),
-                'withdrawn' => self::n($r->total_withdrawn), 'last_paid_at' => $lastPaid],
+                'withdrawn' => self::n($r->total_withdrawn), 'last_paid_at' => $lastPaid,
+                'credit_limit' => self::n($r->credit_limit ?? 0), 'credit_used' => self::n($r->credit_used ?? 0), 'credit_due_at' => $r->credit_due_at ?? null],
             'series' => array_map(fn ($d, $v) => ['day' => $d] + $v, array_keys($series), $series),
             'recent_orders' => $recent->map(fn ($o) => array_merge((array) $o, ['sale' => self::n($o->reseller_sale_amount ?? $o->total), 'profit' => self::n($o->reseller_profit)]))->all(),
             'attention' => $attention,
@@ -232,7 +233,8 @@ final class ResellerAdminRpc
         $q = DB::table('reseller_wallet_transactions')->where('reseller_id', $r->id);
         $type = (string) ($a['_type'] ?? 'all');
         $groups = ['orders' => ['order_pending', 'order_credit', 'order_void', 'order_clawback', 'order_change'], 'withdrawals' => ['withdrawal_request', 'withdrawal_paid', 'withdrawal_rejected'],
-            'prepaid' => ['prepaid_topup', 'prepaid_reserve', 'prepaid_refund'], 'returns' => ['order_clawback', 'order_void'], 'adjustments' => ['adjustment']];
+            'prepaid' => ['prepaid_topup', 'prepaid_reserve', 'prepaid_refund', 'transfer_to_prepaid'], 'returns' => ['order_clawback', 'order_void'], 'adjustments' => ['adjustment'],
+            'credit' => ['credit_use', 'credit_repay'], 'plan' => ['plan_payment']];
         if (isset($groups[$type])) { $q->whereIn('type', $groups[$type]); }
         foreach (['_from' => '>=', '_to' => '<'] as $k => $op) {
             if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($a[$k] ?? ''))) {
@@ -241,7 +243,8 @@ final class ResellerAdminRpc
             }
         }
         return ['balances' => ['wallet' => self::n($r->wallet_balance), 'pending' => self::n($r->pending_balance), 'prepaid' => self::n($r->prepaid_balance),
-                'withdrawn' => self::n($r->total_withdrawn), 'withdrawal_pending' => self::n(DB::table('reseller_withdrawals')->where('reseller_id', $r->id)->where('status', 'pending')->sum('amount'))],
+                'withdrawn' => self::n($r->total_withdrawn), 'withdrawal_pending' => self::n(DB::table('reseller_withdrawals')->where('reseller_id', $r->id)->where('status', 'pending')->sum('amount')),
+                'credit_limit' => self::n($r->credit_limit ?? 0), 'credit_used' => self::n($r->credit_used ?? 0), 'credit_due_at' => $r->credit_due_at ?? null],
             'rows' => $q->orderByDesc('created_at')->limit(500)->get()->map(fn ($x) => array_merge((array) $x, ['amount' => self::n($x->amount), 'balance_after' => self::n($x->balance_after)]))->all()];
     }
 
@@ -522,5 +525,55 @@ final class ResellerAdminRpc
         $n = DB::table('personal_access_tokens')->where('tokenable_id', $r->user_id)->delete();
         self::log($r->id, 'logged_out_everywhere', "$n session(s)");
         return ['sessions' => $n];
+    }
+
+    /** Credit line for one reseller (0 = no credit). Used credit can't be set below what is already used. */
+    public static function admin_reseller_set_credit(array $a): mixed
+    {
+        self::requireMoney();
+        $r = self::reseller($a['_id'] ?? null, true);
+        $limit = round((float) ($a['_limit'] ?? 0), 2);
+        if ($limit < 0 || $limit > 10000000) { self::fail('Enter a valid credit limit'); }
+        DB::table('resellers')->where('id', $r->id)->update(['credit_limit' => $limit]);
+        self::log($r->id, 'credit_limit', 'Credit limit ৳' . number_format((float) $r->credit_limit, 0) . ' → ৳' . number_format($limit, 0));
+        if (! empty($a['_notify'])) {
+            ResellerNotify::send($r->id, $limit > 0 ? 'Aziz Bazar: আপনার ক্রেডিট লিমিট এখন ' . ResellerNotify::taka($limit) . '। প্রিপেইড কম পড়লে এটা দিয়ে অর্ডার করা যাবে।' : 'Aziz Bazar: আপনার ক্রেডিট সুবিধা বন্ধ করা হয়েছে।');
+        }
+        return ['credit_limit' => $limit, 'credit_used' => self::n($r->credit_used)];
+    }
+
+    private const SETTING_FIELDS = ['credit_repay_days', 'plan_grace_days', 'withdraw_processing_text', 'rules_extra', 'rules_change_note', 'suspension_profit_text'];
+
+    public static function admin_reseller_settings_get(array $a): mixed
+    {
+        $s = DB::table('reseller_settings')->first();
+        $out = ['rules_version' => (int) ($s->rules_version ?? 1), 'rules_updated_at' => $s->rules_updated_at ?? null,
+            'accepted_count' => DB::table('resellers')->where('status', 'approved')->where('rules_accepted_version', '>=', (int) ($s->rules_version ?? 1))->count(),
+            'approved_count' => DB::table('resellers')->where('status', 'approved')->count()];
+        foreach (self::SETTING_FIELDS as $f) { $out[$f] = $s->{$f} ?? null; }
+        return $out;
+    }
+
+    /** Saves the reseller money / rules settings. _publish = true bumps the rules version so every reseller accepts again. */
+    public static function admin_reseller_settings_save(array $a): mixed
+    {
+        $acc = Ctx::access();
+        if (! $acc->isTeamAdmin()) { self::fail('Only an admin can change reseller rules and settings'); }
+        $s = DB::table('reseller_settings')->first();
+        $upd = [];
+        if (array_key_exists('_credit_repay_days', $a)) { $upd['credit_repay_days'] = max(1, min(365, (int) $a['_credit_repay_days'])); }
+        if (array_key_exists('_plan_grace_days', $a)) { $upd['plan_grace_days'] = max(0, min(60, (int) $a['_plan_grace_days'])); }
+        foreach (['withdraw_processing_text' => 200, 'suspension_profit_text' => 500, 'rules_extra' => 8000, 'rules_change_note' => 2000] as $f => $max) {
+            if (array_key_exists("_$f", $a)) { $v = trim((string) ($a["_$f"] ?? '')); $upd[$f] = $v === '' ? null : mb_substr($v, 0, $max); }
+        }
+        if (! empty($a['_publish'])) {
+            $upd['rules_version'] = (int) ($s->rules_version ?? 1) + 1;
+            $upd['rules_updated_at'] = now()->format('Y-m-d H:i:s.u');
+        }
+        if ($upd) {
+            if ($s) { DB::table('reseller_settings')->where('id', $s->id)->update($upd + ['updated_at' => now()]); }
+            else { DB::table('reseller_settings')->insert($upd + ['id' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now()]); }
+        }
+        return self::admin_reseller_settings_get([]);
     }
 }

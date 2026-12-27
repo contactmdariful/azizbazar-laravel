@@ -153,7 +153,7 @@ class WhiteLabelCourierTest extends TestCase
     {
         [$rid, $rh] = $this->readyOwnCourierReseller('wlc6@example.com', '01712345606', 'WLC Shop 6');
         // Expire the premium subscription without touching use_own_courier -- simulates a lapse between toggling on and placing an order.
-        DB::table('reseller_subscriptions')->where('reseller_id', $rid)->update(['current_period_end' => now()->subDay()]);
+        DB::table('reseller_subscriptions')->where('reseller_id', $rid)->update(['current_period_end' => now()->subDays(4)]);
         $this->assertSame(1, (int) DB::table('resellers')->where('id', $rid)->value('use_own_courier'));
 
         $p = (string) Str::uuid(); $v = (string) Str::uuid();

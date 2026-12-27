@@ -52,7 +52,9 @@ class ResellerPriceGatewayTest extends TestCase
             'orders' => ['reseller_delivery_prepaid', 'reseller_delivery_refunded_at', 'reseller_product_prepaid',
                 'reseller_product_prepaid_refunded_at', 'courier_source', 'reseller_courier_id', 'ab_variant', 'stock_released_at'],
             'order_items' => ['stock_taken_qty', 'stock_variant_id'],
-            'resellers' => ['prepaid_balance', 'store_name', 'store_address', 'store_logo_url', 'use_own_courier', 'nid_verified_at'],
+            'resellers' => ['prepaid_balance', 'store_name', 'store_address', 'store_logo_url', 'use_own_courier', 'nid_verified_at',
+                'credit_limit', 'credit_used', 'credit_due_at', 'low_balance_alert', 'default_courier_code', 'rules_accepted_version', 'rules_accepted_at'],
+            'reseller_settings' => ['credit_repay_days', 'plan_grace_days', 'withdraw_processing_text', 'rules_version', 'rules_updated_at', 'rules_extra', 'rules_change_note', 'suspension_profit_text'],
         ];
 
         $unknown = [];

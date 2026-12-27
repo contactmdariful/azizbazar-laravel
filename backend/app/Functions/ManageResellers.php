@@ -205,11 +205,16 @@ final class ManageResellers
                 $me = null;
                 if ($reseller) {
                     $me = DB::table('resellers')->where('id', $reseller->id)->lockForUpdate()->first();
-                    if ((float) $me->prepaid_balance < $toReserve) {
+                    $creditUsed = (float) ($me->credit_used ?? 0);
+                    if ($creditUsed > 0 && $me->credit_due_at && strtotime($me->credit_due_at) < time()) {
+                        throw new DomainException('Your credit of ৳' . number_format($creditUsed, 2) . ' is overdue. Top up or move profit to prepaid to repay it, then place the order.');
+                    }
+                    $short = round(max(0, $toReserve - (float) $me->prepaid_balance), 6);
+                    if ($short > 0 && $short > max(0, (float) ($me->credit_limit ?? 0) - $creditUsed) + 0.000001) {
                         $what = $useOwnCourier ? 'product cost' : 'delivery charge';
                         throw new DomainException("Insufficient prepaid balance for $what. Please top up your wallet with at least ৳" . number_format($toReserve, 2) . '.');
                     }
-                    \App\Domain\Hooks::adjustReseller($me->id, ['prepaid_balance' => -$toReserve], log: ['type' => 'prepaid_reserve', 'note' => $useOwnCourier ? 'Product cost reserved for a new order' : 'Delivery charge reserved for a new order']);
+                    if ($toReserve - $short > 0) \App\Domain\Hooks::adjustReseller($me->id, ['prepaid_balance' => -($toReserve - $short)], log: ['type' => 'prepaid_reserve', 'note' => $useOwnCourier ? 'Product cost reserved for a new order' : 'Delivery charge reserved for a new order']);
                 }
                 // Overselling fix: the quantity check in the pre-transaction loop above is only a fast,
                 // non-authoritative pre-check (nice error message without opening a transaction for an
@@ -252,6 +257,7 @@ final class ManageResellers
                         'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar', 'admin_notes' => 'Reseller order — ' . $me->business_name . ($landingPageId ? ' (landing page)' : '')]
                     : ['courier_source' => 'aziz_bazar', 'admin_notes' => $landingPageId ? 'Landing page order' : null];
                 $o = Writer::insert('orders', $row);
+                if ($reseller && ! empty($short)) { \App\Services\ResellerCredit::use($me->id, $short, $o['id'], $num); }
                 foreach ($lines as $l) {
                     DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o['id'], 'product_id' => $l['p']->id, 'product_name' => $l['p']->name_en, 'product_price' => $l['rp'], 'quantity' => $l['qty'],
                         'size' => $l['size'], 'color' => $l['color'], 'total' => $l['rp'] * $l['qty'], 'cost_price' => $l['p']->cost_price ?? null, 'extra_cost' => $l['p']->extra_cost ?? null,

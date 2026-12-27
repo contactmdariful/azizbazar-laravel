@@ -49,9 +49,9 @@ export const STATUS_TONE: Record<string, string> = {
 export const LEDGER_LABEL: Record<string, string> = {
   order_pending: 'Order profit (pending)', order_credit: 'Order delivered', order_void: 'Order cancelled/returned', order_clawback: 'Return deduction', order_change: 'Order changed',
   withdrawal_request: 'Withdrawal request', withdrawal_paid: 'Withdrawal paid', withdrawal_rejected: 'Withdrawal rejected — refunded',
-  prepaid_topup: 'Prepaid top-up', prepaid_reserve: 'Held from prepaid', prepaid_refund: 'Prepaid refund', adjustment: 'Manual adjustment', other: 'Other',
+  prepaid_topup: 'Prepaid top-up', prepaid_reserve: 'Held from prepaid', prepaid_refund: 'Prepaid refund', adjustment: 'Manual adjustment', credit_use: 'Credit used', credit_repay: 'Credit repaid', plan_payment: 'Plan payment', transfer_to_prepaid: 'Moved profit to prepaid', other: 'Other',
 };
-export const BUCKET_LABEL: Record<string, string> = { wallet: 'Withdrawable', pending: 'Pending', prepaid: 'Prepaid', withdrawn: 'Total withdrawn' };
+export const BUCKET_LABEL: Record<string, string> = { wallet: 'Withdrawable', pending: 'Pending', prepaid: 'Prepaid', withdrawn: 'Total withdrawn', credit: 'Credit' };
 
 export const TICKET_CATEGORY: Record<string, string> = { payment: 'Payment', order: 'Orders', courier: 'Courier', account: 'Account', subscription: 'Subscription', other: 'Other' };
 export const TICKET_STATUS: Record<string, string> = { open: 'Open', waiting: 'Waiting for reseller', resolved: 'Resolved' };
