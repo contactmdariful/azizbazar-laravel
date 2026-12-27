@@ -64,7 +64,8 @@ final class OrderItemRpc
         if ($q < 1 || $q > 1000) { self::fail('Invalid quantity'); }
         if ($q === (int) $it->quantity) { return self::totals($o); }
         self::moveStock($it, (int) $it->quantity - $q, $o);
-        DB::table('order_items')->where('id', $it->id)->update(['quantity' => $q, 'total' => round((float) $it->product_price * $q, 2)]);
+        DB::table('order_items')->where('id', $it->id)->update(['quantity' => $q, 'total' => round((float) $it->product_price * $q, 2)]
+            + ($it->stock_taken_qty !== null ? ['stock_taken_qty' => $q] : []));
         OrderService::logEvent($o->id, 'item_quantity_changed', 'quantity', (string) $it->quantity, (string) $q, null, $it->product_name);
         return self::totals($o);
     }

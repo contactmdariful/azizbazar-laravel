@@ -222,19 +222,11 @@ const Orders = () => {
             color: item.color || item.colorName || null, total: price * quantity,
           };
         });
-        // One batch insert, then stock updates + status change in parallel
+        // One batch insert (the server takes the stock), then the status change
         const { error: insErr } = await supabase.from('order_items').insert(rows);
         if (insErr) throw insErr;
         await Promise.all([
-          ...rows.filter((r) => r.color).map(async (r) => {
-            const { data: variant } = await supabase.from('product_variants')
-              .select('id, stock, color:colors(name)').eq('product_id', r.product_id).limit(100);
-            const matched = (variant || []).find((v: any) => v.color?.name === r.color);
-            if (matched) {
-              await supabase.from('product_variants')
-                .update({ stock: Math.max(0, matched.stock - r.quantity) }).eq('id', matched.id);
-            }
-          }),
+          // Stock is taken by the server when the lines are saved (App\Services\OrderStock).
           supabase.from('orders').update({ status: 'confirmed' as OrderStatus }).eq('id', order.id),
         ]);
       }

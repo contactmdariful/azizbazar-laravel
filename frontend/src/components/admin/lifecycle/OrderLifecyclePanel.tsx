@@ -233,7 +233,7 @@ const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; r
           <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><RotateCcw className="h-4 w-4" />Return</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             <p className="text-xs text-muted-foreground">
-              Cancelling an order, the courier returning a parcel and the parcel physically reaching you are separate steps. Stock only changes after inspection.
+              Cancelling an order before the courier picks it up puts its stock back on the shelf (reopening takes it again). A parcel the courier returns only goes back into stock after inspection.
             </p>
             <div className="flex flex-wrap gap-2">
               {canReturn && !returnReceived && order.pickup_status === 'picked_up' && (

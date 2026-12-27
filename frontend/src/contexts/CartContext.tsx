@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode, useCallback, useEffect } from 'react';
+import { unitPrice, type QuantityTier } from '@/lib/quantityTiers';
 import { trackAd } from '@/lib/trackingHub';
 import { trackMetaEvent } from '@/lib/metaPixel';
 
@@ -11,7 +12,18 @@ export interface CartItem {
   colorHex?: string;
   quantity: number;
   imageUrl?: string;
+  /** Normal price per piece; `price` is the price per piece after a quantity offer. */
+  basePrice?: number;
+  /** "Buy more, pay less" tiers of the product (Admin → Products → Quantity offer). */
+  tiers?: QuantityTier[];
 }
+
+/** The price per piece for this line's quantity (quantity offer), never above the normal price. */
+const priced = (item: CartItem): CartItem => {
+  if (!item.tiers?.length) return item;
+  const base = typeof item.basePrice === 'number' ? item.basePrice : item.price;
+  return { ...item, basePrice: base, price: unitPrice(base, item.tiers, item.quantity) };
+};
 
 interface CartContextType {
   items: CartItem[];
@@ -94,14 +106,15 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
 
       if (existingIndex !== -1) {
         const updated = [...currentItems];
-        updated[existingIndex] = {
+        updated[existingIndex] = priced({
           ...updated[existingIndex],
+          ...(newItem.tiers ? { tiers: newItem.tiers, basePrice: newItem.basePrice ?? newItem.price } : {}),
           quantity: updated[existingIndex].quantity + newItem.quantity
-        };
+        });
         return updated;
       }
 
-      return [...currentItems, newItem];
+      return [...currentItems, priced(newItem)];
     });
   }, []);
 
@@ -123,7 +136,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     setItems(currentItems =>
       currentItems.map(item =>
         item.productId === productId && item.color === color
-          ? { ...item, quantity }
+          ? priced({ ...item, quantity })
           : item
       )
     );

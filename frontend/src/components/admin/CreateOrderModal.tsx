@@ -195,12 +195,7 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
           });
         if (itemError) throw itemError;
 
-        // Decrement variant stock
-        const newStock = Math.max(0, item.variant.stock - item.quantity);
-        await supabase
-          .from('product_variants')
-          .update({ stock: newStock })
-          .eq('id', item.variant.id);
+        // Stock is taken by the server when the line is saved (App\Services\OrderStock).
       }
 
       await supabase

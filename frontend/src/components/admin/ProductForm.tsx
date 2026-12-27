@@ -38,7 +38,7 @@ import BogoSettings from '@/components/admin/BogoSettings';
  * quantity price tiers, cross-sell). They show on the shop's product page and change prices at
  * checkout, which Aziz Bazar's shop does not read yet, so they stay hidden until it does.
  */
-const SHOP_EXTRAS = false;
+const SHOP_EXTRAS = true; // shown on the shop product page (components/product/ProductExtras)
 
 interface ProductFormProps {
   product?: ProductWithDetails | null;

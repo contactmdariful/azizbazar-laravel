@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 
+import { CrossSellSection, OfferTimer, ProductFaq, ProductHighlights, QuantityOffer, type ProductExtraFields } from '@/components/product/ProductExtras';
+import { normalizeTiers } from '@/lib/quantityTiers';
 import { useProduct } from '@/hooks/useProducts';
 import { useProductVariants } from '@/hooks/useProductVariants';
 import { useActiveColors } from '@/hooks/useColors';
@@ -177,6 +179,8 @@ const ProductDetail = () => {
       colorHex: selectedColorData?.hex_code,
       quantity: quantity,
       imageUrl: productImages[0]?.image_url,
+      basePrice: product.price,
+      tiers: normalizeTiers((product as ProductExtraFields).quantity_tiers),
     });
     setCheckoutOpen(true);
   };
@@ -195,6 +199,8 @@ const ProductDetail = () => {
       colorHex: selectedColorData?.hex_code,
       quantity: quantity,
       imageUrl: productImages[0]?.image_url,
+      basePrice: product.price,
+      tiers: normalizeTiers((product as ProductExtraFields).quantity_tiers),
     });
     toast.success(`${product.name_en} added to cart`);
   };
@@ -283,8 +289,12 @@ const ProductDetail = () => {
             </div>
 
 
+            <ProductHighlights product={product as ProductExtraFields} />
+            <OfferTimer endsAt={(product as ProductExtraFields).offer_ends_at} />
             {product.free_delivery && <FreeDeliveryNotice />}
             <BogoOfferBox product={product as any} />
+            <QuantityOffer price={product.price} tiers={(product as ProductExtraFields).quantity_tiers} quantity={quantity}
+              onPick={(q) => setQuantity(Math.max(1, Math.min(selectedStock || q, q)))} />
 
             {/* Color Selection */}
             {hasColors && (
@@ -381,6 +391,8 @@ const ProductDetail = () => {
                 specifications={specifications}
               />
             </div>
+            <ProductFaq product={product as ProductExtraFields} />
+            <CrossSellSection ids={(product as ProductExtraFields).cross_sell_ids} />
           </div>
         </div>
 

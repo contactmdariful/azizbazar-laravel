@@ -16,7 +16,7 @@ final class Hooks
             'orders' => $op === 'insert' ? self::ordersBeforeInsert($new) : ($op === 'update' ? self::ordersBeforeUpdate($old, $new) : self::ordersBeforeDelete($old)),
             'purchase_notification_settings', 'purchase_notification_entries' => $op !== 'delete' ? self::validatePurchaseNotification($table, $new) : null,
             'reseller_tutorials' => $op !== 'delete' ? self::validateTutorial($new) : null,
-            'order_items' => $op === 'insert' ? self::orderItemCosts($new) : null,
+            'order_items' => $op === 'insert' ? self::orderItemCosts($new) : ($op === 'update' ? self::orderItemStockFollows($old, $new) : null),
             'courier_tracking_events', 'inventory_movements' => $op !== 'insert' ? throw new DomainException('History records cannot be changed or deleted') : null,
             'order_events' => $op === 'update' || ($op === 'delete' && ($old['order_id'] ?? null) !== Ctx::get('app.purging_order'))
                 ? throw new DomainException('History records cannot be changed or deleted') : null,
@@ -45,10 +45,22 @@ final class Hooks
         if (! $staff || ($n['extra_cost'] ?? null) === null) { $n['extra_cost'] = $p->extra_cost; }
     }
 
+    /** Staff changed a line's quantity and moved its stock themselves: the units the line holds follow the quantity. */
+    private static function orderItemStockFollows(?array $o, array &$n): void
+    {
+        if ($o && ($o['stock_taken_qty'] ?? null) !== null && (int) ($n['quantity'] ?? 0) !== (int) $o['quantity']) {
+            $n['stock_taken_qty'] = (int) $n['quantity'];
+        }
+    }
+
     public static function after(string $table, string $op, ?array $old, array $new): void
     {
         match ($table) {
-            'orders' => $op === 'delete' ? null : OrderService::logChanges($op, $old, $new),
+            'orders' => $op === 'delete' ? null : (function () use ($op, $old, $new) {
+                OrderService::logChanges($op, $old, $new);
+                if ($op === 'update') { \App\Services\OrderStock::onOrderChange($old, $new); }
+            })(),
+            'order_items' => $op === 'insert' ? \App\Services\OrderStock::takeForItem($new) : null,
             'product_variants' => $op === 'update' ? self::logVariantStock($old, $new) : null,
             'courier_tracking_events' => $op === 'insert' ? self::importCourierNote($new) : null,
             default => null,

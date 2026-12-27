@@ -304,16 +304,7 @@ const CheckoutModal = () => {
     const bogoRows = await fetchBogoOrderRows(orderId, items);
     if (bogoRows.length) await supabase.from('order_items').insert(bogoRows as any);
 
-    // Stock decrement runs in the background so the customer isn't kept waiting
-    void Promise.all(items.filter((i) => i.color).map(async (item) => {
-      const { data: variant } = await supabase.from('product_variants')
-        .select('id, stock, color:colors(name)').eq('product_id', item.productId).limit(100);
-      const matched = (variant || []).find((v: any) => v.color?.name === item.color);
-      if (matched) {
-        await supabase.from('product_variants')
-          .update({ stock: Math.max(0, matched.stock - item.quantity) }).eq('id', matched.id);
-      }
-    })).catch(() => {});
+    // Stock is taken by the server when the order lines are saved (App\Services\OrderStock).
 
     return { orderId, orderNumber: tempOrderNumber, formattedPhone, customerId };
   };
