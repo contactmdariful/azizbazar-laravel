@@ -1,79 +1,79 @@
 # Backend tests on MariaDB 11.4
 
-Run: 2026-12-27T18:35:55Z commit d7339c4
+Run: 2026-12-27T18:53:43Z commit e45deda
 RESULT=failed
 
 ```
-  [32;1m✓[39;22m[90m [39m[90madmin detail aggregates subscription orders landing pages and withd[39m[90m…[39m [90m0.09s[39m  
-  [32;1m✓[39;22m[90m [39m[90mreseller register approve order and wallet[39m[90m                          [39m [90m0.14s[39m  
-  [32;1m✓[39;22m[90m [39m[90mtwo cart lines for the same variant cannot jointly oversell it[39m[90m      [39m [90m0.11s[39m  
-  [32;1m✓[39;22m[90m [39m[90madmin adding item to reseller order recalculates profit[39m[90m             [39m [90m0.15s[39m  
-  [32;1m✓[39;22m[90m [39m[90mphone otp flow for reseller[39m[90m                                         [39m [90m0.08s[39m  
-  [32;1m✓[39;22m[90m [39m[90mprepaid delivery charge is reserved and refunded only if not yet di[39m[90m…[39m [90m0.18s[39m  
+  [32;1m✓[39;22m[90m [39m[90madmin detail aggregates subscription orders landing pages and withd[39m[90m…[39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mreseller register approve order and wallet[39m[90m                          [39m [90m0.10s[39m  
+  [32;1m✓[39;22m[90m [39m[90mtwo cart lines for the same variant cannot jointly oversell it[39m[90m      [39m [90m0.07s[39m  
+  [32;1m✓[39;22m[90m [39m[90madmin adding item to reseller order recalculates profit[39m[90m             [39m [90m0.10s[39m  
+  [32;1m✓[39;22m[90m [39m[90mphone otp flow for reseller[39m[90m                                         [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mprepaid delivery charge is reserved and refunded only if not yet di[39m[90m…[39m [90m0.12s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\ResellerPriceGatewayTest[39m
-  [32;1m✓[39;22m[90m [39m[90mproduct form can read and save the suggested selling price[39m[90m          [39m [90m0.04s[39m  
-  [32;1m✓[39;22m[90m [39m[90mevery column is known to the gateway or deliberately left out[39m[90m       [39m [90m0.32s[39m  
+  [32;1m✓[39;22m[90m [39m[90mproduct form can read and save the suggested selling price[39m[90m          [39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mevery column is known to the gateway or deliberately left out[39m[90m       [39m [90m0.23s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\RpcTest[39m
-  [32;1m✓[39;22m[90m [39m[90manonymous cannot call admin rpc[39m[90m                                     [39m [90m0.03s[39m  
-  [32;1m✓[39;22m[90m [39m[90mhold and release[39m[90m                                                    [39m [90m0.04s[39m  
-  [32;1m✓[39;22m[90m [39m[90mfulfilment flow and pickup batch[39m[90m                                    [39m [90m0.07s[39m  
-  [32;1m✓[39;22m[90m [39m[90mcourier events dedupe and order of events[39m[90m                           [39m [90m0.05s[39m  
-  [32;1m✓[39;22m[90m [39m[90mreturn receive inspect and settle restocks stock[39m[90m                    [39m [90m0.08s[39m  
-  [32;1m✓[39;22m[90m [39m[90mreseller withdrawal roundtrip[39m[90m                                       [39m [90m0.05s[39m  
-  [32;1m✓[39;22m[90m [39m[90mlists counts and reports[39m[90m                                            [39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90manonymous cannot call admin rpc[39m[90m                                     [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mhold and release[39m[90m                                                    [39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mfulfilment flow and pickup batch[39m[90m                                    [39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcourier events dedupe and order of events[39m[90m                           [39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mreturn receive inspect and settle restocks stock[39m[90m                    [39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mreseller withdrawal roundtrip[39m[90m                                       [39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mlists counts and reports[39m[90m                                            [39m [90m0.03s[39m  
   [32;1m✓[39;22m[90m [39m[90mpublic purchase notifications and district[39m[90m                          [39m [90m0.03s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\StockFlowTest[39m
-  [32;1m✓[39;22m[90m [39m[90minventory shows units waiting for pickup in transit and coming back[39m[90m [39m [90m0.11s[39m  
+  [32;1m✓[39;22m[90m [39m[90minventory shows units waiting for pickup in transit and coming back[39m[90m [39m [90m0.07s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\StorageTest[39m
-  [32;1m✓[39;22m[90m [39m[90mteam avatars own folder or admin[39m[90m                                    [39m [90m0.08s[39m  
-  [32;1m✓[39;22m[90m [39m[90mbuckets follow the live policies[39m[90m                                    [39m [90m0.13s[39m  
-  [32;1m✓[39;22m[90m [39m[90mproduct description images bucket is staff only and public read[39m[90m     [39m [90m0.07s[39m  
+  [32;1m✓[39;22m[90m [39m[90mteam avatars own folder or admin[39m[90m                                    [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mbuckets follow the live policies[39m[90m                                    [39m [90m0.10s[39m  
+  [32;1m✓[39;22m[90m [39m[90mproduct description images bucket is staff only and public read[39m[90m     [39m [90m0.05s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\StorefrontFunctionsTest[39m
-  [32;1m✓[39;22m[90m [39m[90mrating steadfast cached and checkout upsert[39m[90m                         [39m [90m0.05s[39m  
-  [32;1m✓[39;22m[90m [39m[90mabandoned checkout creates then cleans up[39m[90m                           [39m [90m0.05s[39m  
-  [32;1m✓[39;22m[90m [39m[90mtrack order and sitemap[39m[90m                                             [39m [90m0.04s[39m  
-  [32;1m✓[39;22m[90m [39m[90morder notification sms and meta purchase[39m[90m                            [39m [90m0.07s[39m  
+  [32;1m✓[39;22m[90m [39m[90mrating steadfast cached and checkout upsert[39m[90m                         [39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mabandoned checkout creates then cleans up[39m[90m                           [39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mtrack order and sitemap[39m[90m                                             [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90morder notification sms and meta purchase[39m[90m                            [39m [90m0.05s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\SubscriptionTest[39m
-  [32;1m✓[39;22m[90m [39m[90mplans are seeded and publicly listable[39m[90m                              [39m [90m0.03s[39m  
-  [32;1m✓[39;22m[90m [39m[90mreseller without subscription defaults to free plan in my subscript[39m[90m…[39m [90m0.07s[39m  
-  [32;1m✓[39;22m[90m [39m[90mreseller can activate free plan without payment[39m[90m                     [39m [90m0.08s[39m  
-  [32;1m✓[39;22m[90m [39m[90monly staff can manage plans[39m[90m                                         [39m [90m0.10s[39m  
-  [32;1m✓[39;22m[90m [39m[90mplan with subscription history cannot be deleted[39m[90m                    [39m [90m0.08s[39m  
-  [32;1m✓[39;22m[90m [39m[90msubscribing to premium creates checkout and verify activates it onc[39m[90m…[39m [90m0.09s[39m  
-  [32;1m✓[39;22m[90m [39m[90mpaying again while active is allowed and carries over the remaining[39m[90m…[39m [90m0.09s[39m  
-  [32;1m✓[39;22m[90m [39m[90mcancel and resume auto renew[39m[90m                                        [39m [90m0.08s[39m  
-  [32;1m✓[39;22m[90m [39m[90mprice is grandfathered across a plan price increase[39m[90m                 [39m [90m0.13s[39m  
-  [32;1m✓[39;22m[90m [39m[90madmin can manually assign a subscription with grandfathered price[39m[90m   [39m [90m0.07s[39m  
-  [32;1m✓[39;22m[90m [39m[90madmin cannot delete an active subscription but can delete an inacti[39m[90m…[39m [90m0.08s[39m  
-  [32;1m✓[39;22m[90m [39m[90madmin cancel turns off auto renew without deleting[39m[90m                  [39m [90m0.07s[39m  
-  [32;1m✓[39;22m[90m [39m[90madmin list includes reseller and plan details[39m[90m                       [39m [90m0.07s[39m  
-  [32;1m✓[39;22m[90m [39m[90mrenewal check command reminds before expiry and expires lapsed subs[39m[90m…[39m [90m0.10s[39m  
+  [32;1m✓[39;22m[90m [39m[90mplans are seeded and publicly listable[39m[90m                              [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mreseller without subscription defaults to free plan in my subscript[39m[90m…[39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mreseller can activate free plan without payment[39m[90m                     [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90monly staff can manage plans[39m[90m                                         [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mplan with subscription history cannot be deleted[39m[90m                    [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90msubscribing to premium creates checkout and verify activates it onc[39m[90m…[39m [90m0.07s[39m  
+  [32;1m✓[39;22m[90m [39m[90mpaying again while active is allowed and carries over the remaining[39m[90m…[39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcancel and resume auto renew[39m[90m                                        [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mprice is grandfathered across a plan price increase[39m[90m                 [39m [90m0.10s[39m  
+  [32;1m✓[39;22m[90m [39m[90madmin can manually assign a subscription with grandfathered price[39m[90m   [39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90madmin cannot delete an active subscription but can delete an inacti[39m[90m…[39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90madmin cancel turns off auto renew without deleting[39m[90m                  [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90madmin list includes reseller and plan details[39m[90m                       [39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mrenewal check command reminds before expiry and expires lapsed subs[39m[90m…[39m [90m0.07s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\WhatsAppOtpTest[39m
-  [32;1m✓[39;22m[90m [39m[90mlogin code on whatsapp when connected and switched on[39m[90m               [39m [90m0.06s[39m  
-  [32;1m✓[39;22m[90m [39m[90mno whatsapp code when switched off[39m[90m                                  [39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mlogin code on whatsapp when connected and switched on[39m[90m               [39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mno whatsapp code when switched off[39m[90m                                  [39m [90m0.02s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\WhatsAppTest[39m
-  [32;1m✓[39;22m[90m [39m[90madmins manage whatsapp and staff can only send order messages[39m[90m       [39m [90m0.10s[39m  
-  [32;1m✓[39;22m[90m [39m[90ma new shop order queues one message per admin number[39m[90m                [39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90madmins manage whatsapp and staff can only send order messages[39m[90m       [39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90ma new shop order queues one message per admin number[39m[90m                [39m [90m0.03s[39m  
 
   [30;42;1m PASS [39;49;22m[39m Tests\Feature\WhiteLabelCourierTest[39m
-  [32;1m✓[39;22m[90m [39m[90mstore settings update requires no premium[39m[90m                           [39m [90m0.07s[39m  
-  [32;1m✓[39;22m[90m [39m[90mcourier credentials require active premium subscription[39m[90m             [39m [90m0.07s[39m  
-  [32;1m✓[39;22m[90m [39m[90mpremium reseller can upsert and delete courier credentials[39m[90m          [39m [90m0.11s[39m  
-  [32;1m✓[39;22m[90m [39m[90mtoggle own courier requires premium and a connected courier[39m[90m         [39m [90m0.09s[39m  
-  [32;1m✓[39;22m[90m [39m[90mcreate order reserves full product cost for own courier path[39m[90m        [39m [90m0.12s[39m  
-  [32;1m✓[39;22m[90m [39m[90mlapsed premium falls back to aziz bazar courier path[39m[90m                [39m [90m0.12s[39m  
-  [32;1m✓[39;22m[90m [39m[90mproduct prepaid refunded only if not yet dispatched[39m[90m                 [39m [90m0.18s[39m  
-  [32;1m✓[39;22m[90m [39m[90mcourier create uses reseller credentials for reseller sourced order[39m[90m…[39m [90m0.13s[39m  
-  [32;1m✓[39;22m[90m [39m[90mcourier create fails if reseller has not connected that courier[39m[90m     [39m [90m0.11s[39m  
-  [32;1m✓[39;22m[90m [39m[90mstore id from request is never trusted on reseller courier path[39m[90m     [39m [90m0.12s[39m  
+  [32;1m✓[39;22m[90m [39m[90mstore settings update requires no premium[39m[90m                           [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcourier credentials require active premium subscription[39m[90m             [39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mpremium reseller can upsert and delete courier credentials[39m[90m          [39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90mtoggle own courier requires premium and a connected courier[39m[90m         [39m [90m0.06s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcreate order reserves full product cost for own courier path[39m[90m        [39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90mlapsed premium falls back to aziz bazar courier path[39m[90m                [39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90mproduct prepaid refunded only if not yet dispatched[39m[90m                 [39m [90m0.12s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcourier create uses reseller credentials for reseller sourced order[39m[90m…[39m [90m0.09s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcourier create fails if reseller has not connected that courier[39m[90m     [39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90mstore id from request is never trusted on reseller courier path[39m[90m     [39m [90m0.08s[39m  
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\AccountingImportTest[22m [90m>[39m ad report contact clicks and…   
 [39;1m  Failed asserting that '2' is identical to 2.[39;22m
@@ -93,7 +93,7 @@ RESULT=failed
 
   [31m────────────────────────────────────────────────────────────────────────────[39m  
   [41;1m FAILED [49;22m [1mTests\Feature\GatewayTest[22m [90m>[39m low privilege staff c… [41;1m QueryException [49;22m  
-[39;1m  SQLSTATE[HY000]: General error: 1364 Field 'permission' doesn't have a default value (Connection: mariadb, Host: 127.0.0.1, Port: 3306, Database: azizbazar_test, SQL: insert into `user_permissions` (`user_id`, `permission_key`, `override_type`, `id`, `created_at`) values (01a2b8c9-60b5-734f-b99f-c61a0cc6a19c, team.manage, grant, aff3b7f4-a19e-47f4-a982-b08a317bef4d, 2026-12-27 18:35:34.969621))[39;22m
+[39;1m  SQLSTATE[HY000]: General error: 1364 Field 'permission' doesn't have a default value (Connection: mariadb, Host: 127.0.0.1, Port: 3306, Database: azizbazar_test, SQL: insert into `user_permissions` (`user_id`, `permission_key`, `override_type`, `id`, `created_at`) values (01a2b8d9-c32b-7c14-a08f-755547247460, team.manage, grant, a961bfe7-1038-41f4-a726-532ef2273496, 2026-12-27 18:53:28.751299))[39;22m
 
   at [32mvendor/laravel/framework/src/Illuminate/Database/Connection.php[39m:[32m856[39m
     852▕             $exceptionType = ($isUniqueConstraintError = $this->isUniqueConstraintError($e))
@@ -151,7 +151,7 @@ RESULT=failed
   [33m1   [39m[39;1mtests/Feature/ResellerApiV1Test.php[39;22m:[39;1m239[39;22m
 
 
-  [90mTests:[39m    [31;1m4 failed[39;22m[90m,[39m[39m [39m[32;1m289 passed[39;22m[90m (2172 assertions)[39m
-  [90mDuration:[39m [39m26.97s[39m
+  [90mTests:[39m    [31;1m4 failed[39;22m[90m,[39m[39m [39m[32;1m291 passed[39;22m[90m (2194 assertions)[39m
+  [90mDuration:[39m [39m18.89s[39m
 
 ```
