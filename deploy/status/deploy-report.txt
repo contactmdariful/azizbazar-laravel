@@ -1,11 +1,13 @@
-# Deploy report 2026-12-26T22:16:06Z commit cca2bb7
+# Deploy report 2026-12-27T08:47:40Z commit e6cfc50
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
+
+  2026_12_27_000008_order_stock_tracking ........................ 23.17ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -16,7 +18,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
    INFO  Events cached successfully.  
 
-MIGRATIONS: 119 ran
+MIGRATIONS: 120 ran
 CRON=not installed (staging: old system still owns courier sync and SMS)
 INSTALL_OK
 exit=0
