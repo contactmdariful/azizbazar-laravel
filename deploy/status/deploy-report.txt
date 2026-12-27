@@ -1,1 +1,32 @@
-deploy failed before report (see build step)
+# Deploy report 2026-12-27T19:15:12Z commit 3b54cc8
+DOCROOT=azizbazar.com
+  errors: ~
+  messages: ~
+  status: 1
+PHP_HANDLER: 2 ea-php83 lines in .htaccess
+
+   INFO  Running migrations.  
+
+  2026_12_28_000014_reseller_api_multi_site ..................... 36.95ms DONE
+
+
+   INFO  Configuration cached successfully.  
+
+
+   INFO  Routes cached successfully.  
+
+
+   INFO  Events cached successfully.  
+
+FAVICON: saved favicon (100407 bytes)
+MIGRATIONS: 126 ran
+CRON=installed (live)
+INSTALL_OK
+exit=0
+--- smoke (served by this server for azizbazar.com, DNS not required) ---
+/api/health -> 200 application/json
+/ -> 200 text/html
+/sitemap.xml -> 200 application/xml
+/storage/v1/object/public/product-images/none.png -> 404 text/html; charset=utf-8
+/lp/smoketest-nonexistent-page -> 200 text/html; charset=UTF-8
+{"ok":true,"app":"azizbazar","db":true}
