@@ -263,4 +263,139 @@ final class ResellerSelfRpc
         ResellerAdminRpc::log($r->id, 'rules_accepted', "Version $v");
         return ['accepted_version' => $v];
     }
+
+    // ---- Orders (same lifecycle buckets as the admin orders page) ----
+
+    public const ORDER_BUCKETS = ['all', 'pending_confirmation', 'on_hold', 'ready_to_ship', 'pickup_pending', 'in_transit', 'delivery_pending', 'delivered', 'return_in_transit', 'returned', 'cancelled'];
+
+    public static function orderBucket(array $o, string $b): bool
+    {
+        return match ($b) {
+            'returned' => in_array($o['return_status'] ?? 'none', ['returned_to_merchant', 'inspection_pending', 'inspected', 'damaged', 'missing_item', 'disputed', 'restocked', 'closed'], true)
+                || ($o['status'] === 'returned' && ! in_array($o['return_status'] ?? 'none', ['expected', 'in_transit'], true)),
+            'cancelled' => $o['status'] === 'cancelled' && ($o['return_status'] ?? 'none') === 'none',
+            default => OrderRpc::order_in_bucket($o, $b),
+        };
+    }
+
+    /** One line for "what happens next", from the order's lifecycle position. */
+    private static function nextStep(array $o): array
+    {
+        foreach ([['returned', 'Returned to Aziz Bazar', 'red'], ['return_in_transit', 'Coming back from the customer', 'red'], ['cancelled', 'Cancelled', 'gray'],
+            ['delivered', 'Delivered', 'green'], ['delivery_pending', 'Courier could not deliver yet — will try again', 'amber'], ['in_transit', 'With the courier — on the way', 'violet'],
+            ['pickup_pending', 'Packed — waiting for courier pickup', 'blue'], ['ready_to_ship', 'Confirmed — being packed', 'blue'], ['on_hold', 'On hold', 'rose'],
+            ['pending_confirmation', 'Aziz Bazar will call to confirm', 'orange']] as [$b, $text, $tone]) {
+            if (self::orderBucket($o, $b)) { return ['bucket' => $b, 'text' => $text, 'tone' => $tone]; }
+        }
+        return match ($o['status']) {
+            'confirmed', 'packaging' => ['bucket' => 'all', 'text' => 'Confirmed — being prepared', 'tone' => 'blue'],
+            'shipped' => ['bucket' => 'all', 'text' => 'Handed to the courier', 'tone' => 'violet'],
+            default => ['bucket' => 'all', 'text' => ucfirst((string) $o['status']), 'tone' => 'gray'],
+        };
+    }
+
+    private static function phoneKey(?string $p): string
+    {
+        $d = preg_replace('/\D/', '', (string) $p);
+        return strlen($d) >= 10 ? substr($d, -10) : $d;
+    }
+
+    public static function reseller_orders(array $a): mixed
+    {
+        $r = self::me();
+        $base = DB::table('orders')->where('reseller_id', $r->id)->where('is_deleted', 0)->where('status', '<>', 'abandoned');
+        if (! empty($a['_from'])) { $base->where('created_at', '>=', CarbonImmutable::parse($a['_from'], 'Asia/Dhaka')->startOfDay()->utc()->format('Y-m-d H:i:s')); }
+        if (! empty($a['_to'])) { $base->where('created_at', '<=', CarbonImmutable::parse($a['_to'], 'Asia/Dhaka')->endOfDay()->utc()->format('Y-m-d H:i:s')); }
+        if (! empty($a['_zone'])) { $base->where('shipping_zone', $a['_zone']); }
+        $q = trim((string) ($a['_search'] ?? ''));
+        if ($q !== '') {
+            $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
+            $base->where(fn ($w) => $w->where('order_number', 'like', $like)->orWhere('customer_name', 'like', $like)->orWhere('customer_phone', 'like', '%' . preg_replace('/\D/', '', $q) . '%')
+                ->orWhere('tracking_code', 'like', $like)->orWhere('consignment_id', 'like', $like));
+        }
+        $all = $base->orderByDesc('created_at')->limit(2000)->get()->map(fn ($o) => (array) $o)->all();
+        $counts = array_fill_keys(self::ORDER_BUCKETS, 0);
+        foreach ($all as $o) { foreach (self::ORDER_BUCKETS as $b) { if (self::orderBucket($o, $b)) { $counts[$b]++; } } }
+        $bucket = in_array($a['_status'] ?? 'all', self::ORDER_BUCKETS, true) ? ($a['_status'] ?? 'all') : 'all';
+        $list = array_values(array_filter($all, fn ($o) => self::orderBucket($o, $bucket)));
+        if (($a['_notes'] ?? '') !== '') {
+            $withNotes = DB::table('order_courier_notes')->whereIn('order_id', array_column($list, 'id'))
+                ->when(($a['_notes'] ?? '') === 'mine', fn ($x) => $x->whereIn('source', ['reseller', 'reseller_rider']), fn ($x) => $x->where('visible_to_reseller', 1)->whereNotIn('source', ['reseller', 'reseller_rider']))
+                ->pluck('order_id')->unique()->all();
+            $list = array_values(array_filter($list, fn ($o) => in_array($o['id'], $withNotes, true)));
+        }
+        $size = 25; $page = max(1, (int) ($a['_page'] ?? 1)); $total = count($list);
+        $rows = array_slice($list, ($page - 1) * $size, $size);
+        $ids = array_column($rows, 'id');
+        $items = DB::table('order_items')->whereIn('order_id', $ids)->get(['order_id', 'product_id', 'product_name', 'quantity', 'size', 'color'])->groupBy('order_id');
+        $pids = DB::table('order_items')->whereIn('order_id', $ids)->pluck('product_id')->filter()->unique()->all();
+        $imgs = DB::table('product_images')->whereIn('product_id', $pids)->orderBy('sort_order')->get(['product_id', 'image_url'])->groupBy('product_id')->map(fn ($g) => $g->first()->image_url);
+        $notes = DB::table('order_courier_notes')->whereIn('order_id', $ids)->orderBy('created_at')->get()->groupBy('order_id');
+        $couriers = DB::table('couriers')->pluck('name', 'id');
+        $rcouriers = DB::table('reseller_couriers')->where('reseller_id', $r->id)->pluck('code', 'id');
+        // Customer history across the shop (delivered / returned / cancelled), like the fraud checker.
+        $keys = array_unique(array_filter(array_map(fn ($o) => self::phoneKey($o['customer_phone']), $rows)));
+        $hist = [];
+        if ($keys) {
+            $h = DB::table('orders')->where('is_deleted', 0)->where(fn ($w) => array_map(fn ($k) => $w->orWhere('customer_phone', 'like', "%$k"), $keys))->get(['id', 'customer_phone', 'status', 'return_status']);
+            foreach ($h as $x) {
+                $k = self::phoneKey($x->customer_phone);
+                $hist[$k] ??= ['delivered' => 0, 'returned' => 0, 'total' => 0, 'ids' => []];
+                $hist[$k]['total']++; $hist[$k]['ids'][] = $x->id;
+                if ($x->status === 'delivered') { $hist[$k]['delivered']++; }
+                if ($x->status === 'returned' || ! in_array($x->return_status ?? 'none', ['none', null], true)) { $hist[$k]['returned']++; }
+            }
+        }
+        $out = [];
+        foreach ($rows as $o) {
+            $k = self::phoneKey($o['customer_phone']);
+            $hh = $hist[$k] ?? ['delivered' => 0, 'returned' => 0, 'total' => 0, 'ids' => []];
+            $prev = ['delivered' => $hh['delivered'] - ($o['status'] === 'delivered' ? 1 : 0), 'returned' => $hh['returned'] - (($o['status'] === 'returned' || ($o['return_status'] ?? 'none') !== 'none') ? 1 : 0), 'orders' => $hh['total'] - 1];
+            $on = $notes[$o['id']] ?? collect();
+            $rider = $on->filter(fn ($n) => ! empty($n->provider_event_id))->last();
+            $its = ($items[$o['id']] ?? collect())->map(fn ($i) => ['name' => $i->product_name, 'qty' => (int) $i->quantity, 'size' => $i->size, 'color' => $i->color, 'image' => $imgs[$i->product_id] ?? null])->values()->all();
+            $sale = (float) ($o['reseller_sale_amount'] ?? $o['subtotal']);
+            $out[] = [
+                'id' => $o['id'], 'order_number' => $o['order_number'], 'created_at' => $o['created_at'], 'status' => $o['status'],
+                'customer_name' => $o['customer_name'], 'customer_phone' => $o['customer_phone'], 'customer_address' => $o['customer_address'], 'zone' => $o['shipping_zone'],
+                'history' => $prev, 'items' => $its,
+                'money' => ['customer_pays' => self::n($o['total']), 'items' => self::n($sale), 'delivery' => self::n($o['shipping_cost']), 'cost' => self::n($o['reseller_base_amount'] ?? 0),
+                    'packaging' => self::n($o['reseller_packaging_cost'] ?? 0), 'profit' => self::n($o['reseller_profit'] ?? 0), 'profit_state' => $o['reseller_profit_state'] ?? null,
+                    'held' => self::n((float) ($o['reseller_delivery_prepaid'] ?? 0) + (float) ($o['reseller_product_prepaid'] ?? 0))],
+                'next' => self::nextStep($o),
+                'courier' => ['name' => $o['courier_source'] === 'reseller' ? ucfirst((string) ($rcouriers[$o['reseller_courier_id'] ?? ''] ?? 'Own courier')) . ' (your account)' : ($couriers[$o['courier_id'] ?? ''] ?? null),
+                    'consignment_id' => $o['consignment_id'], 'tracking_code' => $o['tracking_code'], 'status' => $o['courier_status'] ?? null,
+                    'updated_at' => $o['courier_status_at'] ?? $o['courier_last_sync_at'] ?? null, 'rider_note' => $rider->note ?? null],
+                'return_reason' => DB::table('order_returns')->where('order_id', $o['id'])->value('reason'),
+                'notes' => $on->filter(fn ($n) => in_array($n->source, ['reseller', 'reseller_rider'], true) || (int) ($n->visible_to_reseller ?? 0) === 1)
+                    ->map(fn ($n) => ['id' => $n->id, 'mine' => in_array($n->source, ['reseller', 'reseller_rider'], true), 'for_rider' => $n->source === 'reseller_rider',
+                        'text' => $n->note, 'created_at' => $n->created_at])->values()->all(),
+                'can_rider_note' => empty($o['consignment_id']) && in_array($o['status'], ['pending', 'confirmed'], true),
+            ];
+        }
+        return ['counts' => $counts, 'rows' => $out, 'total' => $total, 'page' => $page, 'page_size' => $size];
+    }
+
+    /** A note on one of the reseller's orders: for the Aziz Bazar team (opens a follow-up for staff) or for the delivery rider. */
+    public static function reseller_order_note_add(array $a): mixed
+    {
+        $r = self::me();
+        $o = DB::table('orders')->where('id', $a['_order_id'] ?? '')->where('reseller_id', $r->id)->where('is_deleted', 0)->lockForUpdate()->first();
+        if (! $o) { self::fail('Order not found'); }
+        $note = trim((string) ($a['_note'] ?? ''));
+        if ($note === '' || mb_strlen($note) > 1000) { self::fail('Write a note (up to 1000 characters)'); }
+        $rider = ($a['_for'] ?? 'team') === 'rider';
+        // Before the parcel is booked, a rider note goes into the order note the courier receives with the parcel.
+        $toCourier = $rider && empty($o->consignment_id) && in_array($o->status, ['pending', 'confirmed'], true);
+        if ($toCourier) {
+            DB::table('orders')->where('id', $o->id)->update(['notes' => mb_substr(trim(($o->notes ? $o->notes . "\n" : '') . 'Reseller: ' . $note), 0, 2000), 'updated_at' => now()]);
+        }
+        $id = (string) \Illuminate\Support\Str::uuid();
+        DB::table('order_courier_notes')->insert(['id' => $id, 'order_id' => $o->id, 'source' => $rider ? 'reseller_rider' : 'reseller', 'note' => $note,
+            'courier_status' => $o->courier_status ?? null, 'requires_follow_up' => $toCourier ? 0 : 1, 'visible_to_reseller' => 1,
+            'created_by' => Ctx::uid(), 'created_by_name' => $r->business_name . ' (reseller)', 'created_at' => now()->format('Y-m-d H:i:s')]);
+        \App\Domain\OrderService::logEvent($o->id, 'courier_note', 'note', null, null, null, $note, ['note_id' => $id, 'source' => 'reseller']);
+        \App\Domain\OrderService::refreshException($o->id);
+        return ['id' => $id, 'sent_to_courier' => $toCourier];
+    }
 }

@@ -10,7 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { ArrowDownToLine, CreditCard, Hourglass, Loader2, PiggyBank, ReceiptText, Wallet } from 'lucide-react';
+import { IconTile, Masked, PageHead, RevealButton, useRevealBalance } from './rui';
 import { METHOD_LABEL } from '@/components/admin/AdminWithdrawals';
 import ResellerPayoutAccounts, { payoutSummary } from './ResellerPayoutAccounts';
 import { BUCKET_LABEL, BUCKET_TONE, plural, rr, shortDate, tk, TX_LABEL, type Go, type Money, type Tx } from '@/lib/resellerSelf';
@@ -30,6 +31,7 @@ const ResellerWallet = ({ reseller }: { reseller: any; go?: Go }) => {
   const [wd, setWd] = useState({ amount: '', account_id: '', note: '' });
   const [alertOn, setAlertOn] = useState<boolean | null>(null);
   const [alertAmt, setAlertAmt] = useState('');
+  const { shown, toggle } = useRevealBalance();
 
   const { data: m, isLoading } = useQuery({ queryKey: ['reseller-money'], queryFn: () => rr<Money>('reseller_money_summary') });
   const { data: tx = [], isLoading: txLoading } = useQuery({ queryKey: ['reseller-tx', filter], queryFn: () => rr<Tx[]>('reseller_transactions', { _type: filter }) });
@@ -112,30 +114,38 @@ const ResellerWallet = ({ reseller }: { reseller: any; go?: Go }) => {
 
   return (
     <div className="space-y-5">
-      <div><h2 className="text-2xl font-bold">Balance &amp; top up</h2><p className="text-sm text-muted-foreground">Your money in three places: prepaid for new orders, profit you earned, and credit from Aziz Bazar.</p></div>
+      <PageHead icon={Wallet} tone="sky" title="Balance & top up" sub="Prepaid for new orders, profit you earned, and credit from Aziz Bazar." actions={<RevealButton shown={shown} toggle={toggle} />} />
 
-      <div className="grid gap-3 lg:grid-cols-3">
-        <section aria-label="Prepaid" className="rounded-2xl border bg-card p-5">
-          <div className="flex justify-between text-xs"><span className="font-semibold text-blue-700">PREPAID</span><span className="text-muted-foreground">for new orders</span></div>
-          <p className="mt-1.5 text-3xl font-bold tabular-nums">{tk(m.prepaid)}</p>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section aria-label="Prepaid" className="rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-5">
+          <div className="flex items-center justify-between gap-2"><IconTile icon={Wallet} tone="blue" /><span className="text-xs font-semibold text-slate-500">for new orders</span></div>
+          <p className="mt-3 text-sm font-bold text-blue-800">Prepaid</p>
+          <p className="mt-0.5 text-3xl font-extrabold tabular-nums"><Masked shown={shown} value={tk(m.prepaid)} /></p>
           <p className="mt-1 text-[13px] text-muted-foreground">Each order holds delivery + packaging ({tk(m.delivery_inside + m.packaging)} Dhaka / {tk(m.delivery_outside + m.packaging)} outside){m.own_courier ? ', or the full product cost with your own courier' : ''}. Given back if cancelled before pickup.</p>
           <div className="mt-3 h-2 rounded-full bg-blue-100"><div className="h-2 rounded-full bg-blue-600" style={{ width: `${prepaidPct}%` }} /></div>
           <p className={`mt-1.5 text-xs font-semibold ${m.orders_covered <= 3 ? 'text-amber-700' : 'text-muted-foreground'}`}>Covers about {plural(m.orders_covered, 'more order')}</p>
         </section>
-        <section aria-label="Profit" className="rounded-2xl border bg-card p-5">
-          <div className="flex justify-between text-xs"><span className="font-semibold text-emerald-700">PROFIT</span><span className="text-muted-foreground">min. withdraw {tk(m.min_withdraw)}</span></div>
-          <p className="mt-1.5 text-3xl font-bold tabular-nums">{tk(m.wallet)} <span className="text-sm font-medium text-muted-foreground">withdrawable</span></p>
-          <p className="mt-1 text-[13px] text-muted-foreground">+ {tk(m.pending)} pending — becomes withdrawable when the order is delivered.</p>
+        <section aria-label="Pending profit" className="rounded-3xl border border-amber-100 bg-gradient-to-br from-amber-50 to-white p-5">
+          <div className="flex items-center justify-between gap-2"><IconTile icon={Hourglass} tone="amber" /><span className="text-xs font-semibold text-slate-500">waiting for delivery</span></div>
+          <p className="mt-3 text-sm font-bold text-amber-800">Pending profit</p>
+          <p className="mt-0.5 text-3xl font-extrabold tabular-nums"><Masked shown={shown} value={tk(m.pending)} /></p>
+          <p className="mt-1 text-[13px] text-slate-600">Moves to withdrawable when the customer receives the order. Reversed if it is returned.</p>
+        </section>
+        <section aria-label="Withdrawable profit" className="rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-5">
+          <div className="flex items-center justify-between gap-2"><IconTile icon={PiggyBank} tone="green" /><span className="text-xs font-semibold text-slate-500">min. withdraw {tk(m.min_withdraw)}</span></div>
+          <p className="mt-3 text-sm font-bold text-emerald-800">Withdrawable</p>
+          <p className="mt-0.5 text-3xl font-extrabold tabular-nums"><Masked shown={shown} value={tk(m.wallet)} /></p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button className="bg-emerald-700 hover:bg-emerald-800" onClick={() => setDialog('withdraw')}>Withdraw</Button>
-            <Button variant="outline" disabled={m.wallet <= 0} onClick={() => { setMoveAmt(String(m.wallet)); setDialog('move'); }}>Move to prepaid</Button>
+            <Button className="rounded-xl bg-emerald-600 font-bold hover:bg-emerald-700" onClick={() => setDialog('withdraw')}>Withdraw</Button>
+            <Button variant="outline" className="rounded-xl bg-white font-bold" disabled={m.wallet <= 0} onClick={() => { setMoveAmt(String(m.wallet)); setDialog('move'); }}>Move to prepaid</Button>
           </div>
           {m.pending_withdrawal && <p className="mt-2 text-xs text-muted-foreground">Withdrawal of {tk(m.pending_withdrawal)} is being processed.</p>}
         </section>
-        <section aria-label="Credit" className="rounded-2xl border bg-card p-5">
-          <div className="flex justify-between text-xs"><span className="font-semibold text-violet-700">CREDIT</span><span className="text-muted-foreground">{m.credit_limit > 0 ? `limit ${tk(m.credit_limit)}` : 'not active'}</span></div>
+        <section aria-label="Credit" className="rounded-3xl border border-violet-100 bg-gradient-to-br from-violet-50 to-white p-5">
+          <div className="flex items-center justify-between gap-2"><IconTile icon={CreditCard} tone="violet" /><span className="text-xs font-semibold text-slate-500">{m.credit_limit > 0 ? `limit ${tk(m.credit_limit)}` : 'not active'}</span></div>
+          <p className="mt-3 text-sm font-bold text-violet-800">Credit</p>
           {m.credit_limit > 0 ? <>
-            <p className="mt-1.5 text-3xl font-bold tabular-nums">{tk(m.credit_used)} <span className="text-sm font-medium text-muted-foreground">used</span></p>
+            <p className="mt-0.5 text-3xl font-extrabold tabular-nums">{tk(m.credit_used)} <span className="text-sm font-medium text-slate-500">used</span></p>
             <div className="mt-2.5 h-2 rounded-full bg-violet-100"><div className="h-2 rounded-full bg-violet-700" style={{ width: `${Math.min(100, (100 * m.credit_used) / m.credit_limit)}%` }} /></div>
             <p className={`mt-2 text-[13px] ${m.credit_overdue ? 'font-semibold text-red-700' : 'text-muted-foreground'}`}>
               {m.credit_overdue ? 'Overdue — new orders are paused until it is repaid.' : 'Used when prepaid runs short. Repaid automatically from your next delivered profit or top up.'}
@@ -146,14 +156,14 @@ const ResellerWallet = ({ reseller }: { reseller: any; go?: Go }) => {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[400px_1fr]">
-        <section aria-labelledby="tu-h" className="h-fit space-y-4 rounded-2xl border bg-card p-5">
-          <h3 id="tu-h" className="text-lg font-semibold">Top up prepaid</h3>
+        <section aria-labelledby="tu-h" className="h-fit space-y-4 rounded-3xl border border-[#E8EAF0] bg-white p-5">
+          <div className="flex items-center gap-2.5"><IconTile icon={ArrowDownToLine} tone="orange" /><h3 id="tu-h" className="text-lg font-extrabold">Top up prepaid</h3></div>
           <div role="group" aria-label="Quick amounts" className="grid grid-cols-4 gap-2">
-            {QUICK.map((v) => <Button key={v} type="button" variant="outline" aria-pressed={top === v} className={top === v ? 'border-2 border-primary bg-primary/5' : ''} onClick={() => setTopAmt(String(v))}>{tk(v)}</Button>)}
+            {QUICK.map((v) => <Button key={v} type="button" variant="outline" aria-pressed={top === v} className={`rounded-xl font-bold ${top === v ? 'border-2 border-orange-500 bg-orange-50 text-orange-800' : ''}`} onClick={() => setTopAmt(String(v))}>{tk(v)}</Button>)}
           </div>
           <div><Label htmlFor="tu-amt">Amount (৳)</Label><Input id="tu-amt" inputMode="numeric" value={topAmt} onChange={(e) => setTopAmt(e.target.value.replace(/[^\d]/g, ''))} className="mt-1.5" /></div>
-          <div className="rounded-xl bg-blue-50 p-3 text-sm">After top up: <strong>{tk(afterTop)}</strong> prepaid · covers about <strong>{plural(covers, 'order')}</strong>{m.credit_used > 0 && <> · credit {tk(Math.min(m.credit_used, top))} repaid first</>}</div>
-          <Button className="w-full" disabled={top <= 0 || topup.isPending} onClick={() => topup.mutate()}>{topup.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Top up {tk(top)} online</Button>
+          <div className="rounded-2xl bg-blue-50 p-3 text-sm"><div aria-hidden="true" className="mb-2 flex flex-wrap gap-1">{Array.from({ length: Math.min(20, Math.max(covers, 0)) }).map((_, i) => <span key={i} className="h-2.5 w-2.5 rounded-full bg-blue-500" />)}{covers > 20 && <span className="text-xs font-bold text-blue-700">+{covers - 20}</span>}</div>After top up: <strong>{tk(afterTop)}</strong> prepaid · covers about <strong>{plural(covers, 'order')}</strong>{m.credit_used > 0 && <> · credit {tk(Math.min(m.credit_used, top))} repaid first</>}</div>
+          <Button className="h-12 w-full rounded-xl bg-orange-500 text-base font-bold text-[#0B1120] hover:bg-orange-400" disabled={top <= 0 || topup.isPending} onClick={() => topup.mutate()}>{topup.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Top up {tk(top)} online</Button>
           <p className="text-xs text-muted-foreground">Pay by bKash, Nagad or card on the payment page. Have profit? <button type="button" className="font-semibold text-primary" onClick={() => { setMoveAmt(String(Math.min(m.wallet, top || m.wallet))); setDialog('move'); }} disabled={m.wallet <= 0}>Use profit instead</button> — instant and free.</p>
           <div className="space-y-2 border-t pt-3 text-sm">
             <div className="flex items-center gap-2"><Checkbox id="lb-on" checked={!!alertOn} onCheckedChange={(v) => { setAlertOn(v === true); if (v !== true) saveAlert.mutate(null); }} /><Label htmlFor="lb-on" className="font-normal">Alert me on WhatsApp/SMS when prepaid is below</Label></div>
@@ -161,13 +171,13 @@ const ResellerWallet = ({ reseller }: { reseller: any; go?: Go }) => {
           </div>
         </section>
 
-        <section aria-labelledby="tx-h" className="min-w-0 rounded-2xl border bg-card p-5">
+        <section aria-labelledby="tx-h" className="min-w-0 rounded-3xl border border-[#E8EAF0] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 id="tx-h" className="text-lg font-semibold">Transactions</h3>
+            <div className="flex items-center gap-2.5"><IconTile icon={ReceiptText} tone="violet" /><h3 id="tx-h" className="text-lg font-extrabold">Transactions</h3></div>
             <Button variant="outline" size="sm" disabled={!tx.length} onClick={csv}>Download CSV</Button>
           </div>
           <div role="group" aria-label="Filter transactions" className="mt-3 flex flex-wrap gap-1.5">
-            {FILTERS.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={`min-h-9 rounded-full px-3 text-sm font-medium ${filter === k ? 'bg-foreground text-background' : 'bg-muted'}`}>{l}</button>)}
+            {FILTERS.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={`min-h-9 rounded-full px-3 text-sm font-medium ${filter === k ? 'bg-[#0B1120] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{l}</button>)}
           </div>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[620px] text-sm">

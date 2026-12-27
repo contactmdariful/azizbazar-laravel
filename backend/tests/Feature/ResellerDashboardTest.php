@@ -180,4 +180,47 @@ class ResellerDashboardTest extends TestCase
         $this->assertCount(1, $st['couriers']);
         $this->assertArrayNotHasKey('api_key', $st['couriers'][0]);
     }
+    public function test_orders_page_lists_buckets_money_history_and_notes_both_ways(): void
+    {
+        DB::table('resellers')->where('id', $this->rid)->update(['prepaid_balance' => 500]);
+        $this->order()->assertOk();
+        $o = DB::table('orders')->where('reseller_id', $this->rid)->first();
+        // An older delivered order from the same customer shows up as history.
+        DB::table('orders')->insert(['id' => (string) Str::uuid(), 'order_number' => 'OLD-1', 'customer_name' => 'Cust', 'customer_phone' => '+8801811111111', 'customer_address' => 'Dhaka',
+            'customer_id' => $o->customer_id, 'status' => 'delivered', 'subtotal' => 100, 'total' => 160, 'shipping_cost' => 60, 'created_at' => now()->subMonth()]);
+
+        $res = $this->rpc('reseller_orders')->assertOk()->json('data');
+        $this->assertSame(1, $res['counts']['all']);
+        $this->assertSame(1, $res['counts']['pending_confirmation']);
+        $row = $res['rows'][0];
+        $this->assertSame($o->order_number, $row['order_number']);
+        $this->assertSame(1, $row['history']['delivered']);
+        $this->assertEquals(300, $row['money']['items']);
+        $this->assertSame('Mug', $row['items'][0]['name']);
+        $this->assertTrue($row['can_rider_note']);
+        $this->assertSame([], $row['notes']);
+        $this->assertSame(0, $this->rpc('reseller_orders', ['_status' => 'delivered'])->json('data.total'));
+
+        // A rider note before booking travels with the parcel; a team note opens a follow-up for staff.
+        $this->rpc('reseller_order_note_add', ['_order_id' => $o->id, '_note' => 'Call before coming', '_for' => 'rider'])->assertOk()->assertJsonPath('data.sent_to_courier', true);
+        $this->assertStringContainsString('Reseller: Call before coming', DB::table('orders')->where('id', $o->id)->value('notes'));
+        $this->rpc('reseller_order_note_add', ['_order_id' => $o->id, '_note' => 'Customer wants red', '_for' => 'team'])->assertOk();
+        $this->assertSame(1, DB::table('order_courier_notes')->where('order_id', $o->id)->where('source', 'reseller')->where('requires_follow_up', 1)->count());
+
+        // Staff notes stay internal unless staff choose to show them.
+        $this->rpc('add_order_courier_note', ['_order_id' => $o->id, '_source' => 'staff', '_note' => 'internal only'], $this->admin)->assertOk();
+        $this->rpc('add_order_courier_note', ['_order_id' => $o->id, '_source' => 'staff', '_note' => 'Red is in stock', '_visible_to_reseller' => true], $this->admin)->assertOk();
+        $notes = $this->rpc('reseller_orders')->json('data.rows.0.notes');
+        $this->assertEqualsCanonicalizing(['Call before coming', 'Customer wants red', 'Red is in stock'], array_column($notes, 'text'));
+        $byText = array_column($notes, null, 'text');
+        $this->assertFalse($byText['Red is in stock']['mine']);
+        $this->assertTrue($byText['Call before coming']['for_rider']);
+
+        // Another reseller cannot touch this order.
+        $ru = User::create(['email' => 'rs2@example.com', 'password' => 'rs-pass-22']);
+        DB::table('resellers')->insert(['id' => (string) Str::uuid(), 'user_id' => $ru->id, 'full_name' => 'X', 'phone' => '01833333333', 'email' => 'rs2@example.com', 'business_name' => 'X', 'status' => 'approved']);
+        $t2 = $this->token('rs2@example.com', 'rs-pass-22');
+        $this->rpc('reseller_order_note_add', ['_order_id' => $o->id, '_note' => 'hi'], $t2)->assertStatus(400);
+        $this->assertSame(0, $this->rpc('reseller_orders', [], $t2)->json('data.total'));
+    }
 }

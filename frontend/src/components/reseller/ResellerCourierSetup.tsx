@@ -6,9 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Truck } from 'lucide-react';
 import { callManageResellers } from '@/components/admin/ResellerEditDialog';
 import { rr, shortDate, tk, type Money } from '@/lib/resellerSelf';
+import { PageHead } from './rui';
 
 type Status = { use_own_courier: boolean; premium: boolean; default_courier_code: string | null; couriers: { code: string; store_id: string | null; is_active: boolean | number; updated_at: string }[];
   last_booking: { order_number: string; consignment_id: string; updated_at: string } | null; money: Money };
@@ -60,7 +61,7 @@ const ResellerCourierSetup = () => {
 
   return (
     <div className="space-y-5">
-      <div><h2 className="text-2xl font-bold">Courier setup</h2><p className="text-sm text-muted-foreground">Choose who delivers your orders. You can change this any time; it applies to new orders.</p></div>
+      <PageHead icon={Truck} tone="orange" title="Courier setup" sub="Choose who delivers your orders. You can change this any time; it applies to new orders." />
       <ol aria-label="Steps" className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {STEPS.map((s, i) => (
           <li key={s}><button type="button" aria-current={step === i + 1 ? 'step' : undefined} onClick={() => setStep(i + 1)} disabled={mode === 'aziz' && i > 0}

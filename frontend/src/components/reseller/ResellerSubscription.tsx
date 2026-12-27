@@ -8,8 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Check, Loader2, Minus } from 'lucide-react';
+import { Check, Loader2, Minus, Crown } from 'lucide-react';
 import { rr, shortDate, tk, type Go, type Money } from '@/lib/resellerSelf';
+import { PageHead } from './rui';
 
 type Plan = { id: string; slug: string; name: string; price: string | number; billing_period_days: number; landing_page_limit: number | null; is_premium: boolean | number; features: string[] };
 type Sub = { id: string; plan_id: string; status: string; current_period_end: string | null; auto_renew: boolean | number; price: string | number | null } | null;
@@ -87,7 +88,7 @@ const ResellerSubscription = (_props: { go?: Go }) => {
 
   return (
     <div className="space-y-5">
-      <div><h2 className="text-2xl font-bold">Plan &amp; billing</h2><p className="text-sm text-muted-foreground">Every reseller can sell on Free. Premium adds your own brand tools.</p></div>
+      <PageHead icon={Crown} tone="violet" title="Plan & billing" sub="Every reseller can sell on Free. Premium adds your own brand tools." />
 
       <section aria-label="Current plan" className="flex flex-wrap items-center gap-5 rounded-2xl border bg-card p-5">
         <div className="min-w-[260px] flex-1">

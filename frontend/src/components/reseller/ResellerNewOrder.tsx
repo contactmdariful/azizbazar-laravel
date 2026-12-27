@@ -9,10 +9,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { Loader2, Minus, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Minus, Plus, Trash2, PlusCircle } from 'lucide-react';
 import ResellerProductPicker, { OrderProductImage } from './ResellerProductPicker';
 import { useResellerProducts, variantLabel } from './useResellerProducts';
 import { useResellerCart } from '@/contexts/ResellerCartContext';
+
+import { PageHead } from './rui';
 
 const ResellerNewOrder = () => {
   const qc = useQueryClient();
@@ -71,6 +73,8 @@ const ResellerNewOrder = () => {
   const canSubmit = lines.length > 0 && form.name.trim() && /^01\d{9}$/.test(form.phone) && form.address.trim() && form.zone && sale > 0 && profit >= 0;
 
   return (
+    <div className="space-y-5">
+    <PageHead icon={PlusCircle} tone="green" title="New order" sub="Add products, enter the customer, set your selling price — your profit updates as you type." />
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-4">
         <Card>
@@ -141,8 +145,9 @@ const ResellerNewOrder = () => {
         </Card>
       </div>
 
-      <Card className="h-fit lg:sticky lg:top-24">
-        <CardHeader><CardTitle className="text-base">Profit calculator</CardTitle></CardHeader>
+      <Card className="h-fit overflow-hidden rounded-3xl border-[#E8EAF0] lg:sticky lg:top-24">
+        <div className="bg-[#0B1120] px-5 py-4 text-white"><p className="text-xs font-semibold text-slate-300">Your profit on this order</p><p aria-live="polite" className={`text-3xl font-extrabold ${profit < 0 ? 'text-red-300' : 'text-emerald-300'}`}>{profit < 0 ? '−' : ''}৳{Math.abs(profit).toLocaleString()}</p></div>
+        <CardHeader className="pb-2"><CardTitle className="text-base">Profit calculator</CardTitle></CardHeader>
         <CardContent className="space-y-2 px-4 text-sm sm:px-6">
           <Row label="Your selling price" value={sale} />
           <Row label="Reseller price (products)" value={-base} />
@@ -154,11 +159,12 @@ const ResellerNewOrder = () => {
             <Row label="Courier collects from customer" value={sale + shipping} strong />
           </div>
           <p className="text-xs text-muted-foreground">Profit is added to your balance after the order is delivered.</p>
-          <Button className="w-full" size="lg" disabled={!canSubmit || submit.isPending} onClick={() => submit.mutate()}>
+          <Button className="h-12 w-full rounded-xl bg-orange-500 text-base font-bold text-[#0B1120] hover:bg-orange-400" size="lg" disabled={!canSubmit || submit.isPending} onClick={() => submit.mutate()}>
             {submit.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit order
           </Button>
         </CardContent>
       </Card>
+    </div>
     </div>
   );
 };

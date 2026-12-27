@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
-import { Loader2, Upload } from 'lucide-react';
+import { Loader2, Upload, Store } from 'lucide-react';
 import { callManageResellers } from '@/components/admin/ResellerEditDialog';
+import { PageHead } from './rui';
 
 /** Store & branding: your own store name, address and logo (courier settings live in Courier setup). */
 const ResellerStoreSettings = ({ reseller }: { reseller: any }) => {
@@ -45,7 +46,7 @@ const ResellerStoreSettings = ({ reseller }: { reseller: any }) => {
 
   return (
     <div className="space-y-5">
-      <div><h2 className="text-2xl font-bold">Store &amp; branding</h2><p className="text-sm text-muted-foreground">Your own store name, address and logo. You can edit these on any plan.</p></div>
+      <PageHead icon={Store} tone="violet" title="Store & branding" sub="Your own store name, address and logo. You can edit these on any plan." />
       <section className="grid max-w-2xl gap-4 rounded-2xl border bg-card p-5">
         <div className="flex items-center gap-4">
           <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border bg-muted">

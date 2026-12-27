@@ -5,11 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Search, Download, Copy, Loader2, Package, ChevronLeft, ChevronRight, Eye, ImageDown, ShoppingCart, Zap } from 'lucide-react';
+import { Search, Download, Copy, Loader2, Package, ChevronLeft, ChevronRight, Eye, ImageDown, ShoppingCart, Zap, Boxes } from 'lucide-react';
 import { useResellerProducts, ResellerProduct } from './useResellerProducts';
 import { useResellerCart } from '@/contexts/ResellerCartContext';
 
 type CatalogProduct = ResellerProduct;
+
+import { PageHead } from './rui';
 
 const fetchImageBlob = async (url: string): Promise<Blob> => {
   const res = await fetch(url);
@@ -125,6 +127,7 @@ const ResellerCatalog = ({ onCheckout }: ResellerCatalogProps = {}) => {
 
   return (
     <div className="space-y-4">
+      <PageHead icon={Boxes} tone="amber" title="Products" sub="Pick products to sell, copy details and photos for your page, and add them to an order." />
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products..." className="pl-9" />

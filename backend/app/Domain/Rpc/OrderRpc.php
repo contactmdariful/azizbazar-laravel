@@ -86,7 +86,15 @@ final class OrderRpc
         DB::table('order_courier_notes')->insert([
             'id' => $id, 'order_id' => $a['_order_id'], 'source' => $a['_source'], 'reason' => $reason, 'courier_status' => isset($a['_courier_status']) ? mb_substr($a['_courier_status'], 0, 120) : null,
             'note' => trim($note), 'requires_follow_up' => $fu ? 1 : 0, 'follow_up_at' => Dt::db($a['_follow_up_at'] ?? null), 'created_by' => Ctx::uid(), 'created_by_name' => Ctx::actorName(),
+            'visible_to_reseller' => ! empty($a['_visible_to_reseller']) ? 1 : 0,
         ]);
+        // A note shown to the reseller reaches them on WhatsApp/SMS too.
+        if (! empty($a['_visible_to_reseller'])) {
+            $o = DB::table('orders')->where('id', $a['_order_id'])->first(['reseller_id', 'order_number']);
+            if ($o && $o->reseller_id) {
+                \App\Services\ResellerNotify::send($o->reseller_id, "Aziz Bazar ({$o->order_number}): " . mb_substr(trim($note), 0, 500));
+            }
+        }
         OrderService::logEvent($a['_order_id'], 'courier_note', 'note', null, $reason, $reason, trim($note), ['note_id' => $id, 'follow_up' => $fu]);
         OrderService::refreshException($a['_order_id']);
         return $id;

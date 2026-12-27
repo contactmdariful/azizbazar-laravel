@@ -151,6 +151,8 @@ export const NOTE_REASONS: Record<string, string> = {
 };
 
 export const NOTE_SOURCES: Record<string, string> = { staff: 'Staff', courier: 'Courier', customer: 'Customer', rider: 'Rider' };
+/** Labels for every note source, including notes written by the reseller from their dashboard. */
+export const NOTE_SOURCE_LABEL: Record<string, string> = { ...NOTE_SOURCES, reseller: 'Reseller', reseller_rider: 'Reseller → rider' };
 
 export const MANUAL_COURIER_STATUSES = ['picked_up', 'in_transit', 'out_for_delivery', 'delivery_pending', 'hold', 'delivered', 'partial_delivered', 'delivery_failed', 'customer_refused', 'return_initiated', 'return_in_transit', 'returned_to_merchant'] as const;
 

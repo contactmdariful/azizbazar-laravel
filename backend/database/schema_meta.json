@@ -1379,7 +1379,8 @@
       "resolved_at": "datetime",
       "resolved_by": "uuid",
       "resolved_by_name": "text",
-      "source": "text"
+      "source": "text",
+      "visible_to_reseller": "bool"
     },
     "fks": [
       {

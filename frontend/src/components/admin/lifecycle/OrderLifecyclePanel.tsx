@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertTriangle, CheckCircle2, History, Loader2, MessageSquarePlus, PackageCheck, RotateCcw, Truck } from 'lucide-react';
 import {
-  COURIER_LABELS, EVENT_LABELS, FULFILLMENT_LABELS, MANUAL_COURIER_STATUSES, NOTE_REASONS, NOTE_SOURCES, PACKAGING_CONDITIONS,
+  COURIER_LABELS, EVENT_LABELS, FULFILLMENT_LABELS, MANUAL_COURIER_STATUSES, NOTE_REASONS, NOTE_SOURCES, NOTE_SOURCE_LABEL, PACKAGING_CONDITIONS,
   PICKUP_LABELS, RETURN_LABELS, isTrackingStale, labelFor, courierStage, hasPickupEvidence, TONE_CLASSES,
 } from '@/lib/orderLifecycle';
 import { StatusPill } from './LifecycleBadges';
@@ -32,6 +32,7 @@ const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; r
   const qc = useQueryClient();
   const [action, setAction] = useState<Action | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [toReseller, setToReseller] = useState(false);
   const [followUp, setFollowUp] = useState(false);
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
   const [resolving, setResolving] = useState<{ id: string; text: string } | null>(null);
@@ -135,6 +136,7 @@ const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; r
           res = await supabase.rpc('add_order_courier_note', {
             _order_id: orderId, _source: form.source || 'staff', _reason: form.reason || null, _courier_status: order?.courier_status_raw || order?.courier_status || null,
             _note: note, _requires_follow_up: followUp, _follow_up_at: form.followUpAt ? new Date(form.followUpAt).toISOString() : null,
+            _visible_to_reseller: !!order?.reseller_id && toReseller,
           } as never);
           break;
       }
@@ -260,8 +262,9 @@ const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; r
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   {open_ && <AlertTriangle className="h-3.5 w-3.5 text-destructive" />}
                   {n.reason && <Badge variant="outline" className="text-[10px]">{NOTE_REASONS[n.reason] || n.reason}</Badge>}
-                  <span className="text-muted-foreground">{n.provider_event_id ? `${n.provider} · imported` : `Staff-recorded · ${NOTE_SOURCES[n.source] || n.source}`} · {n.created_by_name || 'System'} · {format(new Date(n.created_at), 'dd MMM yyyy, hh:mm a')}</span>
+                  <span className="text-muted-foreground">{n.provider_event_id ? `${n.provider} · imported` : (n.source === 'reseller' || n.source === 'reseller_rider') ? `From reseller · ${NOTE_SOURCE_LABEL[n.source]}` : `Staff-recorded · ${NOTE_SOURCE_LABEL[n.source] || n.source}`} · {n.created_by_name || 'System'} · {format(new Date(n.created_at), 'dd MMM yyyy, hh:mm a')}</span>
                   {n.courier_status && <span className="text-muted-foreground">· courier: {n.courier_status}</span>}
+                  {(n as any).visible_to_reseller && n.source !== 'reseller' && n.source !== 'reseller_rider' && <Badge variant="outline" className="border-orange-300 text-[10px] text-orange-800">Shown to reseller</Badge>}
                 </div>
                 <p className="text-sm mt-1 whitespace-pre-wrap">{n.note}</p>{n.provider_event_id && <p className="text-[11px] text-muted-foreground">{n.occurred_at ? `Courier time: ${format(new Date(n.occurred_at), "dd MMM, hh:mm a")}` : "Courier occurrence time unavailable"}</p>}
                 {n.follow_up_at && !n.resolved_at && <p className="text-xs text-muted-foreground">Follow up by {format(new Date(n.follow_up_at), 'dd MMM, hh:mm a')}</p>}
@@ -393,6 +396,7 @@ const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; r
                   </div>
                 </div>
                 <label className="flex items-center gap-2 text-sm"><Checkbox checked={followUp} onCheckedChange={(c) => setFollowUp(c === true)} />Needs follow-up</label>
+                {order?.reseller_id && <label className="flex items-center gap-2 text-sm"><Checkbox checked={toReseller} onCheckedChange={(c) => setToReseller(c === true)} />Show to the reseller (they get WhatsApp/SMS)</label>}
                 {followUp && <div className="space-y-1"><Label>Follow up by (optional)</Label><Input type="datetime-local" value={form.followUpAt || ''} onChange={(e) => set('followUpAt', e.target.value)} /></div>}
               </>
             )}

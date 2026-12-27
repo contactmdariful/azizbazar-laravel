@@ -1,23 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Coins, CreditCard, Crown, Hourglass, PackageCheck, ReceiptText, ShoppingBag, TrendingUp, Undo2, Wallet } from 'lucide-react';
+import { Card, IconTile, Masked, RevealButton, TONES, useRevealBalance, type Tone } from './rui';
 import { ORDER_STATUS_LABEL } from './reseller-utils';
 import { ORDER_TONE, pct, plural, rr, shortDate, tk, type Go, type Home } from '@/lib/resellerSelf';
-
-const Kpi = ({ label, value, sub, tone, onClick, action }: { label: string; value: string; sub?: React.ReactNode; tone: string; onClick?: () => void; action?: string }) => (
-  <div className="rounded-2xl border bg-card p-4" style={{ borderTop: `4px solid ${tone}` }}>
-    <p className="text-sm text-muted-foreground">{label}</p>
-    <p className="mt-1 text-2xl font-bold tabular-nums">{value}</p>
-    {sub && <div className="mt-1.5 text-xs text-muted-foreground">{sub}</div>}
-    {onClick && <button type="button" onClick={onClick} className="mt-1 text-xs font-semibold text-primary hover:underline">{action}</button>}
-  </div>
-);
 
 type Alert = { tone: string; title: string; text: string; action: string; go: () => void };
 
 /** Reseller Home: balances, what needs attention, this month, recent orders. */
 const ResellerOverview = ({ go }: { go: Go }) => {
   const { data: h, isLoading } = useQuery({ queryKey: ['reseller-home'], queryFn: () => rr<Home>('reseller_home'), refetchInterval: 60000 });
+  const { shown, toggle } = useRevealBalance();
   if (isLoading || !h) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><div className="grid gap-3 md:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div><Skeleton className="h-80" /></div>;
   const m = h.money;
   const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Dhaka' }));
@@ -35,22 +29,75 @@ const ResellerOverview = ({ go }: { go: Go }) => {
   const profitCh = pct(h.month.profit, h.month.prev_profit);
   const rr90 = h.return_rate_90;
 
+  const total = m.prepaid + m.pending + m.wallet;
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Dhaka' });
+  const deliveredPct = h.month.finished ? Math.round((100 * h.month.delivered) / h.month.finished) : null;
+  const tiles: { label: string; value: string; icon: any; tone: Tone; chip?: string; chipTone?: Tone }[] = [
+    { label: 'Sales this month', value: tk(h.month.sales), icon: TrendingUp, tone: 'orange', chip: salesCh === null ? undefined : `${salesCh >= 0 ? '+' : ''}${salesCh}%`, chipTone: salesCh !== null && salesCh < 0 ? 'red' : 'green' },
+    { label: 'Profit this month', value: tk(h.month.profit), icon: Coins, tone: 'green', chip: profitCh === null ? undefined : `${profitCh >= 0 ? '+' : ''}${profitCh}%`, chipTone: profitCh !== null && profitCh < 0 ? 'red' : 'green' },
+    { label: 'Orders this month', value: h.month.orders.toLocaleString('en-IN'), icon: ShoppingBag, tone: 'blue' },
+    { label: 'Delivered', value: deliveredPct === null ? '—' : `${deliveredPct}%`, icon: PackageCheck, tone: 'teal', chip: `${h.month.delivered} of ${h.month.finished}`, chipTone: 'slate' },
+    { label: 'Return rate · 90 days', value: rr90 === null ? '—' : `${rr90}%`, icon: Undo2, tone: rr90 !== null && rr90 >= 25 ? 'red' : 'pink', chip: rr90 !== null && rr90 >= 25 ? 'High' : 'Limit 25%', chipTone: rr90 !== null && rr90 >= 25 ? 'red' : 'slate' },
+    { label: h.plan.name || 'Plan', value: h.plan.premium && h.plan.days_left !== null ? plural(Math.max(0, h.plan.days_left), 'day') : 'Free', icon: Crown, tone: 'violet', chip: h.plan.premium ? (h.plan.auto_renew ? 'Auto-renew' : 'Left') : 'Upgrade', chipTone: 'violet' },
+  ];
+  const mini: { label: string; value: number; icon: any; cls: string }[] = [
+    { label: 'Prepaid', value: m.prepaid, icon: Wallet, cls: 'bg-blue-50 text-blue-700' },
+    { label: 'Pending profit', value: m.pending, icon: Hourglass, cls: 'bg-amber-50 text-amber-700' },
+    { label: 'Withdrawable', value: m.wallet, icon: Coins, cls: 'bg-emerald-50 text-emerald-700' },
+  ];
+  const actions: { label: string; icon: any; cls: string; to: Parameters<Go>[0] }[] = [
+    { label: 'Top up', icon: ArrowDownToLine, cls: 'bg-orange-400', to: 'wallet' },
+    { label: 'Withdraw', icon: ArrowUpFromLine, cls: 'bg-emerald-300', to: 'wallet' },
+    { label: 'Move to prepaid', icon: ArrowLeftRight, cls: 'bg-sky-300', to: 'wallet' },
+    { label: 'History', icon: ReceiptText, cls: 'bg-violet-300', to: 'wallet' },
+  ];
+  const creditPct = m.credit_limit > 0 ? Math.min(100, Math.round((100 * m.credit_used) / m.credit_limit)) : 0;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-2xl font-bold">{greet}, {h.name.split(' ')[0]}</h2><p className="text-sm text-muted-foreground">Here is your business today and what needs you.</p></div>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => go('wallet')}>Top up</Button><Button onClick={() => go('new-order')}>+ New order</Button></div>
+        <div><p className="text-sm font-semibold text-slate-500">{today}</p><h2 className="text-[26px] font-extrabold leading-tight md:text-[28px]">{greet}, {h.name.split(' ')[0]}</h2></div>
+        <div className="hidden gap-2 md:flex"><Button variant="outline" className="h-11 rounded-xl border-[#E8EAF0] bg-white font-bold" onClick={() => go('wallet')}>Top up</Button><Button className="h-11 rounded-xl bg-orange-500 font-bold text-[#0B1120] hover:bg-orange-400" onClick={() => go('new-order')}>+ New order</Button></div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Prepaid balance" value={tk(m.prepaid)} tone="#2563EB" sub={<span className={m.orders_covered <= 3 ? 'font-semibold text-amber-700' : ''}>Covers about {plural(m.orders_covered, 'more order')}</span>} onClick={() => go('wallet')} action="Top up →" />
-        <Kpi label="Pending profit" value={tk(m.pending)} tone="#D97706" sub="Becomes withdrawable when delivered" />
-        <Kpi label="Withdrawable" value={tk(m.wallet)} tone="#047857" sub={`Minimum withdraw ${tk(m.min_withdraw)}`} onClick={() => go('wallet')} action="Withdraw or move to prepaid →" />
-        <Kpi label="Credit" value={m.credit_limit > 0 ? `${tk(m.credit_used)} used` : 'Not active'} tone="#6D28D9" sub={m.credit_limit > 0 ? `of ${tk(m.credit_limit)} · repaid from profit` : 'Aziz Bazar can give trusted resellers credit'} />
-      </div>
+      <section aria-label="Your balance" className="grid gap-4 lg:grid-cols-3">
+        <div className="relative overflow-hidden rounded-3xl bg-[#0B1120] p-5 text-white md:p-6 lg:col-span-2">
+          <div aria-hidden="true" className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-orange-500 opacity-20" />
+          <div aria-hidden="true" className="absolute -bottom-24 right-16 h-52 w-52 rounded-full bg-indigo-500 opacity-25" />
+          <div className="relative flex flex-wrap items-start justify-between gap-3">
+            <div><p className="text-[13px] font-semibold text-slate-300">Total balance</p><p className={`mt-1.5 text-[34px] font-extrabold md:text-[38px] ${shown ? 'tracking-tight' : 'tracking-[0.2em]'}`} aria-live="polite"><Masked shown={shown} value={tk(total)} /></p></div>
+            <RevealButton shown={shown} toggle={toggle} dark />
+          </div>
+          <div className="relative mt-5 grid grid-cols-3 gap-2 sm:gap-2.5">
+            {mini.map(({ label, value, icon: Icon, cls }) => <div key={label} className="flex flex-col gap-2 rounded-2xl bg-white/[0.08] p-2.5 sm:flex-row sm:items-center sm:gap-2.5 sm:px-3.5 sm:py-3"><span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] ${cls}`}><Icon className="h-[18px] w-[18px]" strokeWidth={2.2} /></span><div className="min-w-0"><div className="truncate text-[11px] text-slate-300 sm:text-xs">{label}</div><div className="truncate text-[15px] font-extrabold sm:text-[17px]"><Masked shown={shown} value={tk(value)} /></div></div></div>)}
+          </div>
+          <div role="group" aria-label="Money actions" className="relative mt-5 grid grid-cols-4 gap-2 sm:flex sm:flex-wrap sm:gap-5">
+            {actions.map(({ label, icon: Icon, cls, to }) => <button type="button" key={label} onClick={() => go(to)} className="flex min-w-0 flex-col items-center gap-1.5 text-center text-[11px] font-semibold leading-tight text-white sm:min-w-16 sm:text-xs"><span aria-hidden="true" className={`flex h-12 w-12 items-center justify-center rounded-2xl text-[#0B1120] ${cls}`}><Icon className="h-[22px] w-[22px]" strokeWidth={2.3} /></span>{label}</button>)}
+          </div>
+        </div>
+        <Card className="flex flex-col gap-3 p-5">
+          <div className="flex items-center gap-2.5"><IconTile icon={CreditCard} tone="violet" /><div><div className="font-bold">Credit</div><div className="text-xs text-slate-500">From Aziz Bazar</div></div></div>
+          {m.credit_limit > 0 ? <>
+            <div className="text-[26px] font-extrabold">{tk(m.credit_used)} <span className="text-sm font-semibold text-slate-500">used of {tk(m.credit_limit)}</span></div>
+            <div className="h-2.5 rounded-full bg-violet-100" role="progressbar" aria-valuenow={creditPct} aria-valuemin={0} aria-valuemax={100} aria-label="Credit used"><div className="h-2.5 rounded-full bg-violet-600" style={{ width: `${creditPct}%` }} /></div>
+            <p className={`text-[13px] ${m.credit_overdue ? 'font-bold text-red-700' : 'text-slate-600'}`}>{m.credit_used > 0 ? <>Repaid from your next profit{m.credit_due_at && <> · due <strong>{shortDate(m.credit_due_at)}</strong></>}{m.credit_overdue && ' · overdue'}</> : `Up to ${tk(m.credit_available)} ready if prepaid runs short.`}</p>
+          </> : <p className="text-sm text-slate-600">Not active. Aziz Bazar can give trusted resellers a credit line that covers orders when prepaid runs short.</p>}
+          <div className={`mt-auto flex items-center gap-2.5 rounded-2xl p-3 ${m.orders_covered <= 3 ? 'bg-orange-50' : 'bg-blue-50'}`}>
+            <IconTile icon={m.orders_covered <= 3 ? AlertTriangle : Wallet} tone={m.orders_covered <= 3 ? 'orange' : 'blue'} size="sm" />
+            <div className="text-[13px]"><strong>Prepaid covers ~{plural(m.orders_covered, 'order')}</strong><br /><button type="button" className="font-bold text-orange-700 hover:underline" onClick={() => go('wallet')}>Top up now →</button></div>
+          </div>
+        </Card>
+      </section>
+
+      <section aria-label="This month" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {tiles.map((t) => <Card key={t.label} className="flex flex-col gap-2.5 p-4">
+          <div className="flex items-center justify-between gap-2"><IconTile icon={t.icon} tone={t.tone} />{t.chip && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TONES[t.chipTone ?? 'slate'].chip}`}>{t.chip}</span>}</div>
+          <div><div className="text-[22px] font-extrabold tabular-nums">{t.value}</div><div className="text-[13px] font-semibold text-slate-500">{t.label}</div></div>
+        </Card>)}
+      </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <section aria-labelledby="att-h" className="rounded-2xl border bg-card p-5">
+        <section aria-labelledby="att-h" className="rounded-3xl border border-[#E8EAF0] bg-white p-5">
           <h3 id="att-h" className="mb-3 font-semibold">Needs your attention</h3>
           {alerts.length === 0 && <p className="text-sm text-muted-foreground">All good. Nothing needs you right now.</p>}
           <ul className="space-y-2.5">
@@ -63,7 +110,7 @@ const ResellerOverview = ({ go }: { go: Go }) => {
           </ul>
         </section>
 
-        <section aria-labelledby="mon-h" className="rounded-2xl border bg-card p-5">
+        <section aria-labelledby="mon-h" className="rounded-3xl border border-[#E8EAF0] bg-white p-5">
           <div className="flex items-baseline justify-between"><h3 id="mon-h" className="font-semibold">This month</h3><span className="text-xs text-muted-foreground">vs last month</span></div>
           <div className="mt-3 grid grid-cols-3 gap-3">
             <div><p className="text-xs text-muted-foreground">Sales</p><p className="text-xl font-bold">{tk(h.month.sales)}</p>{salesCh !== null && <p className={`text-xs ${salesCh >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{salesCh >= 0 ? '+' : ''}{salesCh}%</p>}</div>
@@ -71,7 +118,7 @@ const ResellerOverview = ({ go }: { go: Go }) => {
             <div><p className="text-xs text-muted-foreground">Delivered</p><p className="text-xl font-bold">{h.month.finished ? `${Math.round((100 * h.month.delivered) / h.month.finished)}%` : '—'}</p><p className="text-xs text-muted-foreground">{h.month.delivered} of {h.month.orders} orders</p></div>
           </div>
           <div aria-label="Sales, last 14 days" role="img" className="mt-4 flex h-28 items-end gap-1.5 border-b">
-            {h.series.map((d) => <div key={d.day} title={`${d.day}: ${tk(d.sales)}`} className="flex-1 rounded-t bg-orange-500" style={{ height: `${Math.max(2, (100 * d.sales) / max)}%` }} />)}
+            {h.series.map((d) => <div key={d.day} title={`${d.day}: ${tk(d.sales)}`} className="flex-1 rounded-t-md bg-orange-400" style={{ height: `${Math.max(2, (100 * d.sales) / max)}%` }} />)}
           </div>
           <div className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span>{shortDate(h.series[0]?.day)}</span><span>Today</span></div>
           <div className="mt-4 text-sm">
@@ -82,7 +129,7 @@ const ResellerOverview = ({ go }: { go: Go }) => {
         </section>
       </div>
 
-      <section aria-labelledby="rec-h" className="rounded-2xl border bg-card p-5">
+      <section aria-labelledby="rec-h" className="rounded-3xl border border-[#E8EAF0] bg-white p-5">
         <div className="flex items-center justify-between"><h3 id="rec-h" className="font-semibold">Recent orders</h3><Button variant="link" className="px-0" onClick={() => go('orders')}>All orders →</Button></div>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
