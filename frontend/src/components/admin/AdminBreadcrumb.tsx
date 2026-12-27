@@ -78,6 +78,9 @@ const settingsTabLabels: Record<string, { en: string; bn: string }> = {
 // Common labels
 const commonLabels = {
   details: { en: 'Details', bn: 'বিস্তারিত' },
+  support: { en: 'Support Inbox', bn: 'সাপোর্ট ইনবক্স' },
+  report: { en: 'Reseller Report', bn: 'রিসেলার রিপোর্ট' },
+  withdrawals: { en: 'Withdrawal Requests', bn: 'উইথড্র রিকোয়েস্ট' },
   new: { en: 'Add new', bn: 'নতুন যোগ' },
   edit: { en: 'Edit', bn: 'এডিট' },
 };
@@ -130,7 +133,8 @@ const AdminBreadcrumb = () => {
         if (parentLabel) {
           items.push({ label: getLabel(parentLabel), href: parentPath });
           const last = segments[segments.length - 1];
-          items.push({ label: getLabel(last === 'new' ? commonLabels.new : last === 'edit' ? commonLabels.edit : commonLabels.details) });
+          const named = parentPath === '/admin/resellers' && segments.length === 3 && (last === 'support' || last === 'report' || last === 'withdrawals') ? commonLabels[last] : null;
+          items.push({ label: getLabel(named ?? (last === 'new' ? commonLabels.new : last === 'edit' ? commonLabels.edit : commonLabels.details)) });
         }
       }
     }

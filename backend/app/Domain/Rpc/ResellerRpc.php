@@ -33,10 +33,10 @@ final class ResellerRpc
             $parts = array_filter([$acc->bank_name, $acc->branch_name ?: null, 'A/C ' . $acc->account_number, ($acc->routing_number ?? '') !== '' ? 'Routing ' . $acc->routing_number : null], fn ($x) => $x !== null && $x !== '');
             $num = implode(' | ', $parts);
         }
-        Hooks::adjustReseller($r->id, ['wallet_balance' => -$amt]);
         $note = trim((string) ($a['_note'] ?? ''));
         $w = Writer::insert('reseller_withdrawals', ['reseller_id' => $r->id, 'amount' => $amt, 'method' => $acc->method === 'bank' ? 'other' : $acc->method,
             'account_number' => mb_substr($num, 0, 300), 'account_name' => $acc->account_name, 'note' => $note === '' ? null : mb_substr($note, 0, 500)]);
+        Hooks::adjustReseller($r->id, ['wallet_balance' => -$amt], log: ['type' => 'withdrawal_request', 'withdrawal_id' => $w['id'], 'note' => 'Withdrawal requested']);
         return $w['id'];
     }
 
@@ -46,8 +46,8 @@ final class ResellerRpc
         $w = DB::table('reseller_withdrawals')->where('id', $a['_id'])->lockForUpdate()->first();
         if (! $w || $w->status !== 'pending') { self::fail('Request is not pending'); }
         $act = $a['_action'] ?? '';
-        if ($act === 'paid') { Hooks::adjustReseller($w->reseller_id, ['total_withdrawn' => (float) $w->amount]); }
-        elseif ($act === 'rejected') { Hooks::adjustReseller($w->reseller_id, ['wallet_balance' => (float) $w->amount]); }
+        if ($act === 'paid') { Hooks::adjustReseller($w->reseller_id, ['total_withdrawn' => (float) $w->amount], log: ['type' => 'withdrawal_paid', 'withdrawal_id' => $w->id, 'note' => trim('Paid ' . ($a['_transaction_ref'] ?? ''))]); }
+        elseif ($act === 'rejected') { Hooks::adjustReseller($w->reseller_id, ['wallet_balance' => (float) $w->amount], log: ['type' => 'withdrawal_rejected', 'withdrawal_id' => $w->id, 'note' => $a['_admin_note'] ?? 'Withdrawal rejected']); }
         else { self::fail('Invalid action'); }
         $cl = fn ($v, $n) => trim((string) ($v ?? '')) === '' ? null : mb_substr(trim($v), 0, $n);
         Writer::update('reseller_withdrawals', ['id' => $w->id], ['status' => $act, 'transaction_ref' => $cl($a['_transaction_ref'] ?? null, 120), 'admin_note' => $cl($a['_admin_note'] ?? null, 500),

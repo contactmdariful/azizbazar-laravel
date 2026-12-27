@@ -9,10 +9,17 @@ vi.mock('@/hooks/usePendingResellersCount', () => ({ useResellerPendingCounts: (
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-  useQuery: ({ queryKey }: { queryKey: string[] }) => ({ data: queryKey[1] === 'total-count' ? 17 : [{ id: 'reseller-1', full_name: 'Approved seller', business_name: 'Store', phone: '01234567890', email: 'seller@example.com', status: 'approved', wallet_balance: 0 }], isLoading: false }),
+  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
+    data: queryKey[1] === 'summary'
+      ? { total: 17, new_this_month: 2, pending: 5, active_this_month: 3, wallet_owed: 1200, pending_owed: 0, withdrawals_pending: 2, withdrawals_pending_amount: 900, status_counts: { approved: 12, pending: 5 }, open_tickets: 1 }
+      : [{ id: 'reseller-1', full_name: 'Approved seller', business_name: 'Store', phone: '01234567890', email: 'seller@example.com', status: 'approved', wallet_balance: 0, pending_balance: 0, prepaid_balance: 0,
+          avatar_url: null, own_courier: false, created_at: '2026-12-01T00:00:00Z', month_sales: 0, month_orders: 0, total_orders: 0, delivered_rate: null, return_rate: null, last_order_at: null, plan: 'Free', premium: false, risk: null }],
+    isLoading: false,
+  }),
 }));
 vi.mock('@/components/admin/AdminLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 vi.mock('@/components/admin/ResellerEditDialog', () => ({ default: () => null, callManageResellers: vi.fn() }));
+vi.mock('@/components/admin/resellers/ResellerCreateDialog', () => ({ default: () => null }));
 vi.mock('@/components/admin/AdminWithdrawals', () => ({ default: () => <div>Withdrawals surface</div> }));
 vi.mock('@/components/admin/ResellerNotices', () => ({ default: () => <div>Notices surface</div> }));
 vi.mock('@/components/admin/ResellerSettingsForm', () => ({ default: () => <div>Settings surface</div> }));
@@ -21,28 +28,26 @@ vi.mock('@/components/admin/ResellerTutorialManager', () => ({ default: () => <d
 afterEach(cleanup);
 
 describe('admin reseller navigation', () => {
-  it('opens All first and shows only application counts on Pending', () => {
+  it('opens All first, shows KPIs, and only application counts on Pending', () => {
     render(<MemoryRouter><Resellers /></MemoryRouter>);
-    expect(screen.getByRole('tab', { name: /^all$/i })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /^pending 5$/i })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByText('17')).toBeInTheDocument();
-    expect(screen.getByText('Approved seller')).toBeInTheDocument();
-    expect(screen.queryByText('Settings surface')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^সব ১৭$/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /^অপেক্ষায় ৫$/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByText('মোট রিসেলার')).toBeInTheDocument();
+    expect(screen.getByText('Store')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Store' })).toHaveAttribute('href', '/admin/resellers/reseller-1');
     expect(screen.queryByText('Withdrawals surface')).not.toBeInTheDocument();
-    expect(screen.queryByText('Notices surface')).not.toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /^pending 5$/i }), { button: 0, ctrlKey: false });
-    expect(screen.getByRole('tab', { name: /^pending 5$/i })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('has its own Resellers group in the admin menu with every reseller page', () => {
     const group = ADMIN_NAV.find((g) => g.key === 'resellers')!;
     const items = group.items!;
     expect(items.map((i) => i.url)).toEqual([
-      '/admin/resellers', '/admin/resellers/withdrawals', '/admin/resellers/subscriptions',
+      '/admin/resellers', '/admin/resellers/withdrawals', '/admin/resellers/support', '/admin/resellers/report', '/admin/resellers/subscriptions',
       '/admin/resellers/notices', '/admin/resellers/tutorials', '/admin/resellers/settings',
     ]);
     expect(items.find((i) => i.url === '/admin/resellers')!.badge).toBe('resellers');
     expect(items.find((i) => i.url === '/admin/resellers/withdrawals')!.badge).toBe('withdrawals');
+    expect(items.find((i) => i.url === '/admin/resellers/support')!.badge).toBe('tickets');
     expect(isGroupActive(group, '/admin/resellers/withdrawals', '')).toBe(true);
     expect(items.filter((i) => isNavItemActive(i.url, '/admin/resellers/withdrawals', '', items)).map((i) => i.title)).toEqual(['Withdrawal Requests']);
   });

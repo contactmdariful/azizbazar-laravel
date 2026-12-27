@@ -44,7 +44,7 @@ final class Uddoktapay
         if (! $topup) { return null; }
         if ($topup->status === 'completed') { return $topup; } // already credited — never double-credit
         DB::table('reseller_topups')->where('id', $topup->id)->update(['status' => 'completed', 'updated_at' => now()]);
-        Hooks::adjustReseller($topup->reseller_id, ['prepaid_balance' => (float) $topup->amount]);
+        Hooks::adjustReseller($topup->reseller_id, ['prepaid_balance' => (float) $topup->amount], log: ['type' => 'prepaid_topup', 'note' => 'Top-up ' . ($topup->invoice_id ?? '')]);
         return $topup;
     }
 

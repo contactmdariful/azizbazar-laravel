@@ -209,7 +209,7 @@ final class ManageResellers
                         $what = $useOwnCourier ? 'product cost' : 'delivery charge';
                         throw new DomainException("Insufficient prepaid balance for $what. Please top up your wallet with at least ৳" . number_format($toReserve, 2) . '.');
                     }
-                    DB::table('resellers')->where('id', $me->id)->update(['prepaid_balance' => round((float) $me->prepaid_balance - $toReserve, 6)]);
+                    \App\Domain\Hooks::adjustReseller($me->id, ['prepaid_balance' => -$toReserve], log: ['type' => 'prepaid_reserve', 'note' => $useOwnCourier ? 'Product cost reserved for a new order' : 'Delivery charge reserved for a new order']);
                 }
                 // Overselling fix: the quantity check in the pre-transaction loop above is only a fast,
                 // non-authoritative pre-check (nice error message without opening a transaction for an
@@ -516,6 +516,7 @@ final class ManageResellers
                 Writer::update('resellers', ['id' => $r->id], ['full_name' => $n, 'phone' => $ph, 'business_name' => $bz, 'status' => $st, 'page_url' => self::s($b['page_url'] ?? null) ?: null,
                     'address' => self::s($b['address'] ?? null, 500) ?: null, 'nid_number' => self::s($b['nid_number'] ?? null, 40) ?: null, 'admin_note' => self::s($b['admin_note'] ?? null, 1000) ?: null,
                     'approved_at' => $st === 'approved' ? ($r->approved_at ?: self::now()) : $r->approved_at]);
+                \App\Domain\Rpc\ResellerAdminRpc::log($r->id, 'profile_updated', $st !== $r->status ? "status: {$r->status} → $st" : null);
                 return FunctionContext::ok(['success' => true, 'status_changed' => $st !== $r->status]);
             }
             if ($action === 'set_password') {
@@ -524,6 +525,7 @@ final class ManageResellers
                 $t = User::find($r->user_id);
                 if (! $t) { return FunctionContext::fail('User not found'); }
                 AuthService::setPassword($t, $pw); AuthService::revokeAll($t);
+                \App\Domain\Rpc\ResellerAdminRpc::log($r->id, 'password_set');
                 return FunctionContext::ok(['success' => true]);
             }
             if ($action === 'change_email') {
@@ -533,6 +535,7 @@ final class ManageResellers
                 $t = User::find($r->user_id);
                 if ($t) { $t->email = $em; $t->email_verified_at = now(); $t->save(); }
                 Writer::update('resellers', ['id' => $r->id], ['email' => $em]);
+                \App\Domain\Rpc\ResellerAdminRpc::log($r->id, 'email_changed', $em);
                 return FunctionContext::ok(['success' => true]);
             }
             if ((float) $r->wallet_balance > 0 || (float) $r->pending_balance > 0 || (float) $r->total_withdrawn > 0 || (float) $r->prepaid_balance > 0) {

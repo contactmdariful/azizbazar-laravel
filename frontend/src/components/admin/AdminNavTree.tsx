@@ -190,6 +190,7 @@ export default function AdminNavTree({ collapsed = false, onNavigate, onExpandRe
                           {i.badge === 'incomplete' && <PendingBadge count={alerts?.incompleteTotal ?? 0} tone="cyan" />}
                           {i.badge === 'resellers' && <PendingBadge count={resellerCounts?.applications ?? 0} />}
                           {i.badge === 'withdrawals' && <PendingBadge count={resellerCounts?.withdrawals ?? 0} />}
+                          {i.badge === 'tickets' && <PendingBadge count={resellerCounts?.tickets ?? 0} />}
                         </Link>
                       )}
                     </li>

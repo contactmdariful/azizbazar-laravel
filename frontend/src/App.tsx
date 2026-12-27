@@ -116,6 +116,9 @@ const AdminRolesPermissions = lazyRetry(() => import("./pages/admin/RolesPermiss
 const AdminActivityLog = lazyRetry(() => import("./pages/admin/ActivityLog"));
 const AdminResellers = lazyRetry(() => import("./pages/admin/Resellers"));
 const AdminResellerManagement = lazyRetry(() => import("./pages/admin/ResellerManagement"));
+const AdminResellerProfile = lazyRetry(() => import("./pages/admin/ResellerProfile"));
+const AdminResellerSupport = lazyRetry(() => import("./pages/admin/ResellerSupport"));
+const AdminResellerReport = lazyRetry(() => import("./pages/admin/ResellerReport"));
 const AdminEmailSettings = lazyRetry(() => import("./pages/admin/EmailSettings"));
 const ResellerRegister = lazyRetry(() => import("./pages/reseller/ResellerRegister"));
 const ResellerLogin = lazyRetry(() => import("./pages/reseller/ResellerLogin"));
@@ -202,6 +205,9 @@ const App = () => (
                     <Route path="/reseller/reset-password" element={<ResellerResetPassword />} />
                     <Route path="/reseller" element={<ResellerDashboard />} />
                     <Route path="/admin/resellers" element={<ProtectedRoute><AdminResellers /></ProtectedRoute>} />
+                    <Route path="/admin/resellers/support" element={<ProtectedRoute><AdminResellerSupport /></ProtectedRoute>} />
+                    <Route path="/admin/resellers/report" element={<ProtectedRoute><AdminResellerReport /></ProtectedRoute>} />
+                    <Route path="/admin/resellers/:id" element={<ProtectedRoute><AdminResellerProfile /></ProtectedRoute>} />
                     <Route path="/admin/resellers/settings" element={<ProtectedRoute><AdminResellerManagement section="settings" /></ProtectedRoute>} />
                     <Route path="/admin/resellers/withdrawals" element={<ProtectedRoute><AdminResellerManagement section="withdrawals" /></ProtectedRoute>} />
                     <Route path="/admin/resellers/subscriptions" element={<ProtectedRoute><AdminResellerManagement section="subscriptions" /></ProtectedRoute>} />

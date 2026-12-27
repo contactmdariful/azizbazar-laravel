@@ -96,7 +96,7 @@ final class Hooks
         if (! empty($n['reseller_id'])) {
             $status = $n['status'] ?? 'pending';
             if (! in_array($status, ['cancelled', 'returned'], true)) {
-                self::adjustReseller($n['reseller_id'], ['pending_balance' => (float) ($n['reseller_profit'] ?? 0)]);
+                self::adjustReseller($n['reseller_id'], ['pending_balance' => (float) ($n['reseller_profit'] ?? 0)], log: self::orderLog('order_pending', $n));
                 $n['reseller_profit_state'] = 'pending';
             }
         }
@@ -151,6 +151,11 @@ final class Hooks
         }
     }
 
+    private static function orderLog(string $type, array $n): array
+    {
+        return ['type' => $type, 'order_id' => $n['id'] ?? null, 'order_number' => $n['order_number'] ?? null];
+    }
+
     private static function resellerWalletUpdate(array $o, array &$n): void
     {
         if (empty($n['reseller_id'])) {
@@ -160,16 +165,16 @@ final class Hooks
         $st = $n['status'];
         $old = $o['reseller_profit_state'] ?? null;
         if ($st === 'delivered' && $old === 'pending') {
-            self::adjustReseller($n['reseller_id'], ['pending_balance' => -$p, 'wallet_balance' => $p], floorPending: true);
+            self::adjustReseller($n['reseller_id'], ['pending_balance' => -$p, 'wallet_balance' => $p], floorPending: true, log: self::orderLog('order_credit', $n));
             $n['reseller_profit_state'] = 'credited';
         } elseif (in_array($st, ['cancelled', 'returned'], true) && $old === 'pending') {
-            self::adjustReseller($n['reseller_id'], ['pending_balance' => -$p], floorPending: true);
+            self::adjustReseller($n['reseller_id'], ['pending_balance' => -$p], floorPending: true, log: self::orderLog('order_void', $n));
             $n['reseller_profit_state'] = 'void';
         } elseif (in_array($st, ['cancelled', 'returned'], true) && $old === 'credited') {
-            self::adjustReseller($n['reseller_id'], ['wallet_balance' => -$p]);
+            self::adjustReseller($n['reseller_id'], ['wallet_balance' => -$p], log: self::orderLog('order_clawback', $n));
             $n['reseller_profit_state'] = 'void';
         } elseif (! in_array($st, ['cancelled', 'returned', 'delivered'], true) && $old === 'void') {
-            self::adjustReseller($n['reseller_id'], ['pending_balance' => $p]);
+            self::adjustReseller($n['reseller_id'], ['pending_balance' => $p], log: self::orderLog('order_pending', $n));
             $n['reseller_profit_state'] = 'pending';
         } elseif (in_array($old, ['pending', 'credited'], true)) {
             // No lifecycle transition this update, but reseller_profit itself may have changed
@@ -178,7 +183,7 @@ final class Hooks
             $delta = $p - (float) ($o['reseller_profit'] ?? 0);
             if ($delta !== 0.0) {
                 $bucket = $old === 'pending' ? 'pending_balance' : 'wallet_balance';
-                self::adjustReseller($n['reseller_id'], [$bucket => $delta], floorPending: $old === 'pending');
+                self::adjustReseller($n['reseller_id'], [$bucket => $delta], floorPending: $old === 'pending', log: self::orderLog('order_change', $n));
             }
         }
     }
@@ -201,7 +206,7 @@ final class Hooks
         $st = $n['status'];
         $wasDispatched = in_array($o['pickup_status'] ?? 'none', ['requested', 'picked_up'], true);
         if (in_array($st, ['cancelled', 'returned'], true) && ! $wasDispatched) {
-            self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount]);
+            self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount], log: self::orderLog('prepaid_refund', $n));
             $n['reseller_delivery_refunded_at'] = Ctx::now();
         }
     }
@@ -224,13 +229,17 @@ final class Hooks
         $st = $n['status'];
         $wasDispatched = in_array($o['pickup_status'] ?? 'none', ['requested', 'picked_up'], true);
         if (in_array($st, ['cancelled', 'returned'], true) && ! $wasDispatched) {
-            self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount]);
+            self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount], log: self::orderLog('prepaid_refund', $n));
             $n['reseller_product_prepaid_refunded_at'] = Ctx::now();
         }
     }
 
-    /** Wallet math in one place. pending_balance never goes below 0 on release (GREATEST(...,0)). */
-    public static function adjustReseller(string $resellerId, array $delta, bool $floorPending = false): void
+    /**
+     * Wallet math in one place. pending_balance never goes below 0 on release (GREATEST(...,0)).
+     * Every change is written to reseller_wallet_transactions (the ledger the admin and reseller see):
+     * $log = ['type' => …, 'order_id' => …, 'order_number' => …, 'withdrawal_id' => …, 'note' => …].
+     */
+    public static function adjustReseller(string $resellerId, array $delta, bool $floorPending = false, ?array $log = null): void
     {
         $r = DB::table('resellers')->where('id', $resellerId)->lockForUpdate()->first();
         if (! $r) {
@@ -245,6 +254,21 @@ final class Hooks
             $upd[$col] = round($v, 6);
         }
         DB::table('resellers')->where('id', $resellerId)->update($upd);
+        $buckets = ['wallet_balance' => 'wallet', 'pending_balance' => 'pending', 'prepaid_balance' => 'prepaid', 'total_withdrawn' => 'withdrawn'];
+        $uid = Ctx::uid();
+        foreach ($upd as $col => $v) {
+            $moved = round($v - (float) $r->{$col}, 6);
+            if (abs($moved) < 0.000001 || ! isset($buckets[$col])) {
+                continue;
+            }
+            DB::table('reseller_wallet_transactions')->insert([
+                'id' => (string) Str::uuid(), 'reseller_id' => $resellerId, 'bucket' => $buckets[$col], 'type' => mb_substr((string) ($log['type'] ?? 'other'), 0, 40),
+                'amount' => $moved, 'balance_after' => $v, 'order_id' => $log['order_id'] ?? null,
+                'order_number' => isset($log['order_number']) ? mb_substr((string) $log['order_number'], 0, 60) : null,
+                'withdrawal_id' => $log['withdrawal_id'] ?? null, 'note' => isset($log['note']) ? mb_substr((string) $log['note'], 0, 500) : null,
+                'actor_id' => $uid, 'actor_name' => $uid ? Ctx::actorName() : null, 'created_at' => Ctx::now(),
+            ]);
+        }
     }
 
     private static function ordersBeforeDelete(array $o): void

@@ -19,7 +19,7 @@ export interface AdminNavItem {
   /** Show the new-orders count next to this item. */
   pendingBadge?: boolean;
   /** Another live count next to this item. */
-  badge?: 'incomplete' | 'resellers' | 'withdrawals';
+  badge?: 'incomplete' | 'resellers' | 'withdrawals' | 'tickets';
   /** Opens in a new tab (the storefront). */
   external?: boolean;
   /** A small heading shown above this item (it starts a new section of the sub-menu). */
@@ -88,6 +88,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { title: 'All Resellers', url: '/admin/resellers', badge: 'resellers' },
       { title: 'Withdrawal Requests', url: '/admin/resellers/withdrawals', badge: 'withdrawals' },
+      { title: 'Support Inbox', url: '/admin/resellers/support', badge: 'tickets' },
+      { title: 'Reseller Report', url: '/admin/resellers/report' },
       { title: 'Subscription Plans', url: '/admin/resellers/subscriptions' },
       { title: 'Notice Board', url: '/admin/resellers/notices' },
       { title: 'Tutorials', url: '/admin/resellers/tutorials' },
