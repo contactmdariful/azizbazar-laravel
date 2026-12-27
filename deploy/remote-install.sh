@@ -72,6 +72,10 @@ echo "MIGRATIONS: $("$PHP" artisan migrate:status --no-interaction 2>/dev/null |
 # ---- scheduler cron: ONLY after cut-over (before that the old system still runs courier sync / SMS;
 # running both would double-notify customers). Marker file is created by the cut-over workflow.
 LINE="* * * * * $PHP $APP/artisan schedule:run >> /dev/null 2>&1 # azizbazar-scheduler"
+if [ "${LIVE:-}" = "1" ] && [ ! -f ~/"$APP_DIR"/shared/CUTOVER_DONE ]; then
+  date -u +%FT%TZ > ~/"$APP_DIR"/shared/CUTOVER_DONE
+  echo "CUTOVER_MARKED (LIVE=1 in deploy/target.env)"
+fi
 if [ -f ~/"$APP_DIR"/shared/CUTOVER_DONE ]; then
   ( crontab -l 2>/dev/null | grep -v 'azizbazar-scheduler' || true; echo "$LINE" ) | crontab -
   echo "CRON=installed (live)"
