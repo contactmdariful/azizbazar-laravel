@@ -7,16 +7,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { callManageResellers } from '@/components/admin/ResellerEditDialog';
 import { rr, shortDate, type Go } from '@/lib/resellerSelf';
 import { Card, IconTile, PageHead } from './rui';
 
-interface Delivery { id: string; event: string; status: 'pending' | 'sent' | 'failed'; attempts: number; response_code: number | null; response_excerpt: string | null; created_at: string; order_number: string | null; subject: string | null }
+interface Delivery { id: string; event: string; status: 'pending' | 'sent' | 'failed'; attempts: number; response_code: number | null; response_excerpt: string | null; created_at: string; order_number: string | null; subject: string | null; site: string | null }
+export interface ApiKey { id: string; label: string; prefix: string; created_at: string; last_used_at: string | null; today: { requests: number; errors: number }; week: { requests: number; errors: number } }
+export interface Hook { id: string; url: string; active: boolean; secret?: string; consecutive_failures: number }
 interface Overview {
-  premium: boolean; base_url: string; product_count: number; api_orders: number;
-  key: { prefix: string; created_at: string; last_used_at: string | null } | null;
-  webhook: { url: string; active: boolean; secret: string; consecutive_failures: number } | null;
-  deliveries: Delivery[];
+  premium: boolean; base_url: string; product_count: number; api_orders: number; api_orders_30d: number;
+  keys: ApiKey[]; webhooks: Hook[]; deliveries: Delivery[];
 }
 
 export const PLUGIN_URL = '/downloads/azizbazar-reseller-sync.zip';
@@ -48,14 +47,15 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
   const [hookUrl, setHookUrl] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['reseller-api-overview'] });
 
+  const [label, setLabel] = useState('');
   const gen = useMutation({
-    mutationFn: async () => (await callManageResellers({ action: 'api_key_generate' })) as { api_key: string },
-    onSuccess: (d) => { setNewKey(d.api_key); setTest(null); refresh(); toast.success('New API key created. Copy it now — it is shown only once.'); },
+    mutationFn: () => rr<{ api_key: string; label: string }>('reseller_api_key_create', { _label: label.trim() }),
+    onSuccess: (d) => { setNewKey(d.api_key); setTest(null); setLabel(''); refresh(); toast.success('New API key created. Copy it now — it is shown only once.'); },
     onError: (e: Error) => toast.error(e.message),
   });
   const revoke = useMutation({
-    mutationFn: () => callManageResellers({ action: 'api_key_revoke' }),
-    onSuccess: () => { setNewKey(null); refresh(); toast.success('API key revoked. Websites using it stop working now.'); },
+    mutationFn: (id: string) => rr('reseller_api_key_revoke', { _id: id }),
+    onSuccess: () => { refresh(); toast.success('API key revoked. Websites using it stop working now.'); },
     onError: (e: Error) => toast.error(e.message),
   });
   const runTest = useMutation({
@@ -80,13 +80,13 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
     meta: { refresh: false },
   });
   const saveHook = useMutation({
-    mutationFn: (v: { url?: string; active?: boolean; rotate?: boolean }) => rr('reseller_webhook_save', { _url: v.url ?? ov?.webhook?.url ?? '', _active: v.active ?? ov?.webhook?.active ?? true, _rotate: !!v.rotate }),
+    mutationFn: (v: { id?: string; url: string; active?: boolean; rotate?: boolean }) => rr('reseller_webhook_save', { _id: v.id, _url: v.url, _active: v.active ?? true, _rotate: !!v.rotate }),
     onSuccess: () => { setHookUrl(null); refresh(); toast.success('Webhook saved'); },
     onError: (e: Error) => toast.error(e.message),
   });
-  const delHook = useMutation({ mutationFn: () => rr('reseller_webhook_delete'), onSuccess: () => { refresh(); toast.success('Webhook removed'); }, onError: (e: Error) => toast.error(e.message) });
+  const delHook = useMutation({ mutationFn: (id: string) => rr('reseller_webhook_delete', { _id: id }), onSuccess: () => { refresh(); toast.success('Webhook removed'); }, onError: (e: Error) => toast.error(e.message) });
   const testHook = useMutation({
-    mutationFn: () => rr<{ ok: boolean; message: string }>('reseller_webhook_test'),
+    mutationFn: (id: string) => rr<{ ok: boolean; message: string }>('reseller_webhook_test', { _id: id }),
     onSuccess: (d) => { (d.ok ? toast.success : toast.error)(d.message); refresh(); },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -94,7 +94,7 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
 
   if (isLoading || !ov) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-label="Loading" /></div>;
   const locked = !ov.premium;
-  const urlValue = hookUrl ?? ov.webhook?.url ?? '';
+  const urlValue = hookUrl ?? '';
 
   return (
     <div className="space-y-5">
@@ -138,26 +138,28 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-4 p-5">
-          <div className="flex items-center gap-2.5"><IconTile icon={KeyRound} tone="amber" /><h3 className="text-lg font-extrabold">API key</h3></div>
+          <div className="flex items-center gap-2.5"><IconTile icon={KeyRound} tone="amber" /><div><h3 className="text-lg font-extrabold">API keys</h3><p className="text-xs text-slate-500">One key per website or app (up to 5), so you can revoke one without breaking the others.</p></div></div>
           <CopyField label="Base URL" value={ov.base_url} />
-          {newKey ? <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4">
-            <p className="text-sm font-bold text-amber-900">Copy your key now. For safety it is shown only once.</p>
+          {newKey && <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+            <p className="text-sm font-bold text-amber-900">Copy your new key now. For safety it is shown only once.</p>
             <CopyField label="API key" value={newKey} />
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" className="bg-white" disabled={runTest.isPending} onClick={() => runTest.mutate()}>{runTest.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Test connection</Button>
               {test && <span role="status" className={`text-sm font-semibold ${test.ok ? 'text-emerald-700' : 'text-red-700'}`}>{test.text}</span>}
             </div>
-          </div> : ov.key ? <div className="rounded-2xl bg-slate-50 p-4 text-sm">
-            <p><span className="text-slate-500">Active key:</span> <span className="font-mono font-bold">{ov.key.prefix}…</span></p>
-            <p className="text-slate-500">Created {shortDate(ov.key.created_at)} · {ov.key.last_used_at ? `last used ${shortDate(ov.key.last_used_at, true)}` : 'not used yet'}</p>
-          </div> : <p className="text-sm text-slate-600">No key yet. Create one to connect your website.</p>}
+          </div>}
+          {ov.keys.length > 0 ? <ul className="divide-y rounded-2xl border border-[#E8EAF0]">{ov.keys.map((k) => <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+            <div className="min-w-0"><p className="font-bold">{k.label} <span className="font-mono text-xs font-normal text-slate-500">{k.prefix}…</span></p>
+              <p className="text-xs text-slate-500">{k.last_used_at ? `Last used ${shortDate(k.last_used_at, true)}` : 'Not used yet'} · today {k.today.requests} calls{k.today.errors ? `, ${k.today.errors} errors` : ''} · 7 days {k.week.requests}</p></div>
+            <Button variant="ghost" size="sm" className="text-red-700" disabled={revoke.isPending} onClick={() => { if (window.confirm(`Revoke "${k.label}"? Websites using this key stop working now.`)) revoke.mutate(k.id); }}><Trash2 className="mr-1 h-4 w-4" />Revoke</Button>
+          </li>)}</ul> : <p className="text-sm text-slate-600">No key yet. Create one to connect your website.</p>}
           <div className="flex flex-wrap gap-2">
-            <Button disabled={locked || gen.isPending} className="rounded-xl bg-orange-500 font-bold text-[#0B1120] hover:bg-orange-400" onClick={() => { if (!ov.key || window.confirm('Create a new key? The current key stops working immediately.')) gen.mutate(); }}>
-              {gen.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : ov.key ? <RefreshCw className="mr-2 h-4 w-4" /> : <KeyRound className="mr-2 h-4 w-4" />}{ov.key ? 'Create new key' : 'Create API key'}
+            <Input aria-label="Key name" className="min-w-[180px] flex-1" placeholder='Name, e.g. "WordPress shop"' value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={locked} />
+            <Button disabled={locked || gen.isPending || !label.trim() || ov.keys.length >= 5} className="rounded-xl bg-orange-500 font-bold text-[#0B1120] hover:bg-orange-400" onClick={() => gen.mutate()}>
+              {gen.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <KeyRound className="mr-2 h-4 w-4" />}Create key
             </Button>
-            {ov.key && <Button variant="outline" className="rounded-xl bg-white" disabled={revoke.isPending} onClick={() => { if (window.confirm('Revoke this key? Connected websites stop working until you add a new key.')) revoke.mutate(); }}><Trash2 className="mr-2 h-4 w-4" />Revoke</Button>}
           </div>
-          <p className="text-xs text-slate-500">Keep the key secret, like a password. Use it only on your website's server, never in a public page. {ov.product_count} products available · {ov.api_orders} orders received from websites.</p>
+          <p className="text-xs text-slate-500">Keep keys secret, like a password. Use them only on your website's server, never in a public page. {ov.product_count} products available · {ov.api_orders_30d} orders from websites in the last 30 days.</p>
         </Card>
 
         <Card className="space-y-4 p-5">
@@ -176,26 +178,30 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
       </div>
 
       <Card className="space-y-4 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5"><IconTile icon={Webhook} tone="violet" /><div><h3 className="text-lg font-extrabold">Webhook (instant updates)</h3><p className="text-xs text-slate-500">We call your website within about a minute when stock or a price changes, a product is added or removed, or one of your orders changes. The WordPress plugin sets this for you.</p></div></div>
-          {ov.webhook && <label className="flex items-center gap-2 text-sm font-semibold"><Switch checked={ov.webhook.active} disabled={saveHook.isPending} onCheckedChange={(v) => saveHook.mutate({ active: v })} />{ov.webhook.active ? 'On' : 'Off'}</label>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Input aria-label="Webhook URL" className="min-w-[260px] flex-1" placeholder="https://yourshop.com/azizbazar-webhook" value={urlValue} onChange={(e) => setHookUrl(e.target.value)} disabled={locked} />
-          <Button disabled={locked || !urlValue.trim() || saveHook.isPending} className="rounded-xl font-bold" onClick={() => saveHook.mutate({ url: urlValue.trim() })}>{saveHook.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}Save</Button>
-          {ov.webhook && <Button variant="outline" disabled={testHook.isPending} className="rounded-xl bg-white" onClick={() => testHook.mutate()}>{testHook.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send test</Button>}
-          {ov.webhook && <Button variant="ghost" className="rounded-xl text-red-700" onClick={() => { if (window.confirm('Remove the webhook?')) delHook.mutate(); }}>Remove</Button>}
-        </div>
-        {ov.webhook && <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
-          <CopyField label="Signing secret (verify X-AzizBazar-Signature)" value={ov.webhook.secret} />
-          <Button variant="outline" className="rounded-xl bg-white" onClick={() => { if (window.confirm('Create a new signing secret? Update it on your website too.')) saveHook.mutate({ rotate: true }); }}><RefreshCw className="mr-2 h-4 w-4" />New secret</Button>
+        <div className="flex items-center gap-2.5"><IconTile icon={Webhook} tone="violet" /><div><h3 className="text-lg font-extrabold">Webhooks (instant updates)</h3><p className="text-xs text-slate-500">We call your website within about a minute when stock or a price changes, a product is added or removed, or one of your orders changes. One per website, up to 5. The WordPress plugin adds its own.</p></div></div>
+        {ov.webhooks.map((h) => <div key={h.id} className="space-y-3 rounded-2xl border border-[#E8EAF0] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 break-all font-mono text-sm font-semibold">{h.url}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-sm font-semibold"><Switch checked={h.active} disabled={saveHook.isPending} onCheckedChange={(v) => saveHook.mutate({ id: h.id, url: h.url, active: v })} aria-label={`Webhook ${h.url} on or off`} />{h.active ? 'On' : 'Off'}</label>
+              <Button variant="outline" size="sm" className="bg-white" disabled={testHook.isPending} onClick={() => testHook.mutate(h.id)}><Send className="mr-1 h-4 w-4" />Test</Button>
+              <Button variant="outline" size="sm" className="bg-white" onClick={() => { if (window.confirm('Create a new signing secret? Update it on that website too.')) saveHook.mutate({ id: h.id, url: h.url, active: h.active, rotate: true }); }}><RefreshCw className="mr-1 h-4 w-4" />New secret</Button>
+              <Button variant="ghost" size="sm" className="text-red-700" onClick={() => { if (window.confirm('Remove this webhook?')) delHook.mutate(h.id); }}>Remove</Button>
+            </div>
+          </div>
+          {h.secret && <CopyField label="Signing secret (verify X-AzizBazar-Signature)" value={h.secret} />}
+          {h.consecutive_failures >= 3 && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">This website has not accepted the last {h.consecutive_failures} calls. Check that the address works and answers with status 200.</p>}
+        </div>)}
+        {ov.webhooks.length < 5 && <div className="flex flex-wrap gap-2">
+          <Input aria-label="New webhook URL" className="min-w-[260px] flex-1" placeholder="https://yourshop.com/azizbazar-webhook" value={urlValue} onChange={(e) => setHookUrl(e.target.value)} disabled={locked} />
+          <Button disabled={locked || !urlValue.trim() || saveHook.isPending} className="rounded-xl font-bold" onClick={() => saveHook.mutate({ url: urlValue.trim() })}>{saveHook.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}Add webhook</Button>
         </div>}
-        {ov.webhook && ov.webhook.consecutive_failures >= 3 && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">Your website has not accepted the last {ov.webhook.consecutive_failures} calls. Check the address and that it answers with status 200.</p>}
         {ov.deliveries.length > 0 && <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="text-xs font-bold uppercase text-slate-500"><tr><th scope="col" className="py-2">Time</th><th scope="col">Event</th><th scope="col">About</th><th scope="col">Result</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <thead className="text-xs font-bold uppercase text-slate-500"><tr><th scope="col" className="py-2">Time</th><th scope="col">Website</th><th scope="col">Event</th><th scope="col">About</th><th scope="col">Result</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{ov.deliveries.map((d) => <tr key={d.id} className="border-t">
               <td className="py-2 text-slate-600">{shortDate(d.created_at, true)}</td>
+              <td className="max-w-[140px] truncate text-xs text-slate-600">{d.site ?? '—'}</td>
               <td className="font-mono text-xs">{d.event}</td>
               <td className="max-w-[200px] truncate">{d.subject ?? '—'}</td>
               <td><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_CHIP[d.status]}`}>{d.status}</span> <span className="text-xs text-slate-500">{d.response_code ? `HTTP ${d.response_code}` : ''}{d.attempts > 1 ? ` · ${d.attempts} tries` : ''}</span>{d.status === 'failed' && d.response_excerpt && <p className="max-w-[320px] truncate text-xs text-red-700" title={d.response_excerpt}>{d.response_excerpt}</p>}</td>

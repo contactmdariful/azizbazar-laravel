@@ -67,6 +67,8 @@ cd "$APP"
 "$PHP" artisan config:cache
 "$PHP" artisan route:cache
 "$PHP" artisan event:cache || true
+# a real favicon.ico in the web root = the favicon saved in Settings (also refreshed whenever branding is saved)
+"$PHP" artisan favicon:publish "$WEB" || true
 echo "MIGRATIONS: $("$PHP" artisan migrate:status --no-interaction 2>/dev/null | grep -c Ran) ran"
 
 # ---- scheduler cron: azizbazar.com runs only on this server (no old system any more), so it is always installed.

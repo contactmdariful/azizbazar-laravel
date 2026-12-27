@@ -51,9 +51,13 @@ Route::prefix('reseller/v1')->controller(\App\Http\Controllers\ResellerApiV1Cont
     Route::get('/export/{format}', 'export')->whereIn('format', ['shopify', 'woocommerce']);
     Route::get('/orders', 'orders');
     Route::post('/orders', 'createOrder');
+    Route::post('/orders/preview', 'previewOrder');
     Route::get('/orders/{ref}', 'order')->where('ref', '[^/]+');
     Route::post('/orders/{ref}/notes', 'addNote')->where('ref', '[^/]+');
+    Route::post('/orders/{ref}/cancel', 'cancelOrder')->where('ref', '[^/]+');
     Route::get('/webhook', 'webhook');
+    Route::get('/webhooks', 'webhook');
+    Route::delete('/webhook', 'deleteWebhook');
     Route::put('/webhook', 'saveWebhook');
     Route::post('/webhook/test', 'testWebhook');
 });

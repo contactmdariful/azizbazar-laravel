@@ -6,7 +6,7 @@ Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
 WC tested up to: 9.5
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,7 +31,7 @@ Documentation: https://azizbazar.com/developers#wordpress
 == Installation ==
 
 1. Plugins → Add New → Upload Plugin → choose azizbazar-reseller-sync.zip → Install → Activate.
-2. WooCommerce → Aziz Bazar → Settings: paste the API key from your reseller panel (API & integrations) and save.
+2. WooCommerce → Aziz Bazar → Settings: paste an API key from your reseller panel (API & integrations → create a key named after this website) and save.
 3. Import products tab: select products (or Import ALL) and press Import.
 
 == Frequently Asked Questions ==
@@ -49,6 +49,11 @@ Yes. By default the plugin only updates stock and prices; turn on "Also update t
 Settings and schedules are removed. Your products, photos and orders stay.
 
 == Changelog ==
+
+= 1.2.0 =
+* Cancelling a sent order in WooCommerce cancels it at Aziz Bazar too (or sends a cancellation request if already confirmed).
+* Works next to other websites of the same reseller: the plugin creates and changes only its own webhook, and removes it when deactivated.
+* Use a named API key per website (Aziz Bazar panel → API & integrations).
 
 = 1.1.0 =
 * Instant product webhooks (stock, price, new, removed), automatic import of new products, live stock check at checkout, prices never left below the Aziz Bazar minimum, auto-drafted products re-published when offered again.

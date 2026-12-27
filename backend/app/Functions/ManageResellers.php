@@ -160,6 +160,48 @@ final class ManageResellers
      * @param array<int,array{product_id:string,quantity:int|float,variant_id?:string}> $items
      * @param array{notes?:?string,landing_page_id?:?string} $extra
      */
+    /**
+     * The money for an order WITHOUT placing it (same numbers placeOrder uses): items cost, packaging, delivery,
+     * profit, what would be reserved from prepaid, and whether it would be accepted right now.
+     * @param list<array{product_id:string, variant_id:?string, quantity:int}> $items (already validated)
+     */
+    public static function quote(object $reseller, string $zone, array $items, float $sale): array
+    {
+        $ids = array_values(array_unique(array_column($items, 'product_id')));
+        $prods = DB::table('products')->whereIn('id', $ids)->get()->keyBy('id');
+        $rprices = DB::table('product_reseller_prices')->whereIn('product_id', $ids)->pluck('reseller_price', 'product_id');
+        $packaging = (float) (DB::table('reseller_settings')->value('packaging_cost') ?? 0);
+        $ratesRaw = DB::table('site_settings')->where('key', 'shipping_rates')->value('value');
+        $rates = is_string($ratesRaw) ? (json_decode($ratesRaw, true) ?: []) : ($ratesRaw ?: []);
+        $base = 0.0; $problems = [];
+        foreach ($items as $k => $it) {
+            $p = $prods[$it['product_id']] ?? null;
+            if (! $p) { continue; }
+            $base += (float) ($rprices[$p->id] ?? $p->price) * $it['quantity'];
+            if (! empty($it['variant_id'])) {
+                $stock = (int) DB::table('product_variants')->where('id', $it['variant_id'])->value('stock');
+                if ($stock < $it['quantity']) { $problems[] = ['code' => 'out_of_stock', 'item' => $k, 'message' => "Not enough stock for {$p->name_en} (only $stock left)"]; }
+            }
+        }
+        $shipping = (float) ($rates[$zone] ?? ($zone === 'inside_dhaka' ? 60 : 120));
+        $profit = $sale - $base - $packaging;
+        if ($profit < 0) { $problems[] = ['code' => 'price_too_low', 'message' => 'Selling price must be at least ৳' . ($base + $packaging)]; }
+        $own = (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
+            && DB::table('reseller_couriers')->where('reseller_id', $reseller->id)->where('is_active', true)->exists();
+        $reserve = $own ? $base : $shipping + $packaging;
+        $creditUsed = (float) ($reseller->credit_used ?? 0);
+        $creditFree = max(0, (float) ($reseller->credit_limit ?? 0) - $creditUsed);
+        if ($creditUsed > 0 && $reseller->credit_due_at && strtotime($reseller->credit_due_at) < time()) {
+            $problems[] = ['code' => 'credit_overdue', 'message' => 'Your credit of ৳' . number_format($creditUsed, 2) . ' is overdue.'];
+        } elseif ($reserve > (float) $reseller->prepaid_balance + $creditFree + 0.000001) {
+            $problems[] = ['code' => 'insufficient_balance', 'message' => 'Prepaid balance is too low: ৳' . number_format($reserve, 2) . ' would be reserved.'];
+        }
+        $r2 = fn ($v) => round((float) $v, 2);
+        return ['can_place' => ! $problems, 'problems' => $problems, 'money' => ['customer_pays' => $r2($sale + $shipping), 'items' => $r2($sale), 'delivery' => $r2($shipping),
+            'your_cost' => $r2($base), 'packaging' => $r2($packaging), 'your_profit' => $r2($profit), 'prepaid_reserved' => $r2($reserve), 'own_courier' => $own,
+            'prepaid_balance' => $r2($reseller->prepaid_balance), 'credit_available' => $r2($creditFree)]];
+    }
+
     public static function placeOrder(?object $reseller, string $name, string $addr, string $raw, string $zone, array $items, float $sale, array $extra = []): array
     {
         $landingPageId = $extra['landing_page_id'] ?? null;

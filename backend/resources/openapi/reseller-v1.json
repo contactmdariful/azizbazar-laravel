@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Aziz Bazar Reseller API",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "description": "Pull the Aziz Bazar reseller catalogue into your own website, keep stock and prices in sync, and send your customers' orders to Aziz Bazar. Authenticate with your reseller API key (reseller panel → API & integrations). Requires an active Premium plan. Call the API from your server, never from browser JavaScript (that would expose your key).",
     "contact": {
       "name": "Aziz Bazar reseller support",
@@ -830,8 +830,8 @@
         "tags": [
           "Webhooks"
         ],
-        "summary": "Your webhook settings",
-        "operationId": "getWebhook",
+        "summary": "Your webhooks (one per website, up to 5)",
+        "operationId": "listWebhooks",
         "responses": {
           "200": {
             "description": "OK",
@@ -841,7 +841,10 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/Webhook"
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Webhook"
+                      }
                     }
                   }
                 }
@@ -866,8 +869,8 @@
         "tags": [
           "Webhooks"
         ],
-        "summary": "Set the webhook URL",
-        "description": "The signing secret is returned only when the webhook is first created or when rotate_secret is true (it is always visible in the reseller panel).",
+        "summary": "Create or update the webhook for one URL",
+        "description": "Matched by url (or by id when sent), so each website owns its own webhook and secret; other webhooks are not touched. Returns 201 when created. The secret is returned on create and when rotate_secret is true (it is always visible in the reseller panel). Up to 5 webhooks (422 limit_reached).",
         "operationId": "saveWebhook",
         "requestBody": {
           "required": true,
@@ -891,6 +894,10 @@
                   "rotate_secret": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "Update this webhook (e.g. to change its URL)"
                   }
                 }
               }
@@ -914,6 +921,86 @@
             }
           },
           "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Webhook"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Remove a webhook",
+        "operationId": "deleteWebhook",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
             "$ref": "#/components/responses/Error"
           },
           "401": {
@@ -961,6 +1048,228 @@
                         "message": {
                           "type": "string"
                         }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "description": "Which webhook (default: the first)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/orders/preview": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Check an order and see its money without placing it",
+        "description": "Same body and validation as POST /orders. Nothing is created, charged or reserved. Use it at checkout to confirm stock, the minimum price and your prepaid balance.",
+        "operationId": "previewOrder",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Quote",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OrderQuote"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/orders/{ref}/cancel": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Cancel an order (or ask the team to)",
+        "description": "Before Aziz Bazar has confirmed the order (stage pending_confirmation, not on hold) it is cancelled at once and the prepaid reservation and stock are given back (meta.result=cancelled, 200). After that a cancellation request is sent to the Aziz Bazar team (meta.result=requested, 202) and you get order.updated when they act. Delivered or returned orders cannot be cancelled (422 not_cancellable).",
+        "operationId": "cancelOrder",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "description": "Order id, number or ext:<external_id>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Order"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "cancelled",
+                            "already_cancelled"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Request sent to the team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Order"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "requested"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Your webhooks (same as GET /webhook)",
+        "operationId": "listWebhooks2",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Webhook"
                       }
                     }
                   }
@@ -1074,7 +1383,9 @@
                   "out_of_stock",
                   "price_too_low",
                   "order_rejected",
-                  "server_error"
+                  "server_error",
+                  "limit_reached",
+                  "not_cancellable"
                 ]
               },
               "message": {
@@ -1219,6 +1530,12 @@
               "created_at": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "label": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -1788,8 +2105,8 @@
       "Webhook": {
         "type": "object",
         "properties": {
-          "configured": {
-            "type": "boolean"
+          "id": {
+            "type": "string"
           },
           "url": {
             "type": "string"
@@ -1804,8 +2121,7 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "Events sent to this URL"
+            }
           },
           "secret": {
             "type": "string",
@@ -1860,6 +2176,73 @@
                   "$ref": "#/components/schemas/InventoryItem"
                 },
                 "description": "inventory.updated (up to 500 products)"
+              }
+            }
+          }
+        }
+      },
+      "OrderQuote": {
+        "type": "object",
+        "properties": {
+          "can_place": {
+            "type": "boolean"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "out_of_stock",
+                    "price_too_low",
+                    "insufficient_balance",
+                    "credit_overdue"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "integer",
+                  "description": "Index in items[] (stock problems)"
+                }
+              }
+            }
+          },
+          "money": {
+            "type": "object",
+            "properties": {
+              "customer_pays": {
+                "type": "number"
+              },
+              "items": {
+                "type": "number"
+              },
+              "delivery": {
+                "type": "number"
+              },
+              "your_cost": {
+                "type": "number"
+              },
+              "packaging": {
+                "type": "number"
+              },
+              "your_profit": {
+                "type": "number"
+              },
+              "prepaid_reserved": {
+                "type": "number"
+              },
+              "own_courier": {
+                "type": "boolean"
+              },
+              "prepaid_balance": {
+                "type": "number"
+              },
+              "credit_available": {
+                "type": "number"
               }
             }
           }

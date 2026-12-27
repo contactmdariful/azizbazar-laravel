@@ -197,7 +197,7 @@ class ResellerApiV1Test extends TestCase
 
         $this->api('PUT', '/webhook', ['url' => 'http://insecure.example.com/hook'])->assertStatus(422);
         $this->api('PUT', '/webhook', ['url' => 'https://127.0.0.1/hook'])->assertStatus(422);
-        $secret = $this->api('PUT', '/webhook', ['url' => 'https://shop.example.com/hook'])->assertOk()->json('data.secret');
+        $secret = $this->api('PUT', '/webhook', ['url' => 'https://shop.example.com/hook'])->assertCreated()->json('data.secret');
         $this->assertStringStartsWith('whsec_', $secret);
         $this->assertSame(0, Webhooks::scan()); // existing orders were baselined: no flood
 
@@ -278,7 +278,7 @@ class ResellerApiV1Test extends TestCase
 
     public function test_product_changes_reach_websites_by_webhook_with_current_state(): void
     {
-        $this->api('PUT', '/webhook', ['url' => 'https://shop.example.com/hook'])->assertOk();
+        $this->api('PUT', '/webhook', ['url' => 'https://shop.example.com/hook'])->assertCreated();
         $this->assertSame(0, Webhooks::scan()); // first run only records the catalogue
         $sent = [];
         Http::fake(function ($req) use (&$sent) { $sent[] = json_decode($req->body(), true) + ['_event' => $req->header('X-AzizBazar-Event')[0]]; return Http::response('ok', 200); });
@@ -316,5 +316,83 @@ class ResellerApiV1Test extends TestCase
         $d = collect($this->api('GET', '/inventory?updated_since=' . urlencode($since))->json('data'))->keyBy('product_id');
         $this->assertFalse($d[$this->mug]['available']);
         $this->assertSame(0, $d[$this->shirt]['total_stock']);
+    }
+
+    public function test_two_websites_get_their_own_keys_and_webhooks(): void
+    {
+        $this->app['auth']->forgetGuards();
+        $k2 = $this->postJson('/api/rpc', ['fn' => 'reseller_api_key_create', 'args' => ['_label' => 'Mobile app']], ['Authorization' => 'Bearer ' . $this->rs])->assertOk()->json('data.api_key');
+        // Both keys work; usage is counted per key.
+        $this->api('GET', '/me')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->json('GET', '/api/reseller/v1/me', [], ['Authorization' => 'Bearer ' . $k2])->assertOk()->assertJsonPath('data.api_key.label', 'Mobile app');
+        $this->api('GET', '/products/nope')->assertStatus(404);
+
+        $a = $this->api('PUT', '/webhook', ['url' => 'https://one.example.com/hook'])->assertCreated()->json('data');
+        $b = $this->api('PUT', '/webhook', ['url' => 'https://two.example.com/hook'])->assertCreated()->json('data');
+        // Re-registering site one (e.g. the plugin reconnecting) rotates only its own secret.
+        $a2 = $this->api('PUT', '/webhook', ['url' => 'https://one.example.com/hook', 'rotate_secret' => true])->assertOk()->json('data');
+        $this->assertNotSame($a['secret'], $a2['secret']);
+        $this->assertSame($b['secret'], DB::table('reseller_webhooks')->where('id', $b['id'])->value('secret'));
+        $this->assertCount(2, $this->api('GET', '/webhooks')->json('data'));
+
+        Http::fake(['*' => Http::response('ok', 200)]);
+        Webhooks::scan();
+        $this->api('POST', '/orders', $this->orderBody())->assertCreated();
+        Webhooks::scan();
+        $this->assertSame(2, DB::table('reseller_webhook_deliveries')->where('event', 'order.created')->distinct()->count('webhook_id')); // one per site
+        Webhooks::deliver();
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'one.example.com') && $r->header('X-AzizBazar-Event')[0] === 'order.created');
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'two.example.com') && $r->header('X-AzizBazar-Event')[0] === 'order.created');
+
+        $this->api('DELETE', '/webhook?url=' . urlencode('https://two.example.com/hook'))->assertOk();
+        $this->assertCount(1, $this->api('GET', '/webhooks')->json('data'));
+
+        $this->app['auth']->forgetGuards();
+        $ov = $this->postJson('/api/rpc', ['fn' => 'reseller_api_overview', 'args' => []], ['Authorization' => 'Bearer ' . $this->rs])->assertOk()->json('data');
+        $this->assertCount(2, $ov['keys']);
+        $first = collect($ov['keys'])->firstWhere('label', 'API key');
+        $this->assertGreaterThanOrEqual(3, $first['today']['requests']);
+        $this->assertSame(1, $first['today']['errors']);
+
+        // Admin sees it and can revoke a key.
+        $this->app['auth']->forgetGuards();
+        $adm = $this->postJson('/api/rpc', ['fn' => 'admin_reseller_api', 'args' => ['_id' => $this->rid]], ['Authorization' => 'Bearer ' . $this->admin])->assertOk()->json('data');
+        $this->assertCount(2, $adm['keys']);
+        $this->assertArrayNotHasKey('secret', $adm['webhooks'][0]);
+        $this->assertSame('WC-1001', $adm['recent_api_orders'][0]['reseller_external_id']);
+        $mobile = collect($adm['keys'])->firstWhere('label', 'Mobile app');
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/rpc', ['fn' => 'admin_reseller_api_revoke', 'args' => ['_id' => $this->rid, '_key_id' => $mobile['id']]], ['Authorization' => 'Bearer ' . $this->admin])->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->json('GET', '/api/reseller/v1/me', [], ['Authorization' => 'Bearer ' . $k2])->assertStatus(401);
+    }
+
+    public function test_preview_matches_the_real_order_and_cancel_gives_prepaid_back(): void
+    {
+        $p = $this->api('POST', '/orders/preview', $this->orderBody())->assertOk()->json('data');
+        $this->assertTrue($p['can_place']);
+        $this->assertSame(0, DB::table('orders')->count());
+        $o = $this->api('POST', '/orders', $this->orderBody())->json('data');
+        foreach (['customer_pays', 'items', 'delivery', 'your_cost', 'packaging', 'your_profit', 'prepaid_reserved'] as $f) {
+            $this->assertEquals($o['money'][$f], $p['money'][$f], $f);
+        }
+        $bad = $this->api('POST', '/orders/preview', $this->orderBody(['sale_amount' => 900, 'items' => [['product_id' => $this->shirt, 'variant_id' => $this->vM, 'quantity' => 9]]]))->json('data');
+        $this->assertFalse($bad['can_place']);
+        $this->assertEqualsCanonicalizing(['out_of_stock', 'price_too_low'], array_column($bad['problems'], 'code'));
+
+        // Not confirmed yet → cancelled at once, reservation and stock back.
+        $this->assertEquals(930, DB::table('resellers')->where('id', $this->rid)->value('prepaid_balance'));
+        $this->api('POST', '/orders/ext:WC-1001/cancel', ['reason' => 'Customer changed mind'])->assertOk()->assertJsonPath('meta.result', 'cancelled')->assertJsonPath('data.stage', 'cancelled');
+        $this->assertEquals(1000, DB::table('resellers')->where('id', $this->rid)->value('prepaid_balance'));
+        $this->assertSame(5, DB::table('product_variants')->where('id', $this->vM)->value('stock'));
+        $this->api('POST', '/orders/ext:WC-1001/cancel')->assertOk()->assertJsonPath('meta.result', 'already_cancelled');
+
+        // Confirmed → only a request to the team.
+        $o2 = $this->api('POST', '/orders', $this->orderBody(['external_id' => 'WC-1002']))->json('data');
+        DB::table('orders')->where('id', $o2['id'])->update(['status' => 'confirmed']);
+        $this->api('POST', '/orders/' . $o2['id'] . '/cancel', ['reason' => 'Wrong size'])->assertStatus(202)->assertJsonPath('meta.result', 'requested');
+        $this->assertSame('confirmed', DB::table('orders')->where('id', $o2['id'])->value('status'));
+        $this->assertSame(1, DB::table('order_courier_notes')->where('order_id', $o2['id'])->where('requires_follow_up', 1)->where('note', 'like', 'CANCELLATION REQUESTED%')->count());
     }
 }

@@ -23,6 +23,7 @@ class AZB_Orders {
 
 	public static function init() {
 		add_action( 'woocommerce_order_status_changed', array( __CLASS__, 'maybe_auto_send' ), 20, 3 );
+		add_action( 'woocommerce_order_status_cancelled', array( __CLASS__, 'cancel_remote' ), 20, 1 );
 		add_action( 'add_meta_boxes', array( __CLASS__, 'meta_box' ) );
 		add_action( 'wp_ajax_azb_send_order', array( __CLASS__, 'ajax_send' ) );
 		add_action( 'wp_ajax_azb_refresh_order', array( __CLASS__, 'ajax_refresh' ) );
@@ -186,6 +187,42 @@ class AZB_Orders {
 		if ( $order && ! $order->get_meta( '_azb_order_id' ) && self::azb_items( $order ) ) {
 			self::send( $order );
 		}
+	}
+
+	/**
+	 * A sent order was cancelled in WooCommerce: cancel it at Aziz Bazar too (before confirmation it is cancelled
+	 * at once and the prepaid reservation comes back; later it becomes a cancellation request to the team).
+	 */
+	public static function cancel_remote( $order_id ) {
+		$order = wc_get_order( $order_id );
+		if ( ! $order || ! $order->get_meta( '_azb_order_id' ) || in_array( $order->get_meta( '_azb_stage' ), array( 'cancelled', 'returned' ), true ) ) {
+			return; // not sent, or cancelled because Aziz Bazar cancelled it
+		}
+		$res = AZB_API::request( 'POST', '/orders/' . rawurlencode( (string) $order->get_meta( '_azb_order_id' ) ) . '/cancel', array(), array( 'reason' => 'Cancelled in WooCommerce' ) );
+		if ( is_wp_error( $res ) ) {
+			$order->add_order_note( sprintf( __( 'Could not cancel at Aziz Bazar: %s — please contact Aziz Bazar.', 'azizbazar-reseller-sync' ), AZB_API::message( $res ) ) );
+			AZB_Log::error( sprintf( 'Cancel of order #%d at Aziz Bazar failed: %s', $order_id, AZB_API::message( $res ) ) );
+			return;
+		}
+		$result = isset( $res['meta']['result'] ) ? $res['meta']['result'] : '';
+		$order->add_order_note(
+			'requested' === $result
+				? __( 'Aziz Bazar had already confirmed this order, so a cancellation request was sent to their team.', 'azizbazar-reseller-sync' )
+				: __( 'Cancelled at Aziz Bazar too; the prepaid reservation was returned.', 'azizbazar-reseller-sync' )
+		);
+		if ( 'requested' !== $result ) {
+			$order->update_meta_data( '_azb_stage', 'cancelled' );
+			$order->save();
+		}
+	}
+
+	/** Remove this site's webhook at Aziz Bazar (plugin deactivated). */
+	public static function unregister_webhook() {
+		$url = AZB_Settings::get( 'webhook_url' );
+		if ( $url && AZB_Settings::get( 'api_key' ) ) {
+			AZB_API::request( 'DELETE', '/webhook', array( 'url' => $url ) );
+		}
+		AZB_Settings::update( array( 'webhook_secret' => '', 'webhook_url' => '' ) );
 	}
 
 	// ---------------------------------------------------------------- order screen
@@ -411,7 +448,7 @@ class AZB_Orders {
 		update_option( 'azb_orders_since', $now, false );
 	}
 
-	/** Ask Aziz Bazar to send order updates to this site (needs HTTPS). */
+	/** Ask Aziz Bazar to send updates to this site (needs HTTPS). Only this site's own webhook is created or changed. */
 	public static function register_webhook() {
 		$url = rest_url( 'azizbazar/v1/webhook' );
 		if ( 0 !== strpos( $url, 'https://' ) ) {

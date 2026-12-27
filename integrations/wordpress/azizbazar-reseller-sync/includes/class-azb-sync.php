@@ -146,6 +146,9 @@ class AZB_Sync {
 	}
 
 	public static function deactivate() {
+		if ( class_exists( 'AZB_Orders' ) ) {
+			AZB_Orders::unregister_webhook();
+		}
 		wp_clear_scheduled_hook( self::QUEUE_HOOK );
 		wp_clear_scheduled_hook( self::HOOK );
 		wp_clear_scheduled_hook( self::ORDERS_HOOK );

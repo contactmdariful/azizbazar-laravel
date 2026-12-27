@@ -43,11 +43,27 @@ class ResellerApiV1Controller extends Controller
     private function json(array $body, int $status = 200, array $headers = []): JsonResponse
     {
         $headers['X-Request-Id'] = $this->requestId ?: (string) Str::uuid();
+        if ($this->key) { self::countUsage($this->key->id, $status >= 400); }
         if ($this->key) {
             $k = 'resapi:' . $this->key->id;
             $headers += ['X-RateLimit-Limit' => self::PER_MINUTE, 'X-RateLimit-Remaining' => max(0, RateLimiter::remaining($k, self::PER_MINUTE))];
         }
         return response()->json($body, $status, $headers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /** Daily request / error counters per key (shown in the panels). */
+    private static function countUsage(string $keyId, bool $error): void
+    {
+        try {
+            $day = now('Asia/Dhaka')->toDateString();
+            $q = DB::table('reseller_api_usage')->where('key_id', $keyId)->where('day', $day);
+            $upd = ['requests' => DB::raw('requests + 1')] + ($error ? ['errors' => DB::raw('errors + 1')] : []);
+            if (! (clone $q)->update($upd)) {
+                DB::table('reseller_api_usage')->insertOrIgnore(['key_id' => $keyId, 'day' => $day, 'requests' => 1, 'errors' => $error ? 1 : 0]);
+            }
+        } catch (\Throwable) {
+            // counters must never break an API call
+        }
     }
 
     /** Resolve the API key → approved, Premium reseller. Returns an error response, or null when OK. */
@@ -120,7 +136,7 @@ class ResellerApiV1Controller extends Controller
                 'plan' => ['premium' => true, 'name' => $planName ?: 'Premium', 'renews_or_ends_at' => ! empty($sub->current_period_end) ? gmdate('Y-m-d\TH:i:s\Z', strtotime($sub->current_period_end)) : null, 'auto_renew' => (bool) ($sub->auto_renew ?? false)],
                 'balances' => ['prepaid' => round((float) $me->prepaid_balance, 2), 'pending_profit' => round((float) $me->pending_balance, 2), 'withdrawable' => round((float) $me->wallet_balance, 2), 'credit_available' => round($credit, 2)],
                 'rules' => self::rules(),
-                'api_key' => ['prefix' => $this->key->key_prefix, 'created_at' => gmdate('Y-m-d\TH:i:s\Z', strtotime($this->key->created_at))],
+                'api_key' => ['prefix' => $this->key->key_prefix, 'label' => $this->key->label ?? null, 'created_at' => gmdate('Y-m-d\TH:i:s\Z', strtotime($this->key->created_at))],
             ]]);
         });
     }
@@ -292,41 +308,7 @@ class ResellerApiV1Controller extends Controller
                 }
             }
 
-            $errors = [];
-            $c = is_array($b['customer'] ?? null) ? $b['customer'] : [];
-            $name = trim(mb_substr((string) ($c['name'] ?? ''), 0, 120));
-            $addr = trim(mb_substr((string) ($c['address'] ?? ''), 0, 500));
-            $raw = preg_replace('/\D/', '', (string) ($c['phone'] ?? ''));
-            if (str_starts_with($raw, '880')) { $raw = substr($raw, 2); }
-            if ($name === '') { $errors['customer.name'] = 'Required'; }
-            if (mb_strlen($addr) < 5) { $errors['customer.address'] = 'Enter the full delivery address'; }
-            if (! preg_match('/^01[3-9]\d{8}$/', $raw)) { $errors['customer.phone'] = 'Must be a Bangladeshi mobile number like 01712345678'; }
-            $zone = $b['shipping_zone'] ?? null;
-            if (! in_array($zone, ['inside_dhaka', 'outside_dhaka'], true)) { $errors['shipping_zone'] = 'Must be inside_dhaka or outside_dhaka'; }
-            $items = is_array($b['items'] ?? null) ? array_values($b['items']) : [];
-            if (! $items) { $errors['items'] = 'Add at least one item'; }
-            if (count($items) > 50) { $errors['items'] = 'At most 50 items per order'; }
-            $sale = $b['sale_amount'] ?? null;
-            if (! is_numeric($sale) || $sale <= 0 || $sale > 10000000) { $errors['sale_amount'] = 'The amount your customer pays for the items (without delivery), in BDT'; }
-
-            // Each item must be a reseller product; products with sizes/colours need variant_id.
-            $clean = [];
-            if ($items && count($items) <= 50) {
-                $pids = array_values(array_unique(array_map(fn ($i) => (string) ($i['product_id'] ?? ''), $items)));
-                $allowed = Catalog::base()->whereIn('p.id', $pids)->pluck('p.id')->flip();
-                $vars = Catalog::variants($pids);
-                foreach ($items as $k => $it) {
-                    $pid = (string) ($it['product_id'] ?? ''); $vid = isset($it['variant_id']) && $it['variant_id'] !== '' ? (string) $it['variant_id'] : null;
-                    $qty = $it['quantity'] ?? null;
-                    if (! isset($allowed[$pid])) { $errors["items.$k.product_id"] = 'Unknown product, or not available to resellers'; continue; }
-                    if (! is_int($qty) && ! (is_string($qty) && ctype_digit($qty)) || (int) $qty < 1 || (int) $qty > 999) { $errors["items.$k.quantity"] = 'Whole number from 1 to 999'; continue; }
-                    $pv = $vars[$pid] ?? [];
-                    if ($pv && $vid === null && count($pv) === 1) { $vid = $pv[0]['id']; } // single stock record: no choice to make
-                    if ($pv && $vid === null) { $errors["items.$k.variant_id"] = 'This product has sizes/colours: send variant_id'; continue; }
-                    if ($vid !== null && ! in_array($vid, array_column($pv, 'id'), true)) { $errors["items.$k.variant_id"] = 'This variant does not belong to the product'; continue; }
-                    $clean[] = ['product_id' => $pid, 'variant_id' => $vid, 'quantity' => (int) $qty];
-                }
-            }
+            [$errors, $name, $addr, $raw, $zone, $clean, $sale] = $this->parseOrder($b);
             if ($errors) { return $this->error(422, 'validation_failed', 'Some fields are missing or invalid.', $errors); }
 
             $notes = isset($b['notes']) ? trim(mb_substr((string) $b['notes'], 0, 1000)) : null;
@@ -352,6 +334,92 @@ class ResellerApiV1Controller extends Controller
         });
     }
 
+    /** Validate an order body (shared by POST /orders and /orders/preview). @return array{0: array, 1: string, 2: string, 3: string, 4: ?string, 5: array, 6: mixed} */
+    private function parseOrder(array $b): array
+    {
+        $errors = [];
+        $c = is_array($b['customer'] ?? null) ? $b['customer'] : [];
+        $name = trim(mb_substr((string) ($c['name'] ?? ''), 0, 120));
+        $addr = trim(mb_substr((string) ($c['address'] ?? ''), 0, 500));
+        $raw = preg_replace('/\D/', '', (string) ($c['phone'] ?? ''));
+        if (str_starts_with($raw, '880')) { $raw = substr($raw, 2); }
+        if ($name === '') { $errors['customer.name'] = 'Required'; }
+        if (mb_strlen($addr) < 5) { $errors['customer.address'] = 'Enter the full delivery address'; }
+        if (! preg_match('/^01[3-9]\d{8}$/', $raw)) { $errors['customer.phone'] = 'Must be a Bangladeshi mobile number like 01712345678'; }
+        $zone = $b['shipping_zone'] ?? null;
+        if (! in_array($zone, ['inside_dhaka', 'outside_dhaka'], true)) { $errors['shipping_zone'] = 'Must be inside_dhaka or outside_dhaka'; }
+        $items = is_array($b['items'] ?? null) ? array_values($b['items']) : [];
+        if (! $items) { $errors['items'] = 'Add at least one item'; }
+        if (count($items) > 50) { $errors['items'] = 'At most 50 items per order'; }
+        $sale = $b['sale_amount'] ?? null;
+        if (! is_numeric($sale) || $sale <= 0 || $sale > 10000000) { $errors['sale_amount'] = 'The amount your customer pays for the items (without delivery), in BDT'; }
+
+        // Each item must be a reseller product; products with sizes/colours need variant_id.
+        $clean = [];
+        if ($items && count($items) <= 50) {
+            $pids = array_values(array_unique(array_map(fn ($i) => (string) ($i['product_id'] ?? ''), $items)));
+            $allowed = Catalog::base()->whereIn('p.id', $pids)->pluck('p.id')->flip();
+            $vars = Catalog::variants($pids);
+            foreach ($items as $k => $it) {
+                $pid = (string) ($it['product_id'] ?? ''); $vid = isset($it['variant_id']) && $it['variant_id'] !== '' ? (string) $it['variant_id'] : null;
+                $qty = $it['quantity'] ?? null;
+                if (! isset($allowed[$pid])) { $errors["items.$k.product_id"] = 'Unknown product, or not available to resellers'; continue; }
+                if (! is_int($qty) && ! (is_string($qty) && ctype_digit($qty)) || (int) $qty < 1 || (int) $qty > 999) { $errors["items.$k.quantity"] = 'Whole number from 1 to 999'; continue; }
+                $pv = $vars[$pid] ?? [];
+                if ($pv && $vid === null && count($pv) === 1) { $vid = $pv[0]['id']; } // single stock record: no choice to make
+                if ($pv && $vid === null) { $errors["items.$k.variant_id"] = 'This product has sizes/colours: send variant_id'; continue; }
+                if ($vid !== null && ! in_array($vid, array_column($pv, 'id'), true)) { $errors["items.$k.variant_id"] = 'This variant does not belong to the product'; continue; }
+                $clean[] = ['product_id' => $pid, 'variant_id' => $vid, 'quantity' => (int) $qty];
+            }
+        }
+        return [$errors, $name, $addr, $raw, $zone, $clean, $sale];
+    }
+
+    /** Check an order and see its money without placing it (nothing is charged or reserved). */
+    public function previewOrder(Request $r): Response
+    {
+        return $this->guard($r, function () use ($r) {
+            [$errors, , , , $zone, $clean, $sale] = $this->parseOrder($r->json()->all());
+            if ($errors) { return $this->error(422, 'validation_failed', 'Some fields are missing or invalid.', $errors); }
+            return $this->json(['data' => ManageResellers::quote($this->reseller, $zone, $clean, (float) $sale)]);
+        });
+    }
+
+    /**
+     * Cancel an order. Before Aziz Bazar has confirmed it, it is cancelled at once (prepaid reservation and
+     * stock are given back). After that, a cancellation request goes to the Aziz Bazar team.
+     */
+    public function cancelOrder(Request $r, string $ref): Response
+    {
+        return $this->guard($r, function () use ($r, $ref) {
+            $o = $this->findOrder($ref);
+            if (! $o) { return $this->error(404, 'not_found', 'Order not found.'); }
+            $reason = trim(mb_substr((string) $r->input('reason', ''), 0, 300));
+            if ($o['status'] === 'cancelled') { return $this->json(['data' => Orders::present([$o])[0], 'meta' => ['result' => 'already_cancelled']]); }
+            $user = DB::table('users')->where('id', $this->reseller->user_id)->first();
+            \App\Domain\Ctx::begin(new \App\Gateway\Access($user->id ?? null));
+            $direct = $o['status'] === 'pending' && empty($o['consignment_id']) && empty($o['is_on_hold']);
+            if ($direct) {
+                $done = DB::transaction(function () use ($o, $reason) {
+                    $cur = DB::table('orders')->where('id', $o['id'])->lockForUpdate()->first();
+                    if ($cur->status !== 'pending' || ! empty($cur->consignment_id)) { return false; } // confirmed meanwhile: ask the team instead
+                    \App\Domain\Ctx::begin(new \App\Gateway\Access(null)); // system write (the reseller may not edit order status directly)
+                    \App\Domain\Writer::update('orders', ['id' => $o['id']], ['status' => 'cancelled', 'cancel_reason' => mb_substr('Cancelled by reseller (website)' . ($reason !== '' ? ': ' . $reason : ''), 0, 500)]);
+                    \App\Domain\Ctx::begin(new \App\Gateway\Access($this->reseller->user_id));
+                    return true;
+                });
+                if ($done) { return $this->json(['data' => Orders::present([$this->findOrder($o['id'])])[0], 'meta' => ['result' => 'cancelled']]); }
+            }
+            if (in_array($o['status'], ['delivered', 'returned'], true)) { return $this->error(422, 'not_cancellable', 'This order is already ' . $o['status'] . '.'); }
+            try {
+                DB::transaction(fn () => ResellerSelfRpc::reseller_order_note_add(['_order_id' => $o['id'], '_note' => 'CANCELLATION REQUESTED by the customer on the website' . ($reason !== '' ? ': ' . $reason : '.'), '_for' => 'team']));
+            } catch (\App\Domain\DomainException $e) {
+                return $this->error(422, 'validation_failed', $e->getMessage());
+            }
+            return $this->json(['data' => Orders::present([$this->findOrder($o['id'])])[0], 'meta' => ['result' => 'requested']], 202);
+        });
+    }
+
     public function addNote(Request $r, string $ref): Response
     {
         return $this->guard($r, function () use ($r, $ref) {
@@ -365,7 +433,7 @@ class ResellerApiV1Controller extends Controller
             \App\Domain\Ctx::begin(new \App\Gateway\Access($user->id ?? null));
             try {
                 $res = DB::transaction(fn () => ResellerSelfRpc::reseller_order_note_add(['_order_id' => $o['id'], '_note' => $note, '_for' => $for]));
-            } catch (\DomainException $e) {
+            } catch (\App\Domain\DomainException|\DomainException $e) {
                 return $this->error(422, 'validation_failed', $e->getMessage());
             }
             return $this->json(['data' => Orders::present([$this->findOrder($o['id'])])[0], 'meta' => ['sent_to_courier' => (bool) ($res['sent_to_courier'] ?? false)]], 201);
@@ -374,32 +442,63 @@ class ResellerApiV1Controller extends Controller
 
     // ------------------------------------------------------------------ webhook settings
 
-    private function hookBody(?object $h, bool $withSecret = false): array
+    private function hookBody(object $h, bool $withSecret = false): array
     {
-        if (! $h) { return ['configured' => false]; }
-        return ['configured' => true, 'url' => $h->url, 'active' => (bool) $h->is_active, 'consecutive_failures' => (int) $h->consecutive_failures,
+        return ['id' => $h->id, 'url' => $h->url, 'active' => (bool) $h->is_active, 'consecutive_failures' => (int) $h->consecutive_failures,
             'events' => array_merge(Webhooks::PRODUCT_EVENTS, Webhooks::ORDER_EVENTS)] + ($withSecret ? ['secret' => $h->secret] : ['secret_hint' => substr($h->secret, 0, 10) . '…']);
     }
 
-    public function webhook(Request $r): Response
+    private function findHook(Request $r): ?object
     {
-        return $this->guard($r, fn () => $this->json(['data' => $this->hookBody(Webhooks::get($this->reseller->id))]));
+        $q = DB::table('reseller_webhooks')->where('reseller_id', $this->reseller->id);
+        if ($id = $r->input('id', $r->query('id'))) { return $q->where('id', (string) $id)->first(); }
+        if ($url = $r->input('url', $r->query('url'))) { return $q->where('url', trim((string) $url))->first(); }
+        return null;
     }
 
+    /** Your webhooks (one per website). */
+    public function webhook(Request $r): Response
+    {
+        return $this->guard($r, fn () => $this->json(['data' => Webhooks::all($this->reseller->id)->map(fn ($h) => $this->hookBody($h))->values()->all()]));
+    }
+
+    /**
+     * Create or update the webhook for one URL (matched by URL, or by id when sent). The signing secret is
+     * returned when the webhook is created or when rotate_secret is true. Other webhooks are not touched.
+     */
     public function saveWebhook(Request $r): Response
     {
         return $this->guard($r, function () use ($r) {
-            $url = (string) $r->input('url', '');
+            $url = trim((string) $r->input('url', ''));
             if ($bad = Webhooks::validateUrl($url)) { return $this->error(422, 'validation_failed', $bad, ['url' => $bad]); }
-            $isNew = ! Webhooks::get($this->reseller->id);
-            $h = Webhooks::save($this->reseller->id, $url, $r->input('active', true) !== false, (bool) $r->input('rotate_secret', false));
-            return $this->json(['data' => $this->hookBody($h, $isNew || $r->input('rotate_secret'))]);
+            $existing = $r->input('id') ? $this->findHook($r) : DB::table('reseller_webhooks')->where('reseller_id', $this->reseller->id)->where('url', $url)->first();
+            if ($r->input('id') && ! $existing) { return $this->error(404, 'not_found', 'Webhook not found.'); }
+            try {
+                $h = Webhooks::save($this->reseller->id, $url, $r->input('active', true) !== false, (bool) $r->input('rotate_secret', false), $existing->id ?? null);
+            } catch (\DomainException $e) {
+                return $this->error(422, 'limit_reached', $e->getMessage());
+            }
+            return $this->json(['data' => $this->hookBody($h, ! $existing || $r->input('rotate_secret'))], $existing ? 200 : 201);
+        });
+    }
+
+    public function deleteWebhook(Request $r): Response
+    {
+        return $this->guard($r, function () use ($r) {
+            $h = $this->findHook($r);
+            if (! $h) { return $this->error(404, 'not_found', 'Send the id or url of one of your webhooks.'); }
+            Webhooks::remove($this->reseller->id, $h->id);
+            return $this->json(['data' => ['deleted' => true, 'id' => $h->id]]);
         });
     }
 
     public function testWebhook(Request $r): Response
     {
-        return $this->guard($r, fn () => $this->json(['data' => Webhooks::test($this->reseller->id)]));
+        return $this->guard($r, function () use ($r) {
+            $h = $this->findHook($r);
+            if (($r->input('id') || $r->input('url')) && ! $h) { return $this->error(404, 'not_found', 'Webhook not found.'); }
+            return $this->json(['data' => Webhooks::test($this->reseller->id, $h->id ?? null)]);
+        });
     }
 
     // ------------------------------------------------------------------ public

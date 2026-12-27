@@ -17,12 +17,13 @@ import SubscriptionTab from '@/components/admin/resellers/SubscriptionTab';
 import CourierTab from '@/components/admin/resellers/CourierTab';
 import TicketsTab from '@/components/admin/resellers/TicketsTab';
 import NotesTab from '@/components/admin/resellers/NotesTab';
+import ApiTab from '@/components/admin/resellers/ApiTab';
 import MessageDialog from '@/components/admin/resellers/MessageDialog';
 import PasswordDialog from '@/components/admin/resellers/PasswordDialog';
 
 const TABS = [
   { key: 'overview', label: 'Overview' }, { key: 'orders', label: 'Orders' }, { key: 'wallet', label: 'Wallet' }, { key: 'payments', label: 'Withdrawals & payouts' },
-  { key: 'subscription', label: 'Subscription' }, { key: 'courier', label: 'Courier, API & store' }, { key: 'tickets', label: 'Tickets' }, { key: 'notes', label: 'Notes & log' },
+  { key: 'subscription', label: 'Subscription' }, { key: 'courier', label: 'Courier & store' }, { key: 'api', label: 'Website API' }, { key: 'tickets', label: 'Tickets' }, { key: 'notes', label: 'Notes & log' },
 ] as const;
 
 /** Admin → Resellers → one reseller: overview and every tool to look after their account. */
@@ -99,6 +100,7 @@ export default function ResellerProfile() {
         {tab === 'payments' && <PaymentsTab id={id} />}
         {tab === 'subscription' && <SubscriptionTab id={id} />}
         {tab === 'courier' && <CourierTab id={id} />}
+        {tab === 'api' && <ApiTab id={id} />}
         {tab === 'tickets' && <TicketsTab id={id} />}
         {tab === 'notes' && <NotesTab id={id} />}
       </div>

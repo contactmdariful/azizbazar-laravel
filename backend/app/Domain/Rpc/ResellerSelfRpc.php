@@ -401,20 +401,60 @@ final class ResellerSelfRpc
 
     // ---- API & integrations page ----
 
+    /** Keys (with today's / 7-day usage), webhooks and recent deliveries — shared by the reseller page and the admin tab. */
+    public static function apiState(string $resellerId, bool $withSecrets): array
+    {
+        $keys = DB::table('reseller_api_keys')->where('reseller_id', $resellerId)->whereNull('revoked_at')->orderBy('created_at')->get();
+        $today = now('Asia/Dhaka')->toDateString();
+        $usage = DB::table('reseller_api_usage')->whereIn('key_id', $keys->pluck('id')->all())->where('day', '>=', now('Asia/Dhaka')->subDays(6)->toDateString())->get()->groupBy('key_id');
+        return [
+            'premium' => \App\Functions\ManageSubscriptions::isPremiumActive($resellerId),
+            'base_url' => rtrim((string) config('app.url'), '/') . '/api/reseller/v1',
+            'keys' => $keys->map(function ($k) use ($usage, $today) {
+                $u = $usage[$k->id] ?? collect();
+                $t = $u->firstWhere('day', $today);
+                return ['id' => $k->id, 'label' => $k->label ?: 'API key', 'prefix' => $k->key_prefix, 'created_at' => $k->created_at, 'last_used_at' => $k->last_used_at,
+                    'today' => ['requests' => (int) ($t->requests ?? 0), 'errors' => (int) ($t->errors ?? 0)],
+                    'week' => ['requests' => (int) $u->sum('requests'), 'errors' => (int) $u->sum('errors')]];
+            })->values()->all(),
+            'key' => ($k = $keys->last()) ? ['prefix' => $k->key_prefix, 'created_at' => $k->created_at, 'last_used_at' => $k->last_used_at] : null,
+            'api_orders' => DB::table('orders')->where('reseller_id', $resellerId)->whereNotNull('reseller_external_id')->count(),
+            'api_orders_30d' => DB::table('orders')->where('reseller_id', $resellerId)->whereNotNull('reseller_external_id')->where('created_at', '>=', now()->subDays(30)->format('Y-m-d H:i:s'))->count(),
+            'product_count' => \App\Services\ResellerApi\Catalog::base()->count(),
+            'webhooks' => \App\Services\ResellerApi\Webhooks::all($resellerId)->map(fn ($h) => ['id' => $h->id, 'url' => $h->url, 'active' => (bool) $h->is_active,
+                'consecutive_failures' => (int) $h->consecutive_failures] + ($withSecrets ? ['secret' => $h->secret] : []))->values()->all(),
+            'webhook' => null,
+            'deliveries' => \App\Services\ResellerApi\Webhooks::recent($resellerId, 20),
+        ];
+    }
+
     public static function reseller_api_overview(array $a): mixed
     {
         $r = self::me();
-        $key = DB::table('reseller_api_keys')->where('reseller_id', $r->id)->whereNull('revoked_at')->orderByDesc('created_at')->first();
-        $hook = \App\Services\ResellerApi\Webhooks::get($r->id);
-        return [
-            'premium' => \App\Functions\ManageSubscriptions::isPremiumActive($r->id),
-            'base_url' => rtrim((string) config('app.url'), '/') . '/api/reseller/v1',
-            'key' => $key ? ['prefix' => $key->key_prefix, 'created_at' => $key->created_at, 'last_used_at' => $key->last_used_at] : null,
-            'api_orders' => DB::table('orders')->where('reseller_id', $r->id)->whereNotNull('reseller_external_id')->count(),
-            'product_count' => \App\Services\ResellerApi\Catalog::base()->count(),
-            'webhook' => $hook ? ['url' => $hook->url, 'active' => (bool) $hook->is_active, 'secret' => $hook->secret, 'consecutive_failures' => (int) $hook->consecutive_failures] : null,
-            'deliveries' => \App\Services\ResellerApi\Webhooks::recent($r->id, 15),
-        ];
+        $st = self::apiState($r->id, true);
+        $st['webhook'] = $st['webhooks'][0] ?? null; // older screens
+        return $st;
+    }
+
+    public static function reseller_api_key_create(array $a): mixed
+    {
+        $r = self::me();
+        self::premiumOnly($r);
+        $label = trim(mb_substr((string) ($a['_label'] ?? ''), 0, 60));
+        if ($label === '') { self::fail('Give the key a name, e.g. "WordPress shop"'); }
+        if (DB::table('reseller_api_keys')->where('reseller_id', $r->id)->whereNull('revoked_at')->count() >= 5) { self::fail('You can have up to 5 keys. Revoke one you no longer use first.'); }
+        $plain = 'rsk_' . bin2hex(random_bytes(20));
+        DB::table('reseller_api_keys')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'reseller_id' => $r->id, 'label' => $label, 'key_prefix' => substr($plain, 0, 12),
+            'key_hash' => hash('sha256', $plain), 'created_at' => now(), 'updated_at' => now()]);
+        return ['api_key' => $plain, 'label' => $label];
+    }
+
+    public static function reseller_api_key_revoke(array $a): mixed
+    {
+        $r = self::me();
+        $n = DB::table('reseller_api_keys')->where('reseller_id', $r->id)->where('id', (string) ($a['_id'] ?? ''))->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+        if (! $n) { self::fail('Key not found'); }
+        return ['ok' => true];
     }
 
     private static function premiumOnly(object $r): void
@@ -428,15 +468,18 @@ final class ResellerSelfRpc
         self::premiumOnly($r);
         $url = trim((string) ($a['_url'] ?? ''));
         if ($bad = \App\Services\ResellerApi\Webhooks::validateUrl($url)) { self::fail($bad); }
-        $h = \App\Services\ResellerApi\Webhooks::save($r->id, $url, ($a['_active'] ?? true) !== false, ! empty($a['_rotate']));
-        return ['url' => $h->url, 'active' => (bool) $h->is_active, 'secret' => $h->secret];
+        try {
+            $h = \App\Services\ResellerApi\Webhooks::save($r->id, $url, ($a['_active'] ?? true) !== false, ! empty($a['_rotate']), ! empty($a['_id']) ? (string) $a['_id'] : null);
+        } catch (\DomainException $e) {
+            self::fail($e->getMessage());
+        }
+        return ['id' => $h->id, 'url' => $h->url, 'active' => (bool) $h->is_active, 'secret' => $h->secret];
     }
 
     public static function reseller_webhook_delete(array $a): mixed
     {
         $r = self::me();
-        DB::table('reseller_webhooks')->where('reseller_id', $r->id)->delete();
-        DB::table('reseller_webhook_deliveries')->where('reseller_id', $r->id)->where('status', 'pending')->update(['status' => 'failed', 'response_excerpt' => 'Webhook removed']);
+        if (! \App\Services\ResellerApi\Webhooks::remove($r->id, (string) ($a['_id'] ?? ''))) { self::fail('Webhook not found'); }
         return ['ok' => true];
     }
 
@@ -444,7 +487,7 @@ final class ResellerSelfRpc
     {
         $r = self::me();
         self::premiumOnly($r);
-        return \App\Services\ResellerApi\Webhooks::test($r->id);
+        return \App\Services\ResellerApi\Webhooks::test($r->id, ! empty($a['_id']) ? (string) $a['_id'] : null);
     }
 
     public static function reseller_webhook_retry(array $a): mixed

@@ -63,6 +63,8 @@ final class Hooks
             'order_items' => $op === 'insert' ? \App\Services\OrderStock::takeForItem($new) : null,
             'product_variants' => $op === 'update' ? self::logVariantStock($old, $new) : null,
             'courier_tracking_events' => $op === 'insert' ? self::importCourierNote($new) : null,
+            // Branding saved → refresh the real /favicon.ico file in the web root.
+            'site_settings' => ($new['key'] ?? null) === 'site_info' ? \Illuminate\Support\Facades\DB::afterCommit(fn () => \App\Services\Favicon::publish()) : null,
             default => null,
         };
     }

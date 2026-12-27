@@ -22,8 +22,8 @@ const NAV: { id: string; label: string; sub?: { id: string; label: string }[] }[
   { id: 'sync', label: 'Syncing a shop' },
   { id: 'ref', label: 'API reference', sub: [
     { id: 'get-me', label: 'GET /me' }, { id: 'get-shipping', label: 'GET /shipping' }, { id: 'get-products', label: 'GET /products' }, { id: 'get-product', label: 'GET /products/{id}' },
-    { id: 'get-inventory', label: 'GET /inventory' }, { id: 'get-categories', label: 'GET /categories' }, { id: 'post-orders', label: 'POST /orders' }, { id: 'get-orders', label: 'GET /orders' },
-    { id: 'get-order', label: 'GET /orders/{ref}' }, { id: 'post-note', label: 'POST /orders/{ref}/notes' }, { id: 'export', label: 'GET /export/{format}' },
+    { id: 'get-inventory', label: 'GET /inventory' }, { id: 'get-categories', label: 'GET /categories' }, { id: 'post-orders', label: 'POST /orders' }, { id: 'post-preview', label: 'POST /orders/preview' }, { id: 'get-orders', label: 'GET /orders' },
+    { id: 'get-order', label: 'GET /orders/{ref}' }, { id: 'post-note', label: 'POST /orders/{ref}/notes' }, { id: 'post-cancel', label: 'POST /orders/{ref}/cancel' }, { id: 'export', label: 'GET /export/{format}' },
   ] },
   { id: 'money', label: 'How order money works' },
   { id: 'stages', label: 'Order stages' },
@@ -371,7 +371,7 @@ const DeveloperDocs = () => {
           <H2 id="auth">Authentication</H2>
           <P>Every request (except the OpenAPI spec) needs your API key in the <C>Authorization</C> header:</P>
           <Code>{'Authorization: Bearer rsk_8f3c…'}</Code>
-          <P>The header <C>X-Api-Key: rsk_…</C> is accepted too. Each reseller has one active key; creating a new key revokes the old one immediately, and you can revoke it at any time in the panel. The key works only while the reseller account is approved and the Premium plan is active.</P>
+          <P>The header <C>X-Api-Key: rsk_…</C> is accepted too. A reseller can have up to <strong>5 named keys</strong> — use one per website or app (e.g. "WordPress shop", "Mobile app") so you can revoke one without breaking the others. Each key's requests and errors per day are shown in the panel. Keys work only while the reseller account is approved and the Premium plan is active.</P>
           <Note tone="amber"><strong>Keep the key on your server.</strong> Anyone with the key can see your prices and place orders that use your prepaid balance. Never put it in browser JavaScript, a mobile app bundle, or a public repository.</Note>
 
           <H2 id="conventions">Requests &amp; responses</H2>
@@ -499,6 +499,18 @@ const DeveloperDocs = () => {
             <Note>If the request times out, simply send it again with the same <C>external_id</C> / <C>Idempotency-Key</C>. You will never be charged twice.</Note>
           </Endpoint>
 
+          <Endpoint id="post-preview" m="POST" path="/orders/preview" title="Preview an order (nothing is placed)">
+            <P>Same body and checks as <C>POST /orders</C>, but nothing is created, charged or reserved. Returns whether the order would be accepted right now, every problem found (<C>out_of_stock</C>, <C>price_too_low</C>, <C>insufficient_balance</C>, <C>credit_overdue</C>) and the exact money. Use it at your checkout, and to test your integration safely.</P>
+            <Code lang="json">{`{
+  "data": {
+    "can_place": false,
+    "problems": [ { "code": "out_of_stock", "item": 0, "message": "Not enough stock for Cotton Shirt (only 1 left)" } ],
+    "money": { "customer_pays": 1560, "items": 1500, "delivery": 60, "your_cost": 1000, "packaging": 10,
+               "your_profit": 490, "prepaid_reserved": 70, "own_courier": false, "prepaid_balance": 930, "credit_available": 0 }
+  }
+}`}</Code>
+          </Endpoint>
+
           <Endpoint id="get-orders" m="GET" path="/orders" title="List orders">
             <Params title="Query parameters" rows={[
               ['page / per_page', 'integer', 'Paging (max 100).'], ['updated_since', 'date-time', 'Orders changed after this time — ideal for polling.'],
@@ -515,6 +527,15 @@ const DeveloperDocs = () => {
             <Code lang="json">{`POST /orders/RS-20261228-0042/notes
 { "text": "Customer wants size L instead of M", "for": "team" }`}</Code>
             <P><C>for: "rider"</C> before the parcel is booked attaches the note to the parcel (<C>meta.sent_to_courier: true</C>); after booking, the team passes it on.</P>
+          </Endpoint>
+
+          <Endpoint id="post-cancel" m="POST" path="/orders/{ref}/cancel" title="Cancel an order">
+            <P>Body (optional): <C>{'{ "reason": "Customer changed mind" }'}</C>.</P>
+            <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+              <li><strong>Not confirmed yet</strong> (stage <C>pending_confirmation</C>, not on hold): cancelled at once; the prepaid reservation and the stock are given back. <C>200</C>, <C>meta.result: "cancelled"</C>.</li>
+              <li><strong>Already confirmed / packed / shipped:</strong> a cancellation request goes to the Aziz Bazar team (<C>202</C>, <C>meta.result: "requested"</C>). You get <C>order.updated</C> when they act.</li>
+              <li>Delivered or returned orders: <C>422 not_cancellable</C>. Cancelling twice is safe (<C>already_cancelled</C>).</li>
+            </ul>
           </Endpoint>
 
           <Endpoint id="export" m="GET" path="/export/{format}" title="Catalogue as an import file">
@@ -539,7 +560,7 @@ const DeveloperDocs = () => {
           <P>Map stages to your shop's statuses, e.g. WooCommerce: <C>delivered</C> → Completed, <C>cancelled</C>/<C>returned</C> → Cancelled, everything else → Processing.</P>
 
           <H2 id="webhooks">Webhooks</H2>
-          <P>Set an <strong>https</strong> URL in the panel (or <C>PUT /webhook</C> with <C>{'{ "url": "https://…" }'}</C>). Aziz Bazar checks for changes every minute and POSTs an event to that URL for catalogue changes and for changes to your orders.</P>
+          <P>Set an <strong>https</strong> URL in the panel (or <C>PUT /webhook</C> with <C>{'{ "url": "https://…" }'}</C>). Aziz Bazar checks for changes every minute and POSTs an event to that URL for catalogue changes and for changes to your orders. You can have <strong>up to 5 webhooks</strong> — one per website. <C>PUT /webhook</C> creates or updates the webhook <em>for that URL only</em> (<C>201</C> with its <C>secret</C> when new; send <C>rotate_secret: true</C> for a new secret), <C>GET /webhooks</C> lists them, <C>DELETE /webhook?url=…</C> removes one, <C>POST /webhook/test?url=…</C> sends a <C>ping</C>.</P>
           <Params title="Events" rows={[
             ['inventory.updated', 'items[]', <>Stock or price changed for one or more products (sold out, restocked, new price, new product). <C>items</C> has the same shape as <a className="underline" href="#get-inventory">/inventory</a>, up to 500 per event; <C>available: false</C> means hide it.</>],
             ['product.created', 'product', 'A product was added to the reseller list (or offered again). Import it if you want all products.'],
@@ -596,6 +617,7 @@ X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
             <li>Import tab: search or filter, tick products (or <strong>Select all</strong>) → <strong>Import</strong>. Photos go into your Media Library; sizes/colours become variations.</li>
             <li>Stock, prices, new products and removed products update <strong>instantly</strong> by webhook (HTTPS sites), with a scheduled full sync as a safety net. New Aziz Bazar products are added automatically (or as drafts, or not at all — your choice). Products we stop offering are set to draft and published again if they come back.</li>
             <li>A live stock check in the cart and at checkout stops customers from ordering what Aziz Bazar has just sold out.</li>
+            <li>Cancel a WooCommerce order that was sent and it is cancelled here too (or a cancellation request goes to the team if it was already confirmed).</li>
             <li>Orders: open a WooCommerce order and press <strong>Send to Aziz Bazar</strong>, or turn on automatic sending for Processing orders. The Aziz Bazar order number, status and tracking code appear on the order, and delivered orders are marked Completed.</li>
           </ol>
           <P>Requirements: WordPress 6.0+, WooCommerce 7.0+, PHP 7.4+, HTTPS. Compatible with WooCommerce High-Performance Order Storage.</P>
@@ -605,6 +627,7 @@ X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
 
           <H2 id="changelog">Changelog</H2>
           <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li><strong>v1.2 — 28 Dec 2026:</strong> up to 5 named API keys and 5 webhooks per reseller (one per website), <C>POST /orders/preview</C>, <C>POST /orders/{'{ref}'}/cancel</C>, <C>GET /webhooks</C>, <C>DELETE /webhook</C>, daily usage per key in the panel. WordPress plugin 1.2 (cancelling a WooCommerce order cancels it here; the plugin manages only its own webhook).</li>
             <li><strong>v1.1 — 28 Dec 2026:</strong> product webhooks (<C>inventory.updated</C>, <C>product.created</C>, <C>product.updated</C>, <C>product.removed</C>); webhook payloads always carry the current state; <C>updated_since</C> now also covers stock changes and removed products. WordPress plugin 1.1.</li>
             <li><strong>v1.0 — 28 Dec 2026:</strong> products, inventory, categories, shipping, orders (idempotent), order notes, webhooks, Shopify/WooCommerce export, OpenAPI spec. The older <C>/api/reseller-products/v1</C> endpoint keeps working.</li>
           </ul>

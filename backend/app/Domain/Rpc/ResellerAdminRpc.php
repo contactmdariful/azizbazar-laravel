@@ -576,4 +576,26 @@ final class ResellerAdminRpc
         }
         return self::admin_reseller_settings_get([]);
     }
+
+    // ---- API & integrations (admin view of a reseller's website connections) ----
+
+    public static function admin_reseller_api(array $a): mixed
+    {
+        $r = self::reseller($a['_id'] ?? null);
+        $st = ResellerSelfRpc::apiState($r->id, false);
+        $st['recent_api_orders'] = DB::table('orders')->where('reseller_id', $r->id)->whereNotNull('reseller_external_id')->orderByDesc('created_at')->limit(10)
+            ->get(['id', 'order_number', 'reseller_external_id', 'status', 'total', 'created_at'])->map(fn ($o) => (array) $o)->all();
+        return $st;
+    }
+
+    /** Revoke one of the reseller's API keys (e.g. a leaked key or abuse). */
+    public static function admin_reseller_api_revoke(array $a): mixed
+    {
+        $a2 = Ctx::access();
+        if (! $a2->isTeamAdmin()) { self::fail('Only an admin can revoke reseller API keys'); }
+        $r = self::reseller($a['_id'] ?? null);
+        $n = DB::table('reseller_api_keys')->where('reseller_id', $r->id)->where('id', (string) ($a['_key_id'] ?? ''))->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+        if (! $n) { self::fail('Key not found'); }
+        return ['ok' => true];
+    }
 }

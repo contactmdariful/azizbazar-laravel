@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
- * Signed order webhooks for resellers' websites.
+ * Signed webhooks for resellers' websites (catalogue + order events; up to 5 endpoints per reseller).
  *
  * Change detection is a scan (every minute, from the scheduler) that compares each recent order's fingerprint
  * with the last one sent, so every way an order changes (admin screens, courier sync, returns) is covered
@@ -40,25 +40,54 @@ final class Webhooks
         return null;
     }
 
+    public const MAX_PER_RESELLER = 5;
+
+    /** First webhook (older single-webhook callers). */
     public static function get(string $resellerId): ?object
     {
-        return DB::table('reseller_webhooks')->where('reseller_id', $resellerId)->first();
+        return DB::table('reseller_webhooks')->where('reseller_id', $resellerId)->orderBy('created_at')->first();
     }
 
-    /** Create or update the webhook. Returns the row. Existing orders are baselined so turning it on does not send a flood. */
-    public static function save(string $resellerId, string $url, bool $active, bool $rotateSecret = false): object
+    /** @return \Illuminate\Support\Collection<int,object> every webhook of the reseller (one per website) */
+    public static function all(string $resellerId)
     {
-        $row = self::get($resellerId);
+        return DB::table('reseller_webhooks')->where('reseller_id', $resellerId)->orderBy('created_at')->get();
+    }
+
+    /**
+     * Create or update a webhook, matched by id or by URL — so each website (e.g. each WordPress shop) owns
+     * its own endpoint and secret and never disturbs another one. New endpoints start from the current state
+     * of the reseller's orders (no flood of old events).
+     */
+    public static function save(string $resellerId, string $url, bool $active, bool $rotateSecret = false, ?string $id = null): object
+    {
+        $url = trim($url);
+        $q = DB::table('reseller_webhooks')->where('reseller_id', $resellerId);
+        $row = $id ? (clone $q)->where('id', $id)->first() : (clone $q)->where('url', $url)->first();
         if (! $row) {
-            DB::table('reseller_webhooks')->insert(['id' => (string) Str::uuid(), 'reseller_id' => $resellerId, 'url' => trim($url), 'secret' => self::newSecret(), 'is_active' => $active]);
-            self::baseline($resellerId);
-        } else {
-            $upd = ['url' => trim($url), 'is_active' => $active, 'updated_at' => now()];
-            if ($rotateSecret) { $upd['secret'] = self::newSecret(); }
-            if ($active && ! $row->is_active) { $upd['consecutive_failures'] = 0; self::baseline($resellerId); }
-            DB::table('reseller_webhooks')->where('id', $row->id)->update($upd);
+            if ((clone $q)->count() >= self::MAX_PER_RESELLER) { throw new \DomainException('You can have up to ' . self::MAX_PER_RESELLER . ' webhooks. Remove one first.'); }
+            $first = ! (clone $q)->exists();
+            $id = (string) Str::uuid();
+            DB::table('reseller_webhooks')->insert(['id' => $id, 'reseller_id' => $resellerId, 'url' => $url, 'secret' => self::newSecret(), 'is_active' => $active]);
+            if ($first) { self::baseline($resellerId); }
+            return DB::table('reseller_webhooks')->where('id', $id)->first();
         }
-        return self::get($resellerId);
+        $upd = ['url' => $url, 'is_active' => $active, 'updated_at' => now()];
+        if ($rotateSecret) { $upd['secret'] = self::newSecret(); }
+        if ($active && ! $row->is_active) {
+            $upd['consecutive_failures'] = 0;
+            // Order tracking pauses while no webhook of this reseller is on: start again from now.
+            if (! DB::table('reseller_webhooks')->where('reseller_id', $resellerId)->where('is_active', true)->exists()) { self::baseline($resellerId); }
+        }
+        DB::table('reseller_webhooks')->where('id', $row->id)->update($upd);
+        return DB::table('reseller_webhooks')->where('id', $row->id)->first();
+    }
+
+    public static function remove(string $resellerId, string $hookId): bool
+    {
+        $n = DB::table('reseller_webhooks')->where('reseller_id', $resellerId)->where('id', $hookId)->delete();
+        DB::table('reseller_webhook_deliveries')->where('webhook_id', $hookId)->where('status', 'pending')->update(['status' => 'failed', 'response_excerpt' => 'Webhook removed']);
+        return $n > 0;
     }
 
     private static function recentOrders(string $resellerId)
@@ -96,10 +125,11 @@ final class Webhooks
         // Always runs (keeps `updated_since` exact for polling integrations), even with no webhooks.
         $changes = ProductWatch::scan();
         if (! $changes['baseline']) {
-            foreach ($hooks as $hook) { $queued += self::queueProductChanges($hook->reseller_id, $changes); }
+            foreach ($hooks as $hook) { $queued += self::queueProductChanges($hook, $changes); }
         }
-        foreach ($hooks as $hook) {
-            $orders = self::recentOrders($hook->reseller_id)->get()->map(fn ($o) => (array) $o)->all();
+        // Order changes are detected once per reseller and sent to each of the reseller's webhooks.
+        foreach ($hooks->groupBy('reseller_id') as $resellerId => $resellerHooks) {
+            $orders = self::recentOrders($resellerId)->get()->map(fn ($o) => (array) $o)->all();
             if (! $orders) { continue; }
             $state = DB::table('reseller_webhook_state')->whereIn('order_id', array_column($orders, 'id'))->get()->keyBy('order_id');
             $tn = self::teamNotes(array_column($orders, 'id'));
@@ -110,9 +140,8 @@ final class Webhooks
                 elseif ($prev->signature !== $sig) { $event = 'order.updated'; }
                 elseif ($notes > (int) $prev->team_notes) { $event = 'order.note_added'; }
                 if (! $event) { continue; }
-                DB::table('reseller_webhook_state')->updateOrInsert(['order_id' => $o['id']], ['reseller_id' => $hook->reseller_id, 'signature' => $sig, 'team_notes' => $notes, 'updated_at' => now()]);
-                self::queue($hook->reseller_id, $event, $o);
-                $queued++;
+                DB::table('reseller_webhook_state')->updateOrInsert(['order_id' => $o['id']], ['reseller_id' => $resellerId, 'signature' => $sig, 'team_notes' => $notes, 'updated_at' => now()]);
+                foreach ($resellerHooks as $hook) { self::queue($resellerId, $event, $o, null, [], $hook->id); $queued++; }
             }
         }
         return $queued;
@@ -122,16 +151,17 @@ final class Webhooks
      * Queue product events for one reseller. Not-yet-sent events for the same product are not duplicated:
      * every payload is built from the current state when it is sent, so one pending event is enough.
      */
-    public static function queueProductChanges(string $resellerId, array $changes): int
+    public static function queueProductChanges(object $hook, array $changes): int
     {
         $n = 0;
-        $pending = DB::table('reseller_webhook_deliveries')->where('reseller_id', $resellerId)->where('status', 'pending')->where('attempts', 0)
+        $resellerId = $hook->reseller_id;
+        $pending = DB::table('reseller_webhook_deliveries')->where('webhook_id', $hook->id)->where('status', 'pending')->where('attempts', 0)
             ->whereIn('event', self::PRODUCT_EVENTS)->get(['id', 'event', 'product_id', 'ref_ids']);
         $has = fn (string $ev, string $pid) => $pending->contains(fn ($d) => $d->event === $ev && $d->product_id === $pid);
         foreach (['created' => 'product.created', 'updated' => 'product.updated', 'removed' => 'product.removed'] as $k => $ev) {
             foreach ($changes[$k] as $pid) {
                 if ($has($ev, $pid)) { continue; }
-                self::queue($resellerId, $ev, null, null, ['product_id' => $pid]);
+                self::queue($resellerId, $ev, null, null, ['product_id' => $pid], $hook->id);
                 $n++;
             }
         }
@@ -145,17 +175,17 @@ final class Webhooks
                 $inv = array_slice($ids, 500);
             }
             foreach (array_chunk($inv, 500) as $chunk) {
-                self::queue($resellerId, 'inventory.updated', null, null, ['ref_ids' => $chunk]);
+                self::queue($resellerId, 'inventory.updated', null, null, ['ref_ids' => $chunk], $hook->id);
                 $n++;
             }
         }
         return $n;
     }
 
-    public static function queue(string $resellerId, string $event, ?array $order, ?array $data = null, array $refs = []): string
+    public static function queue(string $resellerId, string $event, ?array $order, ?array $data = null, array $refs = [], ?string $webhookId = null): string
     {
         $id = (string) Str::uuid();
-        DB::table('reseller_webhook_deliveries')->insert(['id' => $id, 'reseller_id' => $resellerId, 'event' => $event, 'order_id' => $order['id'] ?? null,
+        DB::table('reseller_webhook_deliveries')->insert(['id' => $id, 'reseller_id' => $resellerId, 'webhook_id' => $webhookId, 'event' => $event, 'order_id' => $order['id'] ?? null,
             'product_id' => $refs['product_id'] ?? null, 'ref_ids' => isset($refs['ref_ids']) ? json_encode(array_values($refs['ref_ids'])) : null,
             'payload' => $data !== null ? json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '', 'status' => 'pending', 'next_attempt_at' => now()]);
         return $id;
@@ -198,15 +228,16 @@ final class Webhooks
         $sent = 0;
         $down = []; // a receiver that just failed is not called again in this run (avoids many 10 s timeouts)
         $due = DB::table('reseller_webhook_deliveries')->where('status', 'pending')->where('next_attempt_at', '<=', now())->orderBy('created_at')->limit($limit)->get();
-        $hooks = DB::table('reseller_webhooks')->whereIn('reseller_id', $due->pluck('reseller_id')->unique()->all())->get()->keyBy('reseller_id');
+        $hooks = DB::table('reseller_webhooks')->whereIn('reseller_id', $due->pluck('reseller_id')->unique()->all())->orderBy('created_at')->get();
+        $byId = $hooks->keyBy('id'); $first = $hooks->groupBy('reseller_id')->map->first();
         foreach ($due as $d) {
-            $hook = $hooks[$d->reseller_id] ?? null;
+            $hook = $d->webhook_id ? ($byId[$d->webhook_id] ?? null) : ($first[$d->reseller_id] ?? null);
             if (! $hook || ! $hook->is_active) {
                 DB::table('reseller_webhook_deliveries')->where('id', $d->id)->update(['status' => 'failed', 'response_excerpt' => 'Webhook is turned off']);
                 continue;
             }
-            if (isset($down[$d->reseller_id])) { continue; }
-            if (self::attempt($hook, $d)) { $sent++; } else { $down[$d->reseller_id] = true; }
+            if (isset($down[$hook->id])) { continue; }
+            if (self::attempt($hook, $d)) { $sent++; } else { $down[$hook->id] = true; }
         }
         return $sent;
     }
@@ -248,11 +279,11 @@ final class Webhooks
     }
 
     /** Queue a test event and try it right away. */
-    public static function test(string $resellerId): array
+    public static function test(string $resellerId, ?string $hookId = null): array
     {
-        $hook = self::get($resellerId);
+        $hook = $hookId ? DB::table('reseller_webhooks')->where('reseller_id', $resellerId)->where('id', $hookId)->first() : self::get($resellerId);
         if (! $hook) { return ['ok' => false, 'message' => 'Save a webhook URL first']; }
-        $id = self::queue($resellerId, 'ping', null, ['message' => 'Test event from Aziz Bazar. Your webhook works if you see this.']);
+        $id = self::queue($resellerId, 'ping', null, ['message' => 'Test event from Aziz Bazar. Your webhook works if you see this.'], [], $hook->id);
         $d = DB::table('reseller_webhook_deliveries')->where('id', $id)->first();
         $ok = self::attempt($hook, $d);
         $d = DB::table('reseller_webhook_deliveries')->where('id', $id)->first();
@@ -263,12 +294,15 @@ final class Webhooks
     public static function recent(string $resellerId, int $limit = 20): array
     {
         return DB::table('reseller_webhook_deliveries as d')->leftJoin('orders as o', 'o.id', '=', 'd.order_id')->leftJoin('products as p', 'p.id', '=', 'd.product_id')
+            ->leftJoin('reseller_webhooks as w', 'w.id', '=', 'd.webhook_id')
             ->where('d.reseller_id', $resellerId)->orderByDesc('d.created_at')->limit($limit)
-            ->get(['d.id', 'd.event', 'd.status', 'd.attempts', 'd.response_code', 'd.response_excerpt', 'd.created_at', 'd.delivered_at', 'd.next_attempt_at', 'o.order_number', 'p.name_en as product_name', 'd.ref_ids'])
+            ->get(['d.id', 'd.event', 'd.status', 'd.attempts', 'd.response_code', 'd.response_excerpt', 'd.created_at', 'd.delivered_at', 'd.next_attempt_at', 'o.order_number', 'p.name_en as product_name', 'd.ref_ids', 'w.url as webhook_url'])
             ->map(function ($r) {
                 $a = (array) $r;
                 $n = $a['ref_ids'] ? count(json_decode($a['ref_ids'], true) ?: []) : 0;
                 unset($a['ref_ids']);
+                $a['site'] = $a['webhook_url'] ? parse_url($a['webhook_url'], PHP_URL_HOST) : null;
+                unset($a['webhook_url']);
                 $a['subject'] = $a['order_number'] ?? $a['product_name'] ?? ($n ? $n . ' product' . ($n === 1 ? '' : 's') : null);
                 return $a;
             })->all();
