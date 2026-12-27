@@ -24,6 +24,7 @@ class StorageController extends Controller
         'payment-screenshots' => [true, null],
         'team-avatars' => [true, 2097152],
         'reseller-avatars' => [false, 2097152],
+        'reseller-logos' => [true, 2097152],
         'return-inspections' => [false, 8388608],
     ];
     private const IMG_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic'];
@@ -62,6 +63,8 @@ class StorageController extends Controller
             'product-images', 'product-description-images', 'branding' => $staff,
             'payment-screenshots' => match ($op) { 'insert' => $mine && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::IMG_EXT, true), 'update' => false, default => $staff },
             'reseller-avatars' => $op === 'select' ? ($mine || $staff) : $mine,
+            // reseller-logos: public read (shown on invoices/landing pages); a reseller writes only images in their own folder
+            'reseller-logos' => match ($op) { 'select' => true, 'delete' => $mine || $staff, default => $mine && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::IMG_EXT, true) },
             // team-avatars: public read; write own avatar, or admin/super_admin manage anyone's (as the old storage policies allowed)
             'team-avatars' => $op === 'select' ? true : ($mine || $a->isTeamAdmin()),
             'return-inspections' => in_array($op, ['insert', 'select'], true) && $staff,

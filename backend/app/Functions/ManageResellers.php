@@ -337,8 +337,14 @@ final class ManageResellers
             return $ok();
         }
         if ($act === 'store_settings_update') {
-            Writer::update('resellers', ['id' => $me->id], ['store_name' => self::s($b['store_name'] ?? null, 150) ?: null,
-                'store_address' => self::s($b['store_address'] ?? null, 500) ?: null, 'store_logo_url' => self::s($b['store_logo_url'] ?? null, 1000) ?: null]);
+            $upd = ['store_name' => self::s($b['store_name'] ?? null, 150) ?: null, 'store_address' => self::s($b['store_address'] ?? null, 500) ?: null];
+            // The logo is only changed when it is sent (saving the name/address must not wipe it).
+            if (array_key_exists('store_logo_url', $b)) {
+                $logo = self::s($b['store_logo_url'], 1000);
+                if ($logo !== '' && ! preg_match('#^(https?://|/)#i', $logo)) { return FunctionContext::fail('Invalid logo address'); }
+                $upd['store_logo_url'] = $logo ?: null;
+            }
+            Writer::update('resellers', ['id' => $me->id], $upd);
             return $ok();
         }
         // Phase 8 (white-label courier): own courier credentials and the own-courier toggle are

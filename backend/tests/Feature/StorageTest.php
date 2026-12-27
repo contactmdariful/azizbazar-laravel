@@ -38,6 +38,20 @@ class StorageTest extends TestCase
         $this->get("/storage/v1/object/public/team-avatars/{$support->id}/avatar.jpg")->assertOk();
     }
 
+    public function test_reseller_store_logo_own_folder_public_images_only(): void
+    {
+        Storage::fake('public');
+        [$u, $h] = $this->login('logo@example.com');
+        // branding stays staff-only (this is what used to fail for resellers)
+        $this->post('/api/storage/branding/upload', ['path' => 'reseller-stores/x.png', 'file' => UploadedFile::fake()->image('x.png')], $h)->assertStatus(403);
+        $this->post('/api/storage/reseller-logos/upload', ['path' => "{$u->id}/store-logo-1.png", 'file' => UploadedFile::fake()->image('x.png')], $h)->assertOk();
+        $this->get("/storage/v1/object/public/reseller-logos/{$u->id}/store-logo-1.png")->assertOk();
+        $this->post('/api/storage/reseller-logos/upload', ['path' => 'other-user/store-logo.png', 'file' => UploadedFile::fake()->image('x.png')], $h)->assertStatus(403);
+        $this->post('/api/storage/reseller-logos/upload', ['path' => "{$u->id}/page.html", 'file' => UploadedFile::fake()->create('page.html', 1)], $h)->assertStatus(403);
+        $this->post('/api/storage/reseller-logos/upload', ['path' => "{$u->id}/big.png", 'file' => UploadedFile::fake()->image('big.png')->size(3000)], $h)->assertStatus(413);
+        $this->post('/api/storage/reseller-logos/upload', ['path' => "{$u->id}/x.png", 'file' => UploadedFile::fake()->image('x.png')])->assertStatus(403);
+    }
+
     public function test_buckets_follow_the_live_policies(): void
     {
         Storage::fake('public'); Storage::fake('local');

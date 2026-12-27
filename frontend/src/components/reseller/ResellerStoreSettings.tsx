@@ -10,10 +10,12 @@ import { toast } from 'sonner';
 import { Loader2, Upload, Store } from 'lucide-react';
 import { callManageResellers } from '@/components/admin/ResellerEditDialog';
 import { PageHead } from './rui';
+import { useAuth } from '@/contexts/AuthContext';
 
 /** Store & branding: your own store name, address and logo (courier settings live in Courier setup). */
 const ResellerStoreSettings = ({ reseller }: { reseller: any }) => {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [store, setStore] = useState({ store_name: '', store_address: '' });
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -28,16 +30,17 @@ const ResellerStoreSettings = ({ reseller }: { reseller: any }) => {
   };
 
   const uploadLogo = async (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error('Choose an image file'); return; }
+    if (!file || !user) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { toast.error('Choose a JPG, PNG or WebP image'); return; }
     if (!isImageSizeOk(file)) return;
     setUploadingLogo(true);
     try {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-      const path = `reseller-stores/${reseller.id}-${Date.now()}.${ext}`;
-      const { error } = await supabase.storage.from('branding').upload(path, file, { upsert: true, contentType: file.type });
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      // Each reseller writes only inside their own folder of the public reseller-logos bucket.
+      const path = `${user.id}/store-logo-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from('reseller-logos').upload(path, file, { upsert: true, contentType: file.type });
       if (error) throw error;
-      const url = supabase.storage.from('branding').getPublicUrl(path).data.publicUrl;
+      const url = supabase.storage.from('reseller-logos').getPublicUrl(path).data.publicUrl;
       await callManageResellers({ action: 'store_settings_update', ...store, store_logo_url: url });
       refreshReseller();
       toast.success('Logo updated');
@@ -55,9 +58,9 @@ const ResellerStoreSettings = ({ reseller }: { reseller: any }) => {
           <div>
             <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium">
               {uploadingLogo && <Loader2 className="h-4 w-4 animate-spin" />}Upload logo
-              <input type="file" accept="image/*" className="sr-only" disabled={uploadingLogo} onChange={(e) => uploadLogo(e.target.files?.[0])} />
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploadingLogo} onChange={(e) => { uploadLogo(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
-            <p className="mt-1 text-xs text-muted-foreground">JPG or PNG, up to 2 MB</p>
+            <p className="mt-1 text-xs text-muted-foreground">JPG, PNG or WebP, up to 2 MB</p>
           </div>
         </div>
         <div className="space-y-2"><Label htmlFor="st-name">Store name</Label><Input id="st-name" value={store.store_name} onChange={(e) => setStore((s) => ({ ...s, store_name: e.target.value }))} placeholder="e.g. Rafi Mart" /></div>

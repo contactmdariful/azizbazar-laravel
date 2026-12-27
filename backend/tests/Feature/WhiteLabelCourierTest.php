@@ -52,6 +52,12 @@ class WhiteLabelCourierTest extends TestCase
         [, $rh] = $this->approvedReseller('wlc1@example.com', '01712345601', 'WLC Shop 1');
         $this->postJson('/api/functions/manage-resellers', ['action' => 'store_settings_update', 'store_name' => 'Rafi Mart', 'store_address' => 'Mirpur, Dhaka'], $rh)->assertOk();
         $this->assertSame('Rafi Mart', DB::table('resellers')->where('phone', '01712345601')->value('store_name'));
+        // the logo is set on its own and saving the name/address afterwards keeps it
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'store_settings_update', 'store_name' => 'Rafi Mart', 'store_logo_url' => '/storage/reseller-logos/u/logo.png'], $rh)->assertOk();
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'store_settings_update', 'store_name' => 'Rafi Mart 2', 'store_address' => 'Mirpur'], $rh)->assertOk();
+        $this->assertSame('/storage/reseller-logos/u/logo.png', DB::table('resellers')->where('phone', '01712345601')->value('store_logo_url'));
+        $this->postJson('/api/functions/manage-resellers', ['action' => 'store_settings_update', 'store_name' => 'X', 'store_logo_url' => 'javascript:alert(1)'], $rh)->assertJsonFragment(['error' => 'Invalid logo address']);
+        $this->assertSame('/storage/reseller-logos/u/logo.png', DB::table('resellers')->where('phone', '01712345601')->value('store_logo_url'));
     }
 
     public function test_courier_credentials_require_active_premium_subscription(): void
