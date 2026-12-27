@@ -39,7 +39,7 @@ jobs:
         run: |
           npx expo prebuild --platform android --no-install
           cd android
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          bash ../../.github/scripts/gradle-release.sh arm64-v8a,armeabi-v7a
           mkdir -p ../../out
           cp app/build/outputs/apk/release/app-release.apk ../../out/ab-reseller-test.apk
       - uses: actions/upload-artifact@v4
@@ -86,7 +86,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx expo prebuild --platform android --no-install
           sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
-          cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+          cd android && bash ../../.github/scripts/gradle-release.sh x86_64
       - name: Allow the emulator to use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
