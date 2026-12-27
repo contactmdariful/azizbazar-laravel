@@ -1,26 +1,32 @@
-# Deploy report 2026-12-27T19:33:11Z commit 3666107
+# Deploy report 2026-12-27T20:14:49Z commit 1cf7d2a
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
 
+  2026_12_28_000015_reseller_website_orders ..................... 39.08ms FAIL
 
-   INFO  Configuration cached successfully.  
+In Connection.php line 856:
+                                                                               
+  SQLSTATE[42000]: Syntax error or access violation: 1059 Identifier name 're  
+  seller_shop_connections_reseller_id_platform_shop_domain_unique' is too lon  
+  g (Connection: mariadb, Host: localhost, Port: 3306, Database: zabelyco_azi  
+  zbazar, SQL: alter table `reseller_shop_connections` add unique `reseller_s  
+  hop_connections_reseller_id_platform_shop_domain_unique`(`reseller_id`, `pl  
+  atform`, `shop_domain`))                                                     
+                                                                               
 
+In Connection.php line 603:
+                                                                               
+  SQLSTATE[42000]: Syntax error or access violation: 1059 Identifier name 're  
+  seller_shop_connections_reseller_id_platform_shop_domain_unique' is too lon  
+  g                                                                            
+                                                                               
 
-   INFO  Routes cached successfully.  
-
-
-   INFO  Events cached successfully.  
-
-FAVICON: saved favicon (100407 bytes)
-MIGRATIONS: 126 ran
-CRON=installed (live)
-INSTALL_OK
-exit=0
+exit=1
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
 /api/health -> 200 application/json
 / -> 200 text/html
