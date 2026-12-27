@@ -108,7 +108,7 @@ class ResellerApiV1Test extends TestCase
         $s = $byName['Cotton Shirt'];
         $this->assertSame('SH-1', $s['sku']);
         $this->assertSame('Soft cotton', $s['description_text']);
-        $this->assertSame('http://localhost/storage/products/shirt-1.jpg', $s['images'][0]['url']);
+        $this->assertSame(rtrim((string) config('app.url'), '/') . '/storage/products/shirt-1.jpg', $s['images'][0]['url']);
         $this->assertSame('https://cdn.example.com/shirt-2.jpg', $s['images'][1]['url']);
         $this->assertEquals(500, $s['your_cost']);
         $this->assertEquals(510, $s['min_selling_price']);
@@ -236,7 +236,7 @@ class ResellerApiV1Test extends TestCase
         $this->assertSame('Size', $shirt[$h['Option1 Name']]);
         $this->assertSame('750', $shirt[$h['Variant Price']]); // 500 × 1.5
         $this->assertSame('1000', $shirt[$h['Variant Compare At Price']]);
-        $this->assertSame('http://localhost/storage/products/shirt-1.jpg', $shirt[$h['Image Src']]);
+        $this->assertSame(rtrim((string) config('app.url'), '/') . '/storage/products/shirt-1.jpg', $shirt[$h['Image Src']]);
 
         $woo = $this->api('GET', '/export/woocommerce')->assertOk()->getContent();
         $this->assertStringContainsString('variable,SH-1,"Cotton Shirt"', str_replace('variable,SH-1,Cotton Shirt', 'variable,SH-1,"Cotton Shirt"', $woo));
