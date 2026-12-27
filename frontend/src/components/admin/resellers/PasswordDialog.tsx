@@ -14,15 +14,15 @@ export default function PasswordDialog({ id, open, onOpenChange, onDone }: { id:
   const [pw, setPw] = useState('');
   const save = useMutation({
     mutationFn: () => callManageResellers({ action: 'set_password', reseller_id: id, password: pw }),
-    onSuccess: () => { setPw(''); onOpenChange(false); onDone?.(); toast({ title: 'নতুন পাসওয়ার্ড দেওয়া হয়েছে', description: 'রিসেলারকে পাসওয়ার্ডটা জানিয়ে দিন। সব ডিভাইস থেকে লগআউট হয়েছে।' }); },
-    onError: (e: Error) => toast({ title: 'হয়নি', description: e.message, variant: 'destructive' }),
+    onSuccess: () => { setPw(''); onOpenChange(false); onDone?.(); toast({ title: 'New password set', description: 'Share the password with the reseller. Logged out of all devices.' }); },
+    onError: (e: Error) => toast({ title: 'Failed', description: e.message, variant: 'destructive' }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader><DialogTitle>পাসওয়ার্ড রিসেট</DialogTitle><DialogDescription>নতুন পাসওয়ার্ড দিন। রিসেলার সব ডিভাইস থেকে লগআউট হবে।</DialogDescription></DialogHeader>
-        <div className="space-y-1.5"><Label htmlFor="pw-new">নতুন পাসওয়ার্ড</Label><Input id="pw-new" type="text" autoComplete="off" placeholder="অন্তত ৬ অক্ষর" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
-        <DialogFooter><Button disabled={pw.length < 6 || save.isPending} onClick={() => save.mutate()}>{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}সেভ করুন</Button></DialogFooter>
+        <DialogHeader><DialogTitle>Reset password</DialogTitle><DialogDescription>Set a new password. The reseller will be logged out of all devices.</DialogDescription></DialogHeader>
+        <div className="space-y-1.5"><Label htmlFor="pw-new">New password</Label><Input id="pw-new" type="text" autoComplete="off" placeholder="At least 6 characters" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+        <DialogFooter><Button disabled={pw.length < 6 || save.isPending} onClick={() => save.mutate()}>{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

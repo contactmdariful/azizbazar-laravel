@@ -30,9 +30,9 @@ afterEach(cleanup);
 describe('admin reseller navigation', () => {
   it('opens All first, shows KPIs, and only application counts on Pending', () => {
     render(<MemoryRouter><Resellers /></MemoryRouter>);
-    expect(screen.getByRole('tab', { name: /^সব ১৭$/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /^অপেক্ষায় ৫$/ })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByText('মোট রিসেলার')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^All 17$/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /^Pending 5$/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByText('Total resellers')).toBeInTheDocument();
     expect(screen.getByText('Store')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Store' })).toHaveAttribute('href', '/admin/resellers/reseller-1');
     expect(screen.queryByText('Withdrawals surface')).not.toBeInTheDocument();

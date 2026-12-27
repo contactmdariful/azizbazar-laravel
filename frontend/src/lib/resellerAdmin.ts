@@ -7,8 +7,10 @@ export async function rr<T = unknown>(fn: string, args: Record<string, unknown> 
   return data as T;
 }
 
-const BN = '০১২৩৪৫৬৭৮৯';
-export const bn = (v: string | number) => String(v).replace(/\d/g, (d) => BN[Number(d)]);
+/** Number for display (kept as a helper so every count goes through one place). */
+export const bn = (v: string | number) => (typeof v === 'number' ? v.toLocaleString('en-IN') : String(v));
+/** "1 order" / "3 orders". */
+export const plural = (n: number, one: string, many = `${one}s`) => `${bn(n)} ${n === 1 ? one : many}`;
 export const taka = (v: number | string | null | undefined) => {
   const n = Number(v || 0);
   const s = Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -16,19 +18,19 @@ export const taka = (v: number | string | null | undefined) => {
 };
 export const signedTaka = (v: number) => `${v > 0 ? '+' : ''}${taka(v)}`;
 
-/** "২ ঘণ্টা আগে" style for a UTC timestamp from the server. */
+/** "2 hours ago" style for a UTC timestamp from the server. */
 export function ago(ts: string | null | undefined, now = Date.now()): string {
   if (!ts) return '—';
   const t = Date.parse(ts.includes('T') || ts.endsWith('Z') ? ts : ts.replace(' ', 'T') + 'Z');
   if (!Number.isFinite(t)) return '—';
   const m = Math.max(0, Math.round((now - t) / 60000));
-  if (m < 1) return 'এইমাত্র';
-  if (m < 60) return `${bn(m)} মিনিট আগে`;
+  if (m < 1) return 'just now';
+  if (m < 60) return `${bn(m)} min ago`;
   const h = Math.round(m / 60);
-  if (h < 24) return `${bn(h)} ঘণ্টা আগে`;
+  if (h < 24) return `${bn(h)} h ago`;
   const d = Math.round(h / 24);
-  if (d === 1) return 'গতকাল';
-  return `${bn(d)} দিন আগে`;
+  if (d === 1) return 'yesterday';
+  return `${bn(d)} days ago`;
 }
 
 export function bdDate(ts: string | null | undefined, withTime = false): string {
@@ -39,20 +41,20 @@ export function bdDate(ts: string | null | undefined, withTime = false): string 
   return t.toLocaleString('en-GB', opts);
 }
 
-export const STATUS_LABEL: Record<string, string> = { pending: 'অপেক্ষায়', approved: 'সক্রিয়', suspended: 'সাসপেন্ড', rejected: 'বাতিল' };
+export const STATUS_LABEL: Record<string, string> = { pending: 'Pending', approved: 'Active', suspended: 'Suspended', rejected: 'Rejected' };
 export const STATUS_TONE: Record<string, string> = {
   pending: 'bg-orange-50 text-orange-700', approved: 'bg-emerald-50 text-emerald-700', suspended: 'bg-muted text-foreground', rejected: 'bg-red-50 text-red-700',
 };
 
 export const LEDGER_LABEL: Record<string, string> = {
-  order_pending: 'অর্ডারের লাভ (পেন্ডিং)', order_credit: 'অর্ডার ডেলিভার', order_void: 'অর্ডার বাতিল/রিটার্ন', order_clawback: 'রিটার্ন কাটা', order_change: 'অর্ডার বদলেছে',
-  withdrawal_request: 'উইথড্র অনুরোধ', withdrawal_paid: 'উইথড্র পরিশোধিত', withdrawal_rejected: 'উইথড্র বাতিল — ফেরত',
-  prepaid_topup: 'প্রিপেইড জমা', prepaid_reserve: 'প্রিপেইড থেকে রাখা', prepaid_refund: 'প্রিপেইড ফেরত', adjustment: 'হাতে সমন্বয়', other: 'অন্যান্য',
+  order_pending: 'Order profit (pending)', order_credit: 'Order delivered', order_void: 'Order cancelled/returned', order_clawback: 'Return deduction', order_change: 'Order changed',
+  withdrawal_request: 'Withdrawal request', withdrawal_paid: 'Withdrawal paid', withdrawal_rejected: 'Withdrawal rejected — refunded',
+  prepaid_topup: 'Prepaid top-up', prepaid_reserve: 'Held from prepaid', prepaid_refund: 'Prepaid refund', adjustment: 'Manual adjustment', other: 'Other',
 };
-export const BUCKET_LABEL: Record<string, string> = { wallet: 'তোলা যায়', pending: 'পেন্ডিং', prepaid: 'প্রিপেইড', withdrawn: 'মোট তোলা' };
+export const BUCKET_LABEL: Record<string, string> = { wallet: 'Withdrawable', pending: 'Pending', prepaid: 'Prepaid', withdrawn: 'Total withdrawn' };
 
-export const TICKET_CATEGORY: Record<string, string> = { payment: 'পেমেন্ট', order: 'অর্ডার', courier: 'কুরিয়ার', account: 'অ্যাকাউন্ট', subscription: 'সাবস্ক্রিপশন', other: 'অন্যান্য' };
-export const TICKET_STATUS: Record<string, string> = { open: 'খোলা', waiting: 'রিসেলারের উত্তরের অপেক্ষায়', resolved: 'সমাধান হয়েছে' };
+export const TICKET_CATEGORY: Record<string, string> = { payment: 'Payment', order: 'Orders', courier: 'Courier', account: 'Account', subscription: 'Subscription', other: 'Other' };
+export const TICKET_STATUS: Record<string, string> = { open: 'Open', waiting: 'Waiting for reseller', resolved: 'Resolved' };
 
 export const METHOD_NAME: Record<string, string> = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank', other: 'Bank' };
 

@@ -29,10 +29,10 @@ export default function SubscriptionTab({ id }: { id: string }) {
   const [plan, setPlan] = useState('');
   const [days, setDays] = useState('30');
   const ok = (t: string) => { qc.invalidateQueries({ queryKey: ['reseller-profile', id] }); qc.invalidateQueries({ queryKey: ['admin-resellers'] }); toast({ title: t }); };
-  const err = (e: Error) => toast({ title: 'হয়নি', description: e.message, variant: 'destructive' });
-  const assign = useMutation({ mutationFn: () => subs({ action: 'admin_assign', reseller_id: id, plan_id: plan }), onSuccess: () => ok('প্ল্যান দেওয়া হয়েছে'), onError: err });
-  const extend = useMutation({ mutationFn: () => rr('admin_reseller_extend_plan', { _id: id, _days: Number(days) }), onSuccess: () => ok('মেয়াদ বাড়ানো হয়েছে'), onError: err });
-  const cancel = useMutation({ mutationFn: (sid: string) => subs({ action: 'admin_cancel', subscription_id: sid }), onSuccess: () => ok('অটো-নবায়ন বন্ধ'), onError: err });
+  const err = (e: Error) => toast({ title: 'Failed', description: e.message, variant: 'destructive' });
+  const assign = useMutation({ mutationFn: () => subs({ action: 'admin_assign', reseller_id: id, plan_id: plan }), onSuccess: () => ok('Plan assigned'), onError: err });
+  const extend = useMutation({ mutationFn: () => rr('admin_reseller_extend_plan', { _id: id, _days: Number(days) }), onSuccess: () => ok('Plan extended'), onError: err });
+  const cancel = useMutation({ mutationFn: (sid: string) => subs({ action: 'admin_cancel', subscription_id: sid }), onSuccess: () => ok('Auto-renew off'), onError: err });
   const list = data?.subscriptions ?? [];
   const current = list.find(isLive);
   const left = current?.current_period_end ? Math.ceil((Date.parse(current.current_period_end.replace(' ', 'T') + 'Z') - Date.now()) / 86400000) : null;
@@ -40,32 +40,32 @@ export default function SubscriptionTab({ id }: { id: string }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="space-y-3 rounded-xl border bg-card p-4">
-        <h2 className="font-semibold">এখনকার প্ল্যান</h2>
+        <h2 className="font-semibold">Current plan</h2>
         <div className={`rounded-lg p-3 ${current?.is_premium ? 'bg-amber-50' : 'bg-muted/50'}`}>
           <strong>{current?.name ?? 'Free'}</strong>
-          <p className="text-sm text-muted-foreground">{current?.current_period_end ? `মেয়াদ ${bdDate(current.current_period_end)} পর্যন্ত · ${bn(Math.max(0, left ?? 0))} দিন বাকি` : current ? 'মেয়াদ শেষ হয় না' : 'কোনো পেইড প্ল্যান নেই'}{current && current.auto_renew ? ' · অটো-নবায়ন চালু' : ''}</p>
-          {current && !!current.auto_renew && <Button size="sm" variant="outline" className="mt-2" disabled={cancel.isPending} onClick={() => cancel.mutate(current.id)}>অটো-নবায়ন বন্ধ করুন</Button>}
+          <p className="text-sm text-muted-foreground">{current?.current_period_end ? `Valid until ${bdDate(current.current_period_end)} · ${bn(Math.max(0, left ?? 0))} days left` : current ? 'Never expires' : 'No paid plan'}{current && current.auto_renew ? ' · Auto-renew on' : ''}</p>
+          {current && !!current.auto_renew && <Button size="sm" variant="outline" className="mt-2" disabled={cancel.isPending} onClick={() => cancel.mutate(current.id)}>Turn off auto-renew</Button>}
         </div>
         <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-          <div className="space-y-1.5"><Label htmlFor="ext-days">মেয়াদ বাড়ান (দিন)</Label><Input id="ext-days" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} /></div>
-          <Button variant="outline" disabled={!current?.current_period_end || !Number(days) || extend.isPending} onClick={() => extend.mutate()}>মেয়াদ বাড়ান</Button>
+          <div className="space-y-1.5"><Label htmlFor="ext-days">Extend (days)</Label><Input id="ext-days" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} /></div>
+          <Button variant="outline" disabled={!current?.current_period_end || !Number(days) || extend.isPending} onClick={() => extend.mutate()}>Extend plan</Button>
         </div>
         <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-          <div className="space-y-1.5"><Label>প্ল্যান বদলান / দিন</Label>
-            <Select value={plan} onValueChange={setPlan}><SelectTrigger aria-label="প্ল্যান"><SelectValue placeholder="প্ল্যান বাছুন" /></SelectTrigger><SelectContent>{plans.filter((p) => p.is_active).map((p) => <SelectItem key={p.id} value={p.id}>{p.name} · {taka(p.price)}{p.billing_period_days ? ` / ${bn(p.billing_period_days)} দিন` : ''}</SelectItem>)}</SelectContent></Select>
+          <div className="space-y-1.5"><Label>Change / assign plan</Label>
+            <Select value={plan} onValueChange={setPlan}><SelectTrigger aria-label="Plan"><SelectValue placeholder="Choose a plan" /></SelectTrigger><SelectContent>{plans.filter((p) => p.is_active).map((p) => <SelectItem key={p.id} value={p.id}>{p.name} · {taka(p.price)}{p.billing_period_days ? ` / ${bn(p.billing_period_days)} days` : ''}</SelectItem>)}</SelectContent></Select>
           </div>
-          <Button disabled={!plan || assign.isPending} onClick={() => assign.mutate()}>প্ল্যান দিন</Button>
+          <Button disabled={!plan || assign.isPending} onClick={() => assign.mutate()}>Assign plan</Button>
         </div>
-        <p className="text-xs text-muted-foreground">এখান থেকে দেওয়া প্ল্যানে টাকা নেওয়া হয় না (gateway: manual)।</p>
+        <p className="text-xs text-muted-foreground">Plans given from here are not charged (gateway: manual).</p>
       </section>
       <section className="rounded-xl border bg-card p-4">
-        <h2 className="mb-2 font-semibold">ইতিহাস</h2>
+        <h2 className="mb-2 font-semibold">History</h2>
         <div className="divide-y text-sm">
-          {list.length === 0 && <p className="text-muted-foreground">কোনো সাবস্ক্রিপশন নেই।</p>}
+          {list.length === 0 && <p className="text-muted-foreground">No subscriptions.</p>}
           {list.map((s) => (
             <div key={s.id} className="flex flex-wrap justify-between gap-2 py-2">
               <span>{bdDate(s.started_at ?? s.created_at)} · {s.name}<span className="ml-1 text-xs text-muted-foreground">({s.status})</span></span>
-              <span>{taka(s.price)} · {s.gateway === 'manual' ? 'অ্যাডমিন দিয়েছে' : s.gateway}</span>
+              <span>{taka(s.price)} · {s.gateway === 'manual' ? 'Given by admin' : s.gateway}</span>
             </div>
           ))}
         </div>

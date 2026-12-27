@@ -42,7 +42,7 @@ export interface TicketDetail {
 }
 
 export const ORDER_STATUS_BN: Record<string, string> = {
-  pending: 'নতুন', confirmed: 'কনফার্ম', shipped: 'কুরিয়ারে', delivered: 'ডেলিভার', returned: 'রিটার্ন', cancelled: 'বাতিল',
+  pending: 'New', confirmed: 'Confirmed', shipped: 'Shipped', delivered: 'Delivered', returned: 'Returned', cancelled: 'Rejected',
 };
 export const ORDER_STATUS_TONE: Record<string, string> = {
   pending: 'bg-amber-50 text-amber-800', confirmed: 'bg-sky-50 text-sky-800', shipped: 'bg-blue-50 text-blue-800', delivered: 'bg-emerald-50 text-emerald-700',

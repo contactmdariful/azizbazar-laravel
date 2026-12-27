@@ -16,20 +16,20 @@ export default function MessageDialog({ ids, open, onOpenChange, onSent }: { ids
   const [m, setM] = useState({ title: '', message: '', sms: true });
   const send = useMutation({
     mutationFn: () => rr('admin_resellers_message', { _ids: ids, _title: m.title, _message: m.message, _sms: m.sms }),
-    onSuccess: () => { setM({ title: '', message: '', sms: true }); onOpenChange(false); onSent?.(); toast({ title: 'পাঠানো হয়েছে' }); },
-    onError: (e: Error) => toast({ title: 'হয়নি', description: e.message, variant: 'destructive' }),
+    onSuccess: () => { setM({ title: '', message: '', sms: true }); onOpenChange(false); onSent?.(); toast({ title: 'Sent' }); },
+    onError: (e: Error) => toast({ title: 'Failed', description: e.message, variant: 'destructive' }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader><DialogTitle>মেসেজ / নোটিশ</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Message / notice</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div className="space-y-1.5"><Label htmlFor="md-title">শিরোনাম</Label><Input id="md-title" value={m.title} onChange={(e) => setM({ ...m, title: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label htmlFor="md-body">মেসেজ</Label><Textarea id="md-body" rows={4} value={m.message} onChange={(e) => setM({ ...m, message: e.target.value })} /></div>
-          <label className="flex items-center gap-2 text-sm"><Checkbox checked={m.sms} onCheckedChange={(v) => setM({ ...m, sms: v === true })} />SMS / WhatsApp-এও পাঠান</label>
-          <p className="text-xs text-muted-foreground">নোটিশ রিসেলারের ড্যাশবোর্ডে দেখাবে।</p>
+          <div className="space-y-1.5"><Label htmlFor="md-title">Title</Label><Input id="md-title" value={m.title} onChange={(e) => setM({ ...m, title: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label htmlFor="md-body">Message</Label><Textarea id="md-body" rows={4} value={m.message} onChange={(e) => setM({ ...m, message: e.target.value })} /></div>
+          <label className="flex items-center gap-2 text-sm"><Checkbox checked={m.sms} onCheckedChange={(v) => setM({ ...m, sms: v === true })} />Also send by SMS / WhatsApp</label>
+          <p className="text-xs text-muted-foreground">The notice shows on the reseller's dashboard.</p>
         </div>
-        <DialogFooter><Button disabled={send.isPending || !m.title.trim() || !m.message.trim()} onClick={() => send.mutate()}>{send.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}পাঠান</Button></DialogFooter>
+        <DialogFooter><Button disabled={send.isPending || !m.title.trim() || !m.message.trim()} onClick={() => send.mutate()}>{send.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Send</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
