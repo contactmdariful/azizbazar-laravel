@@ -1,5 +1,7 @@
 # Architecture and migration plan
 
+> Status 2026-12-27: migration finished. azizbazar.com runs only on the cPanel server; Supabase is no longer used or connected. The sections below are the original plan, kept for history.
+
 Goal: rewrite the AzizBazar.com backend (Supabase: Postgres, RLS, 20 edge functions) as a Laravel + MySQL
 application that runs on **cPanel shared hosting and on a VPS without code changes**.
 

@@ -1,4 +1,4 @@
-name: Deploy to cPanel (staging on the real domain, DNS untouched)
+name: Deploy to cPanel (azizbazar.com, live)
 
 on:
   workflow_dispatch:
