@@ -6,7 +6,7 @@ Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
 WC tested up to: 9.5
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,11 @@ Yes. By default the plugin only updates stock and prices; turn on "Also update t
 Settings and schedules are removed. Your products, photos and orders stay.
 
 == Changelog ==
+
+= 1.3.1 =
+* Review window: "change link" on products you linked yourself, so a different size / colour can be chosen right from the order.
+* Choosing an Aziz Bazar product without sizes / colours clears an older size choice.
+* Linking products needs the "edit products" permission.
 
 = 1.3.0 =
 * One click from the Orders list: "Send" in the Aziz Bazar column, bulk "Send to Aziz Bazar" (sent one by one in the background), and an "Aziz Bazar: not sent / sent / problem" filter.

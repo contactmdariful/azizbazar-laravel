@@ -112,6 +112,7 @@ final class Hooks
         if (($n['status'] ?? null) !== 'pending' && ! empty($n['is_on_hold'])) {
             $n['is_on_hold'] = 0; $n['hold_reason'] = null; $n['held_at'] = null; $n['held_by_name'] = null;
         }
+        self::resellerAdvanceProfit($o, $n);
         self::resellerWalletUpdate($o, $n);
         self::resellerDeliveryPrepaidRefund($o, $n);
         self::resellerProductPrepaidRefund($o, $n);
@@ -235,6 +236,28 @@ final class Hooks
             self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount], log: self::orderLog('prepaid_refund', $n));
             $n['reseller_product_prepaid_refunded_at'] = Ctx::now();
         }
+    }
+
+    /**
+     * Website orders with a customer advance: when staff change the items (sale, cost or packaging), the profit
+     * Aziz Bazar credits on delivery stays "profit − advance the reseller already holds + what was held from prepaid",
+     * so a screen that recalculates the plain profit can never pay the advance out a second time.
+     */
+    private static function resellerAdvanceProfit(array $o, array &$n): void
+    {
+        $paid = (float) ($n['reseller_customer_paid'] ?? $o['reseller_customer_paid'] ?? 0);
+        if (empty($n['reseller_id']) || $paid <= 0 || ($n['courier_source'] ?? $o['courier_source'] ?? null) === 'reseller') {
+            return;
+        }
+        $changed = false;
+        foreach (['reseller_sale_amount', 'reseller_base_amount', 'reseller_packaging_cost', 'reseller_profit'] as $c) {
+            if (array_key_exists($c, $n) && Writer::distinct($n[$c], $o[$c] ?? null)) { $changed = true; }
+        }
+        if (! $changed) {
+            return;
+        }
+        $gross = (float) ($n['reseller_sale_amount'] ?? 0) - (float) ($n['reseller_base_amount'] ?? 0) - (float) ($n['reseller_packaging_cost'] ?? 0);
+        $n['reseller_profit'] = round(max(0.0, $gross - $paid + (float) ($n['reseller_advance_prepaid'] ?? 0)), 6);
     }
 
     /**

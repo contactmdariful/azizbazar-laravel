@@ -201,8 +201,11 @@ const OrderList = ({ orders, onReview }: { orders: WebOrder[]; onReview: (o: Web
             <span className={`rounded-full px-2 py-0.5 font-semibold ${matched === o.lines.length ? 'bg-violet-100 text-violet-800' : matched ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-800'}`}>{matched} of {o.lines.length} items from Aziz Bazar</span>
           </p>
         </div>
-        {o.sent ? <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-700"><CheckCircle2 className="h-4 w-4" />Sent · {o.sent.order_number}</span>
-          : <Button className="rounded-xl bg-orange-500 font-bold text-[#0B1120] hover:bg-orange-400" onClick={() => onReview(o)}>Review &amp; send</Button>}
+        {o.sent && !['cancelled', 'returned'].includes(o.sent.status) ? <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-700"><CheckCircle2 className="h-4 w-4" />Sent · {o.sent.order_number}</span>
+          : <div className="flex flex-col items-start gap-1 sm:items-end">
+            {o.sent && <span className="text-xs font-semibold text-red-700">{o.sent.order_number} was {o.sent.status}</span>}
+            <Button className="rounded-xl bg-orange-500 font-bold text-[#0B1120] hover:bg-orange-400" onClick={() => onReview(o)}>{o.sent ? 'Send again' : 'Review & send'}</Button>
+          </div>}
       </li>;
     })}
   </ul>;

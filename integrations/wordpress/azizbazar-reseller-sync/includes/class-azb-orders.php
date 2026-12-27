@@ -97,6 +97,11 @@ class AZB_Orders {
 		return array( $pid, $vid );
 	}
 
+	private static function imported( WC_Product $product ) {
+		$parent = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
+		return $parent && $parent->get_meta( '_azb_product_id' );
+	}
+
 	/**
 	 * Every line of the order, marked as Aziz Bazar (linked) or the reseller's own product.
 	 * @return array<int, array>
@@ -126,6 +131,8 @@ class AZB_Orders {
 				'product_id'   => $pid,
 				'variant_id'   => $vid,
 				'linked'       => '' !== $pid,
+				// linked by hand (not imported): can be changed from the review window, e.g. to pick a size / colour
+				'manual'       => '' !== $pid && $product && ! self::imported( $product ),
 				'wc_product'   => $product ? ( $product->is_type( 'variation' ) ? $product->get_parent_id() : $product->get_id() ) : 0,
 				'wc_variation' => $product && $product->is_type( 'variation' ) ? $product->get_id() : 0,
 			);
@@ -432,8 +439,12 @@ class AZB_Orders {
 			$p->save();
 		}
 		$target = $wc_variation ? wc_get_product( $wc_variation ) : $p;
-		if ( $target && $azb_variant ) {
-			$target->update_meta_data( '_azb_link_variant_id', $azb_variant );
+		if ( $target && ! $target->get_meta( '_azb_variant_id' ) ) {
+			if ( $azb_variant ) {
+				$target->update_meta_data( '_azb_link_variant_id', $azb_variant );
+			} else {
+				$target->delete_meta_data( '_azb_link_variant_id' ); // product without sizes/colours: drop an old choice
+			}
 			$target->save();
 		}
 		AZB_Log::info( sprintf( 'Linked product #%d to Aziz Bazar product %s for orders.', $wc_variation ? $wc_variation : $wc_product, $azb_product ) );
@@ -697,6 +708,9 @@ class AZB_Orders {
 
 	public static function ajax_link() {
 		$order = self::check_ajax();
+		if ( ! current_user_can( 'edit_products' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You need permission to edit products to link them.', 'azizbazar-reseller-sync' ) ), 403 );
+		}
 		$item  = $order->get_item( absint( $_POST['item_id'] ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		if ( ! $item || ! is_a( $item, 'WC_Order_Item_Product' ) ) {
 			wp_send_json_error( array( 'message' => __( 'Order line not found.', 'azizbazar-reseller-sync' ) ) );

@@ -1785,6 +1785,7 @@
       "courier_paid_at": "datetime",
       "courier_payment_ref": "text",
       "courier_return_charge": "float",
+      "courier_source": "text",
       "courier_status": "text",
       "courier_status_at": "datetime",
       "courier_status_raw": "text",

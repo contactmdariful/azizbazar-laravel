@@ -410,6 +410,12 @@ class ResellerApiV1Test extends TestCase
         $this->assertEquals(1360, \App\Functions\Courier::collectAmount($row));
         $this->assertEquals(290, $row['reseller_profit']);
         $this->api('GET', '/orders/' . rawurlencode('ext:shop.example.com#77'))->assertOk()->assertJsonPath('data.id', $o['id']);
+        // Staff add an item (the screen recalculates the plain profit): the advance is still taken off, never paid twice
+        $pendingBefore = (float) DB::table('resellers')->where('id', $this->rid)->value('pending_balance');
+        \App\Domain\Ctx::begin(new \App\Gateway\Access(null));
+        \App\Domain\Writer::update('orders', ['id' => $o['id']], ['reseller_sale_amount' => 1600, 'reseller_profit' => 590]);
+        $this->assertEquals(390, DB::table('orders')->where('id', $o['id'])->value('reseller_profit'));
+        $this->assertEquals($pendingBefore + 100, DB::table('resellers')->where('id', $this->rid)->value('pending_balance'));
 
         // Paid in full online: nothing to collect; the advance beyond the profit is held from prepaid and comes back on cancel
         DB::table('resellers')->where('id', $this->rid)->update(['prepaid_balance' => 2000]);

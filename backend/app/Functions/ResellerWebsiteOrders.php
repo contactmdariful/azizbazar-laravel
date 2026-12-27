@@ -100,11 +100,17 @@ final class ResellerWebsiteOrders
     private static function sentMap(string $rid, array $refs): array
     {
         if (! $refs) { return []; }
+        // The latest attempt of each order (an order Aziz Bazar cancelled can be sent again as ref-r2, ref-r3 …).
         $out = [];
-        foreach (DB::table('orders')->where('reseller_id', $rid)->whereIn('reseller_external_id', $refs)->get(['reseller_external_id', 'order_number', 'status']) as $o) {
-            $out[$o->reseller_external_id] = ['order_number' => $o->order_number, 'status' => $o->status];
+        $rows = DB::table('orders')->where('reseller_id', $rid)->where('is_deleted', 0)
+            ->where(function ($w) use ($refs) { $w->whereIn('reseller_external_id', $refs); foreach ($refs as $ref) { $w->orWhere('reseller_external_id', 'like', str_replace(['%', '_'], ['\\%', '\\_'], $ref) . '-r%'); } })
+            ->orderBy('created_at')->get(['reseller_external_id', 'order_number', 'status']);
+        foreach ($rows as $o) {
+            $base = preg_replace('/-r\d+$/', '', $o->reseller_external_id);
+            if (in_array($base, $refs, true) || in_array($o->reseller_external_id, $refs, true)) {
+                $out[in_array($o->reseller_external_id, $refs, true) ? $o->reseller_external_id : $base] = ['order_number' => $o->order_number, 'status' => $o->status];
+            }
         }
-        // also earlier attempts that were cancelled and re-sent (ref-r2 …) are found by prefix in the UI; keep it simple here
         return $out;
     }
 
@@ -168,7 +174,11 @@ final class ResellerWebsiteOrders
         $site = strtolower(preg_replace('#^https?://#', '', trim((string) ($b['site'] ?? ''), " /")));
         if ($site !== '' && ! preg_match('/^[a-z0-9.-]+(:\d+)?$/', $site)) { return FunctionContext::fail('Your website should look like myshop.com'); }
         $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
-        $rows = array_map(fn ($l) => str_getcsv($l), preg_split('/\r\n|\n|\r/', trim($text)));
+        // fgetcsv understands quoted fields with commas and line breaks (Shopify addresses and notes have them)
+        $fh = fopen('php://temp', 'r+'); fwrite($fh, $text); rewind($fh);
+        $rows = [];
+        while (($row = fgetcsv($fh, 0, ',', '"', '')) !== false) { if ($row !== [null]) { $rows[] = $row; } if (count($rows) > 3001) { break; } }
+        fclose($fh);
         if (count($rows) < 2) { return FunctionContext::fail('The file has no orders.'); }
         if (count($rows) > 3000) { return FunctionContext::fail('At most 3000 rows per file.'); }
         $head = array_map(fn ($h) => strtolower(trim((string) $h)), array_shift($rows));
@@ -256,15 +266,25 @@ final class ResellerWebsiteOrders
         $p = self::input($b);
         $ext = isset($p['external_id']) ? mb_substr(trim((string) $p['external_id']), 0, 100) : '';
         if ($ext === '') { return FunctionContext::fail('Missing order reference.'); }
-        if ($o = DB::table('orders')->where('reseller_id', $r->id)->where('reseller_external_id', $ext)->first(['order_number'])) {
-            return FunctionContext::ok(['success' => true, 'duplicate' => true, 'order_number' => $o->order_number]);
-        }
+        // Already sent? Return that order — unless every earlier attempt was cancelled or returned: then send it again as ref-rN.
+        $tries = DB::table('orders')->where('reseller_id', $r->id)
+            ->where(fn ($w) => $w->where('reseller_external_id', $ext)->orWhere('reseller_external_id', 'like', str_replace(['%', '_'], ['\\%', '\\_'], $ext) . '-r%'))
+            ->get(['reseller_external_id', 'order_number', 'status', 'is_deleted']);
+        $live = $tries->first(fn ($o) => ! $o->is_deleted && ! in_array($o->status, ['cancelled', 'returned'], true));
+        if ($live) { return FunctionContext::ok(['success' => true, 'duplicate' => true, 'order_number' => $live->order_number]); }
+        if ($tries->count() > 0) { $p['external_id'] = mb_substr($ext, 0, 95) . '-r' . ($tries->count() + 1); $ext = $p['external_id']; }
         [$errors, $name, $addr, $raw, $zone, $clean, $sale, $paid, $src] = OrderInput::parse($p);
         if ($errors) { return FunctionContext::fail('Some fields are missing or invalid: ' . implode('; ', array_map(fn ($k, $v) => "$k: $v", array_keys($errors), $errors))); }
         $notes = isset($p['notes']) ? trim(mb_substr((string) $p['notes'], 0, 1000)) : null;
         $me = DB::table('resellers')->where('id', $r->id)->first();
         $res = ManageResellers::placeOrder($me, $name, $addr, $raw, $zone, $clean, (float) $sale, ['notes' => $notes ?: null, 'external_id' => $ext, 'customer_paid' => $paid] + $src);
-        if (($res['status'] ?? 500) >= 400) { return $res; }
+        if (($res['status'] ?? 500) >= 400) {
+            // two clicks at the same time: the unique reference lets only one through — answer with that order
+            if ($o = DB::table('orders')->where('reseller_id', $r->id)->where('reseller_external_id', $ext)->first(['order_number'])) {
+                return FunctionContext::ok(['success' => true, 'duplicate' => true, 'order_number' => $o->order_number]);
+            }
+            return $res;
+        }
         return FunctionContext::ok(['success' => true, 'order_number' => $res['body']['order_number']]);
     }
 }

@@ -182,7 +182,7 @@ final class ResellerAdminRpc
             if (isset($series[$d])) { $series[$d]['orders']++; $series[$d]['delivered'] += $o->status === 'delivered' ? 1 : 0; }
         }
         $recent = DB::table('orders')->where('reseller_id', $r->id)->where('is_deleted', false)->orderByDesc('created_at')->limit(8)
-            ->get(['id', 'order_number', 'customer_name', 'customer_address', 'status', 'total', 'reseller_sale_amount', 'reseller_profit', 'created_at']);
+            ->get(['id', 'order_number', 'customer_name', 'customer_address', 'status', 'total', 'reseller_sale_amount', 'reseller_profit', 'reseller_customer_paid', 'reseller_advance_prepaid', 'courier_source', 'created_at']);
         $wd = DB::table('reseller_withdrawals')->where('reseller_id', $r->id)->where('status', 'pending')->first(['id', 'amount', 'method', 'created_at']);
         $tickets = DB::table('reseller_tickets')->where('reseller_id', $r->id)->where('status', '!=', 'resolved')->orderByDesc('last_message_at')->limit(3)
             ->get(['id', 'number', 'subject', 'needs_reply', 'last_message_at']);
@@ -208,7 +208,7 @@ final class ResellerAdminRpc
                 'withdrawn' => self::n($r->total_withdrawn), 'last_paid_at' => $lastPaid,
                 'credit_limit' => self::n($r->credit_limit ?? 0), 'credit_used' => self::n($r->credit_used ?? 0), 'credit_due_at' => $r->credit_due_at ?? null],
             'series' => array_map(fn ($d, $v) => ['day' => $d] + $v, array_keys($series), $series),
-            'recent_orders' => $recent->map(fn ($o) => array_merge((array) $o, ['sale' => self::n($o->reseller_sale_amount ?? $o->total), 'profit' => self::n($o->reseller_profit)]))->all(),
+            'recent_orders' => $recent->map(fn ($o) => array_merge((array) $o, ['sale' => self::n($o->reseller_sale_amount ?? $o->total), 'profit' => self::n(\App\Services\ResellerApi\Orders::realProfit($o))]))->all(),
             'attention' => $attention,
             'notes' => $notes->all(),
             'open_tickets' => DB::table('reseller_tickets')->where('reseller_id', $r->id)->where('status', '!=', 'resolved')->count(),
@@ -223,8 +223,8 @@ final class ResellerAdminRpc
         if ($st !== 'all') { $q->where('status', $st); }
         $counts = DB::table('orders')->where('reseller_id', $r->id)->where('is_deleted', false)->groupBy('status')->selectRaw('status, count(*) n')->pluck('n', 'status');
         $rows = $q->orderByDesc('created_at')->limit(200)->get(['id', 'order_number', 'customer_name', 'customer_phone', 'status', 'total', 'reseller_sale_amount',
-            'reseller_profit', 'courier_source', 'created_at']);
-        return ['counts' => $counts, 'orders' => $rows->map(fn ($o) => array_merge((array) $o, ['sale' => self::n($o->reseller_sale_amount ?? $o->total), 'profit' => self::n($o->reseller_profit)]))->all()];
+            'reseller_profit', 'reseller_customer_paid', 'reseller_advance_prepaid', 'courier_source', 'created_at']);
+        return ['counts' => $counts, 'orders' => $rows->map(fn ($o) => array_merge((array) $o, ['sale' => self::n($o->reseller_sale_amount ?? $o->total), 'profit' => self::n(\App\Services\ResellerApi\Orders::realProfit($o))]))->all()];
     }
 
     public static function admin_reseller_ledger(array $a): mixed

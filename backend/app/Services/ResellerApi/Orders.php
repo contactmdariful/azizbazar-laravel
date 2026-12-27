@@ -103,6 +103,17 @@ final class Orders
         return $out;
     }
 
+    /** SQL for the reseller's real profit on an order: what is credited on delivery plus a customer advance they already hold. */
+    public const PROFIT_SQL = "(coalesce(reseller_profit, 0) + case when coalesce(courier_source, 'aziz_bazar') <> 'reseller' then coalesce(reseller_customer_paid, 0) - coalesce(reseller_advance_prepaid, 0) else 0 end)";
+
+    /** The reseller's real profit on one order row (same rule as PROFIT_SQL). */
+    public static function realProfit(array|object $o): float
+    {
+        $o = (array) $o;
+        $p = (float) ($o['reseller_profit'] ?? 0);
+        return ($o['courier_source'] ?? 'aziz_bazar') === 'reseller' ? $p : $p + (float) ($o['reseller_customer_paid'] ?? 0) - (float) ($o['reseller_advance_prepaid'] ?? 0);
+    }
+
     public static function localPhone(?string $p): string
     {
         $d = preg_replace('/\D/', '', (string) $p);

@@ -205,7 +205,8 @@ final class TablePolicies
             'insert' => [self::p('public', null, fn (Access $a, array $r) => ($r['status'] ?? null) === 'pending'
                 && ($r['payment_status'] ?? null) === 'pending' && ! ($r['is_deleted'] ?? false)
                 && ($r['admin_notes'] ?? null) === null && ($r['consignment_id'] ?? null) === null
-                && ($r['tracking_code'] ?? null) === null && ($r['courier_id'] ?? null) === null)],
+                && ($r['tracking_code'] ?? null) === null && ($r['courier_id'] ?? null) === null
+                && ($a->isStaff() || self::plainShopOrder($r)))],
             'update' => [self::p('public', $staff, $staffRow)],
             'delete' => [self::p('public', $staff)],
         ];
@@ -262,5 +263,23 @@ final class TablePolicies
             }
         }
         return self::$map = $map;
+    }
+
+    /**
+     * A shop checkout (anyone may place one) cannot carry reseller money, a source, courier routing or an advance
+     * marked as already paid: those are set only by the server (reseller orders, payment callbacks) or by staff.
+     * Without this, a hand-made request could create an order that credits a reseller's profit or makes the
+     * courier collect nothing.
+     */
+    public static function plainShopOrder(array $r): bool
+    {
+        foreach (['reseller_id', 'reseller_profit', 'reseller_profit_state', 'reseller_base_amount', 'reseller_sale_amount', 'reseller_packaging_cost',
+            'reseller_external_id', 'reseller_customer_paid', 'reseller_advance_prepaid', 'reseller_advance_refunded_at', 'courier_source',
+            'order_source', 'source_site', 'external_number', 'landing_page_id'] as $c) {
+            $v = $r[$c] ?? null;
+            if (($c === 'reseller_profit_state' && $v === 'none') || ($c === 'courier_source' && $v === 'aziz_bazar')) { continue; } // column defaults
+            if ($v !== null && $v !== '' && ! (is_numeric($v) && (float) $v == 0.0)) { return false; }
+        }
+        return in_array($r['advance_payment_status'] ?? 'not_required', ['not_required', 'pending', null], true);
     }
 }

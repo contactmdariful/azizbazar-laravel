@@ -150,13 +150,13 @@ final class ResellerSelfRpc
         $ends = $sub->current_period_end ?? null;
         $reply = DB::table('reseller_tickets')->where('reseller_id', $r->id)->where('status', 'waiting')->orderByDesc('last_message_at')->first(['id', 'number', 'subject']);
         $s = self::settings();
-        $recent = $base()->orderByDesc('created_at')->limit(5)->get(['order_number', 'customer_name', 'status', 'total', 'reseller_sale_amount', 'reseller_profit', 'reseller_delivery_prepaid', 'reseller_product_prepaid', 'created_at']);
+        $recent = $base()->orderByDesc('created_at')->limit(5)->get(['order_number', 'customer_name', 'status', 'total', 'reseller_sale_amount', 'reseller_profit', 'reseller_delivery_prepaid', 'reseller_product_prepaid', 'reseller_customer_paid', 'reseller_advance_prepaid', 'courier_source', 'created_at']);
         return [
             'name' => $r->full_name, 'business_name' => $r->business_name,
             'money' => self::money($r),
             'month' => ['sales' => self::n($sum($month, null, $saleCol)), 'prev_sales' => self::n($sum($prevStart, $month, $saleCol)),
-                'profit' => self::n($sum($month, null, 'case when status = \'returned\' then 0 else coalesce(reseller_profit, 0) end')),
-                'prev_profit' => self::n($sum($prevStart, $month, 'case when status = \'returned\' then 0 else coalesce(reseller_profit, 0) end')),
+                'profit' => self::n($sum($month, null, 'case when status = \'returned\' then 0 else ' . \App\Services\ResellerApi\Orders::PROFIT_SQL . ' end')),
+                'prev_profit' => self::n($sum($prevStart, $month, 'case when status = \'returned\' then 0 else ' . \App\Services\ResellerApi\Orders::PROFIT_SQL . ' end')),
                 'orders' => $monthOrders->count(), 'delivered' => $monthOrders->where('status', 'delivered')->count(), 'finished' => $fin],
             'return_rate_90' => $sx['return_rate'] ?? null, 'finished_90' => $sx['finished_90'] ?? 0,
             'series' => array_map(fn ($d, $v) => ['day' => $d, 'sales' => self::n($v)], array_keys($series), $series),
@@ -168,7 +168,7 @@ final class ResellerSelfRpc
             'rules_need_accept' => (int) ($r->rules_accepted_version ?? 0) < (int) ($s->rules_version ?? 1),
             'phone_verified' => (bool) $r->phone_verified_at, 'email_verified' => (bool) $r->email_verified_at,
             'recent_orders' => $recent->map(fn ($o) => ['order_number' => $o->order_number, 'customer_name' => $o->customer_name, 'status' => $o->status,
-                'sale' => self::n($o->reseller_sale_amount ?? $o->total), 'profit' => self::n($o->reseller_profit), 'reserved' => self::n((float) $o->reseller_delivery_prepaid + (float) $o->reseller_product_prepaid),
+                'sale' => self::n($o->reseller_sale_amount ?? $o->total), 'profit' => self::n(\App\Services\ResellerApi\Orders::realProfit($o)), 'reserved' => self::n((float) $o->reseller_delivery_prepaid + (float) $o->reseller_product_prepaid + (float) $o->reseller_advance_prepaid),
                 'created_at' => $o->created_at])->all(),
         ];
     }

@@ -86,10 +86,10 @@ final class AdReport
         $ok = fn (string $d) => (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
         $spend = DB::table('ad_spend_daily')->when($ok($from), fn ($q) => $q->where('day', '>=', $from))->when($ok($to), fn ($q) => $q->where('day', '<=', $to))
             ->groupBy('ad_id')->selectRaw('ad_id, MAX(ad_name) ad_name, MAX(adset_id) adset_id, MAX(adset_name) adset_name, MAX(campaign_id) campaign_id, MAX(campaign_name) campaign_name, SUM(spend) spend, SUM(impressions) impressions, SUM(link_clicks) link_clicks')
-            ->limit(5000)->get()->map(fn ($r) => (array) $r + ['spend' => (float) $r->spend])->all();
+            ->limit(5000)->get()->map(fn ($r) => array_merge((array) $r, ['spend' => (float) $r->spend, 'impressions' => (int) $r->impressions, 'link_clicks' => (int) $r->link_clicks]))->all();
         $clicks = DB::table('contact_clicks')->when($ok($from), fn ($q) => $q->where('day', '>=', $from))->when($ok($to), fn ($q) => $q->where('day', '<=', $to))
             ->groupBy('channel', 'page', 'src_channel', 'ad_key')->selectRaw('channel, page, src_channel, ad_key, SUM(clicks) clicks')->limit(5000)->get()
-            ->map(fn ($r) => (array) $r + ['clicks' => (int) $r->clicks])->all();
+            ->map(fn ($r) => array_merge((array) $r, ['clicks' => (int) $r->clicks]))->all();
 
         return FunctionContext::ok(['spend' => $spend, 'clicks' => $clicks]);
     }

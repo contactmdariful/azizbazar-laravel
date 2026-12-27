@@ -128,7 +128,7 @@
 			return '<li class="azb-line' + (l.linked ? '' : ' azb-own') + '" data-item="' + l.item_id + '">' +
 				(l.image ? '<img src="' + esc(l.image) + '" alt="">' : '<span class="azb-noimg"></span>') +
 				'<div><strong>' + esc(l.name) + '</strong><br><small>' + l.quantity + ' × · ' + money(l.total) + '</small><br>' +
-				(l.linked ? '<small class="azb-good">Aziz Bazar product — will be sent</small>'
+				(l.linked ? '<small class="azb-good">Aziz Bazar product — will be sent</small>' + (l.manual ? ' <button type="button" class="button-link azb-link-open">change link</button><div class="azb-linker" hidden><input type="search" class="azb-find" placeholder="Search Aziz Bazar products…"><ul class="azb-found"></ul></div>' : '')
 					: '<small>Your own product — not sent (you deliver it yourself)</small> <button type="button" class="button-link azb-link-open">This is an Aziz Bazar product → link it</button><div class="azb-linker" hidden><input type="search" class="azb-find" placeholder="Search Aziz Bazar products…"><ul class="azb-found"></ul></div>') +
 				'</div></li>';
 		}).join('');

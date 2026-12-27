@@ -126,6 +126,19 @@ class GatewayTest extends TestCase
         $bad = $this->gw(null, ['table' => 'orders', 'action' => 'insert', 'values' => ['order_number' => 'N-101', 'status' => 'delivered'] + $base]);
         $this->assertSame('42501', $bad['error']['code']);
         $this->assertSame(0, DB::table('orders')->where('order_number', 'N-101')->count(), 'rejected insert is rolled back');
+        // A shop order cannot carry reseller money, a source or an advance already marked paid (courier would collect less).
+        $rid = (string) \Illuminate\Support\Str::uuid();
+        $ru = \App\Models\User::create(['email' => 'victim-rs@example.com', 'password' => 'pass12345']);
+        DB::table('resellers')->insert(['id' => $rid, 'user_id' => $ru->id, 'full_name' => 'R', 'phone' => '01899999999', 'email' => 'victim-rs@example.com', 'business_name' => 'R', 'status' => 'approved', 'wallet_balance' => 0, 'pending_balance' => 0, 'total_withdrawn' => 0, 'prepaid_balance' => 0]);
+        foreach ([['reseller_id' => $rid, 'reseller_profit' => 500], ['reseller_customer_paid' => 10], ['reseller_external_id' => 'x#1'], ['order_source' => 'api'],
+            ['advance_payment_status' => 'paid', 'advance_payment_amount' => 10]] as $i => $extra) {
+            $r = $this->gw(null, ['table' => 'orders', 'action' => 'insert', 'values' => ['order_number' => 'N-2' . $i] + $extra + $base]);
+            $this->assertSame('42501', $r['error']['code'] ?? null, json_encode($extra));
+        }
+        $this->assertSame(0, DB::table('orders')->where('order_number', 'like', 'N-2%')->count());
+        $this->assertEquals(0, DB::table('resellers')->where('id', $rid)->value('pending_balance'), 'no profit credited by a rejected insert');
+        $adv = $this->gw(null, ['table' => 'orders', 'action' => 'insert', 'values' => ['order_number' => 'N-300', 'requires_advance_payment' => true, 'advance_payment_status' => 'pending', 'advance_payment_amount' => 5] + $base]);
+        $this->assertNull($adv['error'], 'an advance that is still due is a normal shop order');
     }
 
     public function test_only_staff_can_update_or_delete(): void
@@ -212,7 +225,7 @@ class GatewayTest extends TestCase
 
         // ...nor grant themselves an arbitrary permission override
         DB::table('permissions')->insert(['id' => Str::uuid(), 'key' => 'team.manage', 'label' => 'Manage team', 'group_name' => 'team']);
-        $r = $this->gw($support, ['table' => 'user_permissions', 'action' => 'insert', 'values' => ['user_id' => $support, 'permission_key' => 'team.manage', 'override_type' => 'grant']]);
+        $r = $this->gw($support, ['table' => 'user_permissions', 'action' => 'insert', 'values' => ['user_id' => $support, 'permission' => 'team.manage', 'permission_key' => 'team.manage', 'override_type' => 'grant']]);
         $this->assertNotNull($r['error']);
         $this->assertFalse(DB::table('user_permissions')->where('user_id', $support)->exists());
 

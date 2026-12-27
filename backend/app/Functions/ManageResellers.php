@@ -664,7 +664,7 @@ final class ManageResellers
         $plan = $sub ? DB::table('reseller_subscription_plans')->where('id', $sub->plan_id)->first() : DB::table('reseller_subscription_plans')->where('slug', 'free')->first();
 
         $orders = DB::table('orders')->where('reseller_id', $r->id);
-        $orderStats = (clone $orders)->selectRaw('count(*) as orders_count, coalesce(sum(total),0) as total_sales, coalesce(sum(reseller_profit),0) as total_profit')->first();
+        $orderStats = (clone $orders)->selectRaw('count(*) as orders_count, coalesce(sum(total),0) as total_sales, coalesce(sum(' . \App\Services\ResellerApi\Orders::PROFIT_SQL . '),0) as total_profit')->first();
 
         $lpCounts = DB::table('landing_pages')->where('owner_reseller_id', $r->id)->whereNull('deleted_at')
             ->selectRaw("count(*) as total, sum(case when status='published' then 1 else 0 end) as published")->first();

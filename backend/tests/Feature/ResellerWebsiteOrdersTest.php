@@ -111,4 +111,26 @@ class ResellerWebsiteOrdersTest extends TestCase
         $this->fn(['action' => 'status'])->assertOk()->assertJsonPath('premium', false);
         $this->fn(['action' => 'csv_parse', 'csv' => "order\n1"])->assertStatus(403);
     }
+
+    public function test_csv_quoted_lines_and_send_again_after_cancel(): void
+    {
+        $csv = "order,customer_name,phone,address,city,sku,product,quantity,line_total,order_total,paid,note\n"
+            . "W-9,Nadia,01912345678,\"Flat 4B,\nRoad 11\",Dhaka,SH-1-M,,1,900,960,0,\"call, then\nsend\"\n";
+        $o = $this->fn(['action' => 'csv_parse', 'csv' => $csv, 'site' => 'myshop.com'])->assertOk()->json('orders');
+        $this->assertCount(1, $o);
+        $this->assertStringContainsString('Road 11', $o[0]['customer']['address']);
+        $this->assertSame("call, then\nsend", $o[0]['note']);
+
+        $order = ['external_id' => 'myshop.com#W-9', 'external_number' => 'W-9', 'source_site' => 'myshop.com', 'source' => 'csv', 'customer' => $o[0]['customer'], 'shipping_zone' => 'inside_dhaka',
+            'items' => [['product_id' => $this->shirt, 'variant_id' => $this->vM, 'quantity' => 1]], 'customer_total' => 960];
+        $first = $this->fn(['action' => 'send', 'order' => $order])->assertOk()->json('order_number');
+        $this->assertTrue($this->fn(['action' => 'send', 'order' => $order])->json('duplicate'));
+        DB::table('orders')->where('order_number', $first)->update(['status' => 'cancelled']);
+        $again = $this->fn(['action' => 'send', 'order' => $order])->assertOk()->json();
+        $this->assertArrayNotHasKey('duplicate', $again);
+        $this->assertNotSame($first, $again['order_number']);
+        $this->assertSame('myshop.com#W-9-r2', DB::table('orders')->where('order_number', $again['order_number'])->value('reseller_external_id'));
+        $list = $this->fn(['action' => 'csv_parse', 'csv' => $csv, 'site' => 'myshop.com'])->json('orders.0.sent');
+        $this->assertSame([$again['order_number'], 'pending'], [$list['order_number'], $list['status']]);
+    }
 }
