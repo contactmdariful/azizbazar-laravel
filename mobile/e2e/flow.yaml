@@ -1,0 +1,158 @@
+# Runs the real Android build against a throw-away server: sign in, set a PIN, order, close and reopen.
+appId: com.azizbazar.reseller
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: "Reseller login", timeout: 90000 }
+- takeScreenshot: 01-login
+- tapOn: { id: "Email" }
+- inputText: "app-e2e@example.test"
+- tapOn: { id: "Password" }
+- inputText: "app-e2e-pass"
+- hideKeyboard
+- tapOn: "Login"
+- extendedWaitUntil: { visible: { id: "pin-4" }, timeout: 60000 }
+- takeScreenshot: 02-set-pin
+- runFlow: pin.yaml
+- runFlow: pin.yaml
+- extendedWaitUntil: { visible: "E2E Test Shop", timeout: 60000 }
+- takeScreenshot: 03-home
+# Closed completely and opened again: still signed in, only the PIN is asked.
+- stopApp
+- launchApp: { stopApp: false }
+- extendedWaitUntil: { visible: "Enter your PIN", timeout: 60000 }
+- takeScreenshot: 04-reopen-pin
+- runFlow: pin.yaml
+- extendedWaitUntil: { visible: "E2E Test Shop", timeout: 60000 }
+- tapOn: "Products"
+- extendedWaitUntil: { visible: "Boys Kurta Set", timeout: 30000 }
+- takeScreenshot: 05-products
+- tapOn: "Boys Kurta Set"
+- extendedWaitUntil: { visible: "Order now", timeout: 30000 }
+- takeScreenshot: 06-product
+- tapOn: "Order now"
+- extendedWaitUntil: { visible: "Submit order", timeout: 30000 }
+- tapOn: { id: "Name" }
+- inputText: "Emulator Customer"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "Phone.*" } }
+- tapOn: { id: "Phone.*" }
+- inputText: "01712345678"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "Full address" } }
+- tapOn: { id: "Full address" }
+- inputText: "House 1 Road 2 Mirpur Dhaka"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "Your selling price.*" } }
+- tapOn: { id: "Your selling price.*" }
+- eraseText
+- inputText: "650"
+- hideKeyboard
+- takeScreenshot: 07-new-order
+- tapOn: "Submit order"
+- extendedWaitUntil: { visible: "Place order", timeout: 20000 }
+- tapOn: "Place order"
+- extendedWaitUntil: { visible: "Emulator Customer", timeout: 60000 }
+- takeScreenshot: 08-orders
+- tapOn: "Emulator Customer"
+- extendedWaitUntil: { visible: "Add note", timeout: 30000 }
+- takeScreenshot: 09-order
+- back
+- tapOn: "More"
+- extendedWaitUntil: { visible: "Balance & top up", timeout: 20000 }
+- takeScreenshot: 10-more
+- scrollUntilVisible: { element: "Balance & top up", direction: DOWN, centerElement: true }
+- tapOn: "Balance & top up"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 11-wallet
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Payout accounts", direction: DOWN, centerElement: true }
+- tapOn: "Payout accounts"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 12-payouts
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Website orders", direction: DOWN, centerElement: true }
+- tapOn: "Website orders"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 13-website-orders
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Landing pages", direction: DOWN, centerElement: true }
+- tapOn: "Landing pages"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 14-landing
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Reports", direction: DOWN, centerElement: true }
+- tapOn: "Reports"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 15-reports
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Fraud checker", direction: DOWN, centerElement: true }
+- tapOn: "Fraud checker"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 16-fraud
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Plan & billing", direction: DOWN, centerElement: true }
+- tapOn: "Plan & billing"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 17-plan
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Courier setup", direction: DOWN, centerElement: true }
+- tapOn: "Courier setup"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 18-courier
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Store & branding", direction: DOWN, centerElement: true }
+- tapOn: "Store & branding"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 19-store
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "API & integrations", direction: DOWN, centerElement: true }
+- tapOn: "API & integrations"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 20-api
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Rules & policies", direction: DOWN, centerElement: true }
+- tapOn: "Rules & policies"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 21-rules
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Tutorials", direction: DOWN, centerElement: true }
+- tapOn: "Tutorials"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 22-tutorials
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Support", direction: DOWN, centerElement: true }
+- tapOn: "Support"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 23-support
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Account", direction: DOWN, centerElement: true }
+- tapOn: "Account"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 24-account
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "App settings", direction: DOWN, centerElement: true }
+- tapOn: "App settings"
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 25-settings
+- back
+- extendedWaitUntil: { visible: "More", timeout: 15000 }
+- scrollUntilVisible: { element: "Lock app", direction: DOWN }
+- tapOn: "Lock app"
+- extendedWaitUntil: { visible: "Enter your PIN", timeout: 15000 }
+- runFlow: pin.yaml
+- extendedWaitUntil: { visible: "Lock app", timeout: 30000 }

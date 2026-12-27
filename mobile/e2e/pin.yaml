@@ -1,0 +1,6 @@
+appId: com.azizbazar.reseller
+---
+- tapOn: { id: "pin-4" }
+- tapOn: { id: "pin-8" }
+- tapOn: { id: "pin-2" }
+- tapOn: { id: "pin-6" }

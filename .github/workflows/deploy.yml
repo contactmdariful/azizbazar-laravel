@@ -64,6 +64,17 @@ jobs:
           npm install --no-audit --no-fund --no-package-lock
           npx vite build
 
+      - name: Offer the latest released reseller app on the website
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq '[.[] | select((.draft or .prerelease) | not) | .tag_name | select(startswith("app-v"))][0] // empty')
+          if [ -z "$TAG" ]; then echo "No reseller app released yet."; exit 0; fi
+          gh release download "$TAG" -p ab-reseller.apk -D frontend/dist/downloads --clobber
+          printf '{"version":"%s","apk":"/downloads/ab-reseller.apk","size":%s}\n' "${TAG#app-v}" "$(stat -c%s frontend/dist/downloads/ab-reseller.apk)" > frontend/dist/downloads/ab-reseller.json
+
       - name: Assemble package
         env:
           DB_DATABASE: ${{ secrets.DB_DATABASE }}

@@ -1,0 +1,140 @@
+name: AB Reseller app (Android)
+
+# Builds the APK, runs it in an emulator against a throw-away server, and (only when the owner's
+# signing key is set up) publishes a new version. Nothing here touches the live server or its data.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/reseller-app.yml"
+
+concurrency:
+  group: reseller-app
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check and build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Install and check
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx tsc --noEmit
+          npm test
+      - name: Build release APK (phones; x86_64 is removed before signing)
+        working-directory: mobile
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          mkdir -p ../../out
+          cp app/build/outputs/apk/release/app-release.apk ../../out/ab-reseller-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ab-reseller-test-apk
+          path: out/ab-reseller-test.apk
+          retention-days: 30
+
+  emulator:
+    name: Run the app in an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          extensions: mbstring, pdo_sqlite, curl, zip, fileinfo, intl, bcmath
+      - name: Start a throw-away server with test data
+        working-directory: backend
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          {
+            echo "APP_ENV=local"
+            echo "APP_KEY=base64:$(openssl rand -base64 32)"
+            echo "APP_URL=http://10.0.2.2:8000"
+            echo "DB_CONNECTION=sqlite"
+            echo "DB_DATABASE=$RUNNER_TEMP/e2e.sqlite"
+          } >> "$GITHUB_ENV"
+          export APP_ENV=local APP_KEY="base64:$(openssl rand -base64 32)" DB_CONNECTION=sqlite DB_DATABASE="$RUNNER_TEMP/e2e.sqlite"
+          touch "$DB_DATABASE"
+          php artisan migrate --force
+          php ../mobile/e2e/seed.php "$PWD"
+      - name: Build an APK that talks to that server
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_SITE_URL: http://10.0.2.2:8000
+        run: |
+          npm ci --no-audit --no-fund
+          npx expo prebuild --platform android --no-install
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+          cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash mobile/e2e/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-screenshots
+          path: e2e-out/
+          retention-days: 14
+
+  release:
+    name: Publish (only with the owner's signing key)
+    needs: [build, emulator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ab-reseller-test-apk, path: out }
+      - name: Sign and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KS_ALIAS" ]; then
+            echo "::notice::No signing key yet, so nothing is published. See mobile/RELEASE.md. The test APK is in this run's artifacts."; exit 0
+          fi
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          if gh release view "app-v$VERSION" >/dev/null 2>&1; then echo "::notice::app-v$VERSION is already released. Raise the version in mobile/app.json to publish again."; exit 0; fi
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          "$BT/zipalign" -f -p 4 out/ab-reseller-test.apk out/aligned.apk
+          KEY_PASS="${KEY_PASS:-$KS_PASS}" "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out out/ab-reseller.apk out/aligned.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+          "$BT/apksigner" verify out/ab-reseller.apk
+          gh release create "app-v$VERSION" out/ab-reseller.apk --target "$GITHUB_SHA" --title "AB Reseller $VERSION" --notes "Android app for Aziz Bazar resellers."
+          gh workflow run deploy.yml --ref main   # puts it on azizbazar.com/downloads/
