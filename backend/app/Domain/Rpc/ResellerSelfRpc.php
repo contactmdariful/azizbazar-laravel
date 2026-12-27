@@ -307,11 +307,16 @@ final class ResellerSelfRpc
         if (! empty($a['_from'])) { $base->where('created_at', '>=', CarbonImmutable::parse($a['_from'], 'Asia/Dhaka')->startOfDay()->utc()->format('Y-m-d H:i:s')); }
         if (! empty($a['_to'])) { $base->where('created_at', '<=', CarbonImmutable::parse($a['_to'], 'Asia/Dhaka')->endOfDay()->utc()->format('Y-m-d H:i:s')); }
         if (! empty($a['_zone'])) { $base->where('shipping_zone', $a['_zone']); }
+        // Where the order came from: website (API, Shopify, CSV), panel, landing page
+        $src = (string) ($a['_source'] ?? '');
+        if ($src === 'website') { $base->whereIn('order_source', ['api', 'shopify', 'csv']); }
+        elseif (in_array($src, ['panel', 'landing'], true)) { $base->where('order_source', $src); }
         $q = trim((string) ($a['_search'] ?? ''));
         if ($q !== '') {
             $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
             $base->where(fn ($w) => $w->where('order_number', 'like', $like)->orWhere('customer_name', 'like', $like)->orWhere('customer_phone', 'like', '%' . preg_replace('/\D/', '', $q) . '%')
-                ->orWhere('tracking_code', 'like', $like)->orWhere('consignment_id', 'like', $like));
+                ->orWhere('tracking_code', 'like', $like)->orWhere('consignment_id', 'like', $like)
+                ->orWhere('external_number', 'like', $like)->orWhere('reseller_external_id', 'like', $like)->orWhere('source_site', 'like', $like));
         }
         $all = $base->orderByDesc('created_at')->limit(2000)->get()->map(fn ($o) => (array) $o)->all();
         $counts = array_fill_keys(self::ORDER_BUCKETS, 0);
@@ -355,13 +360,20 @@ final class ResellerSelfRpc
             $rider = $on->filter(fn ($n) => ! empty($n->provider_event_id))->last();
             $its = ($items[$o['id']] ?? collect())->map(fn ($i) => ['name' => $i->product_name, 'qty' => (int) $i->quantity, 'size' => $i->size, 'color' => $i->color, 'image' => $imgs[$i->product_id] ?? null])->values()->all();
             $sale = (float) ($o['reseller_sale_amount'] ?? $o['subtotal']);
+            $paid = (float) ($o['reseller_customer_paid'] ?? 0);
+            $profitPaid = (float) ($o['reseller_profit'] ?? 0);
+            $own = ($o['courier_source'] ?? '') === 'reseller';
             $out[] = [
                 'id' => $o['id'], 'order_number' => $o['order_number'], 'created_at' => $o['created_at'], 'status' => $o['status'],
                 'customer_name' => $o['customer_name'], 'customer_phone' => $o['customer_phone'], 'customer_address' => $o['customer_address'], 'zone' => $o['shipping_zone'],
                 'history' => $prev, 'items' => $its,
+                'source' => ['type' => $o['order_source'] ?? null, 'site' => $o['source_site'] ?? null, 'number' => $o['external_number'] ?? null, 'external_id' => $o['reseller_external_id'] ?? null],
                 'money' => ['customer_pays' => self::n($o['total']), 'items' => self::n($sale), 'delivery' => self::n($o['shipping_cost']), 'cost' => self::n($o['reseller_base_amount'] ?? 0),
-                    'packaging' => self::n($o['reseller_packaging_cost'] ?? 0), 'profit' => self::n($o['reseller_profit'] ?? 0), 'profit_state' => $o['reseller_profit_state'] ?? null,
-                    'held' => self::n((float) ($o['reseller_delivery_prepaid'] ?? 0) + (float) ($o['reseller_product_prepaid'] ?? 0))],
+                    'packaging' => self::n($o['reseller_packaging_cost'] ?? 0),
+                    'profit' => self::n($paid > 0 && ! $own ? $profitPaid + $paid - (float) ($o['reseller_advance_prepaid'] ?? 0) : $profitPaid),
+                    'profit_on_delivery' => self::n($profitPaid), 'customer_paid' => self::n($paid), 'courier_collects' => self::n(\App\Functions\Courier::collectAmount($o)),
+                    'profit_state' => $o['reseller_profit_state'] ?? null,
+                    'held' => self::n((float) ($o['reseller_delivery_prepaid'] ?? 0) + (float) ($o['reseller_product_prepaid'] ?? 0) + (float) ($o['reseller_advance_prepaid'] ?? 0))],
                 'next' => self::nextStep($o),
                 'courier' => ['name' => $o['courier_source'] === 'reseller' ? ucfirst((string) ($rcouriers[$o['reseller_courier_id'] ?? ''] ?? 'Own courier')) . ' (your account)' : ($couriers[$o['courier_id'] ?? ''] ?? null),
                     'consignment_id' => $o['consignment_id'], 'tracking_code' => $o['tracking_code'], 'status' => $o['courier_status'] ?? null,

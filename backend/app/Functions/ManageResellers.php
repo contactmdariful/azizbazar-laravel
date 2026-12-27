@@ -160,12 +160,35 @@ final class ManageResellers
      * @param array<int,array{product_id:string,quantity:int|float,variant_id?:string}> $items
      * @param array{notes?:?string,landing_page_id?:?string} $extra
      */
+    /** Aziz Bazar delivery charge for a zone (site setting shipping_rates). */
+    public static function deliveryCharge(string $zone): float
+    {
+        $ratesRaw = DB::table('site_settings')->where('key', 'shipping_rates')->value('value');
+        $rates = is_string($ratesRaw) ? (json_decode($ratesRaw, true) ?: []) : ($ratesRaw ?: []);
+        return (float) ($rates[$zone] ?? ($zone === 'inside_dhaka' ? 60 : 120));
+    }
+
+    /**
+     * Money the customer already paid the reseller (advance / online payment) on an Aziz Bazar-courier order.
+     * The courier collects only the rest, so Aziz Bazar pays the reseller (profit − advance) on delivery. When the
+     * advance is larger than the profit, the difference is held from prepaid (given back if the order is cancelled
+     * or returned, kept when it is delivered). With the reseller's own courier the advance changes nothing here:
+     * their courier collects for them and the full product cost is already prepaid.
+     * @return array{profit_paid:float, advance_reserve:float}
+     */
+    public static function advanceSplit(float $profit, float $paid, bool $ownCourier): array
+    {
+        if ($ownCourier || $paid <= 0) { return ['profit_paid' => $profit, 'advance_reserve' => 0.0]; }
+        $net = round($profit - $paid, 6);
+        return $net >= 0 ? ['profit_paid' => $net, 'advance_reserve' => 0.0] : ['profit_paid' => 0.0, 'advance_reserve' => -$net];
+    }
+
     /**
      * The money for an order WITHOUT placing it (same numbers placeOrder uses): items cost, packaging, delivery,
      * profit, what would be reserved from prepaid, and whether it would be accepted right now.
      * @param list<array{product_id:string, variant_id:?string, quantity:int}> $items (already validated)
      */
-    public static function quote(object $reseller, string $zone, array $items, float $sale): array
+    public static function quote(object $reseller, string $zone, array $items, float $sale, float $paid = 0.0): array
     {
         $ids = array_values(array_unique(array_column($items, 'product_id')));
         $prods = DB::table('products')->whereIn('id', $ids)->get()->keyBy('id');
@@ -188,7 +211,9 @@ final class ManageResellers
         if ($profit < 0) { $problems[] = ['code' => 'price_too_low', 'message' => 'Selling price must be at least ৳' . ($base + $packaging)]; }
         $own = (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
             && DB::table('reseller_couriers')->where('reseller_id', $reseller->id)->where('is_active', true)->exists();
-        $reserve = $own ? $base : $shipping + $packaging;
+        $split = self::advanceSplit($profit, $paid, $own);
+        $reserve = ($own ? $base : $shipping + $packaging) + $split['advance_reserve'];
+        if ($paid > $sale + $shipping + 0.000001) { $problems[] = ['code' => 'paid_too_much', 'message' => 'The customer cannot have paid more than the order total of ৳' . ($sale + $shipping) . '.']; }
         $creditUsed = (float) ($reseller->credit_used ?? 0);
         $creditFree = max(0, (float) ($reseller->credit_limit ?? 0) - $creditUsed);
         if ($creditUsed > 0 && $reseller->credit_due_at && strtotime($reseller->credit_due_at) < time()) {
@@ -198,7 +223,9 @@ final class ManageResellers
         }
         $r2 = fn ($v) => round((float) $v, 2);
         return ['can_place' => ! $problems, 'problems' => $problems, 'money' => ['customer_pays' => $r2($sale + $shipping), 'items' => $r2($sale), 'delivery' => $r2($shipping),
-            'your_cost' => $r2($base), 'packaging' => $r2($packaging), 'your_profit' => $r2($profit), 'prepaid_reserved' => $r2($reserve), 'own_courier' => $own,
+            'customer_paid' => $r2($paid), 'courier_collects' => $r2(max(0, $sale + $shipping - $paid)),
+            'your_cost' => $r2($base), 'packaging' => $r2($packaging), 'your_profit' => $r2($profit), 'paid_to_you_on_delivery' => $r2($split['profit_paid']),
+            'advance_reserved' => $r2($split['advance_reserve']), 'prepaid_reserved' => $r2($reserve), 'own_courier' => $own,
             'prepaid_balance' => $r2($reseller->prepaid_balance), 'credit_available' => $r2($creditFree)]];
     }
 
@@ -207,6 +234,10 @@ final class ManageResellers
         $landingPageId = $extra['landing_page_id'] ?? null;
         $notes = $extra['notes'] ?? null;
         $externalId = $extra['external_id'] ?? null; // reseller's own order id (API), unique per reseller
+        $paid = max(0.0, (float) ($extra['customer_paid'] ?? 0)); // already paid by the customer to the reseller
+        $source = $extra['source'] ?? ($landingPageId ? 'landing' : ($externalId !== null ? 'api' : ($reseller ? 'panel' : null)));
+        $sourceSite = $extra['source_site'] ?? null;
+        $externalNumber = $extra['external_number'] ?? null;
         $ids = array_values(array_unique(array_map(fn ($i) => (string) ($i['product_id'] ?? ''), $items)));
         $prods = DB::table('products')->whereIn('id', $ids)->get()->keyBy('id');
         $rprices = DB::table('product_reseller_prices')->whereIn('product_id', $ids)->pluck('reseller_price', 'product_id');
@@ -242,9 +273,12 @@ final class ManageResellers
         // the normal Aziz Bazar courier path rather than blocking order creation.
         $useOwnCourier = $reseller && (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
             && DB::table('reseller_couriers')->where('reseller_id', $reseller->id)->where('is_active', true)->exists();
-        $toReserve = $reseller ? ($useOwnCourier ? $base : ($shipping + $packaging)) : 0.0;
+        if ($paid > $sale + $shipping + 0.000001) { return FunctionContext::fail('The customer cannot have paid more than the order total of ৳' . ($sale + $shipping)); }
+        $split = $reseller ? self::advanceSplit((float) $profit, $paid, $useOwnCourier) : ['profit_paid' => $profit, 'advance_reserve' => 0.0];
+        $advanceReserve = $split['advance_reserve'];
+        $toReserve = $reseller ? ($useOwnCourier ? $base : ($shipping + $packaging)) + $advanceReserve : 0.0;
         try {
-            return DB::transaction(function () use ($reseller, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $notes, $toReserve, $useOwnCourier, $landingPageId, $externalId) {
+            return DB::transaction(function () use ($reseller, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $notes, $toReserve, $useOwnCourier, $landingPageId, $externalId, $paid, $split, $advanceReserve, $source, $sourceSite, $externalNumber) {
                 $me = null;
                 if ($reseller) {
                     $me = DB::table('resellers')->where('id', $reseller->id)->lockForUpdate()->first();
@@ -295,11 +329,16 @@ final class ManageResellers
                     'shipping_zone' => $zone, 'shipping_cost' => $shipping, 'subtotal' => $sale, 'total' => $sale + $shipping, 'notes' => $notes ?: null, 'status' => 'pending',
                     'landing_page_id' => $landingPageId];
                 $row += $reseller
-                    ? ['reseller_id' => $me->id, 'reseller_base_amount' => $base, 'reseller_sale_amount' => $sale, 'reseller_packaging_cost' => $packaging, 'reseller_profit' => $profit,
-                        'reseller_delivery_prepaid' => $useOwnCourier ? 0 : $toReserve, 'reseller_product_prepaid' => $useOwnCourier ? $toReserve : 0,
-                        'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar', 'admin_notes' => 'Reseller order — ' . $me->business_name . ($landingPageId ? ' (landing page)' : '') . ($externalId !== null ? ' (website API)' : ''),
-                        'reseller_external_id' => $externalId]
-                    : ['courier_source' => 'aziz_bazar', 'admin_notes' => $landingPageId ? 'Landing page order' : null];
+                    ? ['reseller_id' => $me->id, 'reseller_base_amount' => $base, 'reseller_sale_amount' => $sale, 'reseller_packaging_cost' => $packaging,
+                        // reseller_profit = what Aziz Bazar credits on delivery (profit minus any advance the reseller already holds)
+                        'reseller_profit' => $split['profit_paid'], 'reseller_customer_paid' => $paid, 'reseller_advance_prepaid' => $advanceReserve,
+                        'reseller_delivery_prepaid' => $useOwnCourier ? 0 : $toReserve - $advanceReserve, 'reseller_product_prepaid' => $useOwnCourier ? $toReserve : 0,
+                        'courier_source' => $useOwnCourier ? 'reseller' : 'aziz_bazar',
+                        'admin_notes' => 'Reseller order — ' . $me->business_name . ($landingPageId ? ' (landing page)' : '')
+                            . ($externalId !== null ? ' (website' . ($sourceSite ? ' ' . $sourceSite : '') . ($externalNumber ? ' #' . $externalNumber : '') . ')' : '')
+                            . ($paid > 0 ? ' · customer already paid the reseller ৳' . number_format($paid, 2) . ', courier collects ৳' . number_format(max(0, $sale + $shipping - $paid), 2) : ''),
+                        'reseller_external_id' => $externalId, 'order_source' => $source, 'source_site' => $sourceSite, 'external_number' => $externalNumber]
+                    : ['courier_source' => 'aziz_bazar', 'admin_notes' => $landingPageId ? 'Landing page order' : null, 'order_source' => $landingPageId ? 'landing' : null];
                 $o = Writer::insert('orders', $row);
                 if ($reseller && ! empty($short)) { \App\Services\ResellerCredit::use($me->id, $short, $o['id'], $num); }
                 foreach ($lines as $l) {

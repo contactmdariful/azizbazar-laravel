@@ -584,7 +584,7 @@ final class ResellerAdminRpc
         $r = self::reseller($a['_id'] ?? null);
         $st = ResellerSelfRpc::apiState($r->id, false);
         $st['recent_api_orders'] = DB::table('orders')->where('reseller_id', $r->id)->whereNotNull('reseller_external_id')->orderByDesc('created_at')->limit(10)
-            ->get(['id', 'order_number', 'reseller_external_id', 'status', 'total', 'created_at'])->map(fn ($o) => (array) $o)->all();
+            ->get(['id', 'order_number', 'reseller_external_id', 'source_site', 'external_number', 'reseller_customer_paid', 'status', 'total', 'created_at'])->map(fn ($o) => (array) $o)->all();
         return $st;
     }
 

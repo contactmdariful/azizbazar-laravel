@@ -56,6 +56,7 @@ final class FinanceReport
             'o.courier_delivery_charge', 'o.courier_return_charge', 'o.cod_charge', 'o.cod_collected', 'o.courier_charge_source', 'o.consignment_id',
             'o.advance_payment_amount', 'o.advance_payment_status', 'o.updated_at', 'o.ad_id', 'o.campaign_id',
             'o.reseller_id', 'o.reseller_profit', 'o.reseller_base_amount', 'o.reseller_packaging_cost', 'o.courier_source',
+            'o.reseller_customer_paid', 'o.reseller_advance_prepaid', 'o.reseller_advance_refunded_at',
             'i.goods', 'i.extra', 'i.missing_cost']);
 
         return $list->map(fn ($o) => self::compute((array) $o, $cfg))->all();
@@ -81,15 +82,19 @@ final class FinanceReport
         $extra = (float) ($o['extra'] ?? 0);
         $resellerShare = $reseller && ! $ownCourier ? (float) ($o['reseller_profit'] ?? 0) : 0.0;
         $ownCourierIncome = (float) ($o['reseller_base_amount'] ?? 0) + (float) ($o['reseller_packaging_cost'] ?? 0);
+        // Website orders: money the customer paid the reseller in advance never reaches Aziz Bazar (the courier
+        // collects the rest). If it was more than the reseller's profit, the gap was taken from the reseller's prepaid.
+        $resellerAdvance = $reseller && ! $ownCourier ? (float) ($o['reseller_customer_paid'] ?? 0) : 0.0;
+        $advanceHold = $reseller && ! $ownCourier && empty($o['reseller_advance_refunded_at']) ? (float) ($o['reseller_advance_prepaid'] ?? 0) : 0.0;
 
         $cashIn = null;
         if ($delivered || $partial) {
             if ($ownCourier) {
                 [$sales, $customerShip, $cod, $cash] = [$ownCourierIncome, 0.0, 0.0, 0.0];
             } else {
-                $income = $partial && $o['cod_collected'] !== null ? (float) $o['cod_collected'] + $advancePaid : $total;
+                $income = $partial && $o['cod_collected'] !== null ? (float) $o['cod_collected'] + $advancePaid : $total - $resellerAdvance;
                 $customerShip = min($ship, $income);
-                $sales = $income - $customerShip;
+                $sales = $income - $customerShip + $advanceHold;
                 $cash = $o['cod_collected'] !== null ? (float) $o['cod_collected'] : max(0.0, $income - $advancePaid);
                 // Steadfast takes its fee on the cash left after the delivery charge.
                 $cod = $o['cod_charge'] !== null ? (float) $o['cod_charge'] : round(max(0.0, $cash - $courier) * $cfg['cod_fee_percent'] / 100, 2);
@@ -107,10 +112,10 @@ final class FinanceReport
             if ($ownCourier) {
                 [$sales, $customerShip, $cod] = [$ownCourierIncome, 0.0, 0.0];
             } else {
-                $sales = $total - $ship;
+                $sales = $total - $ship - $resellerAdvance + $advanceHold;
                 $customerShip = $ship;
                 // On the way: what it should earn once delivered (not counted in any total).
-                $cash = max(0.0, $total - $advancePaid);
+                $cash = max(0.0, $total - $advancePaid - $resellerAdvance);
                 $cod = $kind === 'pipeline' ? round(max(0.0, $cash - $courier) * $cfg['cod_fee_percent'] / 100, 2) : 0.0;
             }
             $profit = $kind === 'pipeline' ? $sales + $customerShip - $goods - $extra - $courier - $cod - $resellerShare : null;

@@ -42,7 +42,7 @@ const ShippingLabelButton = ({ order, compact }: Props) => {
       items: data.items.map((i: any) => ({ name: i.product_name, quantity: i.quantity })),
       subtotal: Number(order.subtotal),
       total: Number(order.total),
-      advancePaid: order.advance_payment_status === 'paid' ? Number(order.advance_payment_amount || 0) : 0,
+      advancePaid: (order.advance_payment_status === 'paid' ? Number(order.advance_payment_amount || 0) : 0) + Number((order as any).reseller_customer_paid || 0),
       consignmentId: order.consignment_id,
       trackingCode: order.tracking_code,
       courierName: data.courierName,

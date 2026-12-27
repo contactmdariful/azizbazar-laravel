@@ -106,16 +106,169 @@
 
 	$(document).on('click', '.azb-clear-log', function () { post('azb_clear_log').done(function () { window.location.reload(); }); });
 
-	// ---------------- order screen box
-	$(document).on('click', '.azb-send, .azb-refresh', function () {
-		var $box = $(this).closest('.azb-box'), send = $(this).hasClass('azb-send');
-		if (send && !window.confirm(t.confirm)) { return; }
+	// ---------------- orders: review window ("Send to Aziz Bazar")
+	var money = function (n) { return '৳' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+	var ZONES = { inside_dhaka: 'Inside Dhaka city', outside_dhaka: 'Outside Dhaka' };
+	var orderPost = function (action, id, data) { return post('azb_order_' + action, $.extend({ order_id: id }, data || {})); };
+	var modal = null;
+
+	var closeModal = function () { if (modal) { modal.remove(); modal = null; $(document).off('keydown.azb'); } };
+	var riskHtml = function (r) {
+		if (!r) { return ''; }
+		var lv = { new: ['New customer', 'azb-risk-new'], low: ['Good record', 'azb-risk-low'], medium: ['Some returns — call first', 'azb-risk-medium'], high: ['High return risk', 'azb-risk-high'] }[r.level] || [r.level, ''];
+		var bits = [];
+		if (r.couriers && r.couriers.total) { bits.push(r.couriers.delivered + ' of ' + r.couriers.total + ' parcels delivered (' + (r.couriers.success_rate == null ? '—' : r.couriers.success_rate + '%') + ')'); }
+		if (r.aziz_bazar && r.aziz_bazar.orders) { bits.push('Aziz Bazar: ' + r.aziz_bazar.delivered + ' delivered, ' + r.aziz_bazar.returned + ' returned'); }
+		return '<p class="azb-risk ' + lv[1] + '"><strong>' + esc(lv[0]) + '</strong>' + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '</p>';
+	};
+
+	var render = function (id, p) {
+		var q = p.quote, m = q ? q.money : null;
+		var lines = p.lines.map(function (l) {
+			return '<li class="azb-line' + (l.linked ? '' : ' azb-own') + '" data-item="' + l.item_id + '">' +
+				(l.image ? '<img src="' + esc(l.image) + '" alt="">' : '<span class="azb-noimg"></span>') +
+				'<div><strong>' + esc(l.name) + '</strong><br><small>' + l.quantity + ' × · ' + money(l.total) + '</small><br>' +
+				(l.linked ? '<small class="azb-good">Aziz Bazar product — will be sent</small>'
+					: '<small>Your own product — not sent (you deliver it yourself)</small> <button type="button" class="button-link azb-link-open">This is an Aziz Bazar product → link it</button><div class="azb-linker" hidden><input type="search" class="azb-find" placeholder="Search Aziz Bazar products…"><ul class="azb-found"></ul></div>') +
+				'</div></li>';
+		}).join('');
+		var problems = p.problems.map(function (x) {
+			var top = x.code === 'insufficient_balance' ? ' <a href="' + esc(p.topup || AZB.topup) + '" target="_blank" rel="noopener">Top up</a>' : '';
+			return '<li>' + esc(x.message) + top + '</li>';
+		}).join('');
+		var siteOk = p.own === 0;
+		var html = '<div class="azb-modal" role="dialog" aria-modal="true" aria-labelledby="azb-m-title"><div class="azb-modal-box">' +
+			'<div class="azb-m-head"><h2 id="azb-m-title">' + esc(fmt(t.title, p.order.number)) + '</h2><button type="button" class="azb-m-x" aria-label="Close">×</button></div>' +
+			'<div class="azb-m-body">' +
+			'<section class="azb-dyn-lines"><h3>Products</h3><ul class="azb-lines">' + lines + '</ul>' + (p.own ? '<p class="description">' + p.own + ' product(s) are yours: Aziz Bazar sends its items as a separate parcel.</p>' : '') + '</section>' +
+			'<section><h3>Customer</h3><div class="azb-dyn-risk">' + riskHtml(p.risk) + '</div>' +
+			'<p><label>Name<br><input type="text" class="azb-f" name="name" value="' + esc(p.customer.name) + '"></label></p>' +
+			'<p><label>Mobile<br><input type="tel" class="azb-f" name="phone" value="' + esc(p.customer.phone) + '"></label></p>' +
+			'<p><label>Address<br><textarea class="azb-f" name="address" rows="2">' + esc(p.customer.address) + '</textarea></label></p>' +
+			'<p><label>Delivery area<br><select class="azb-f" name="zone">' + Object.keys(ZONES).map(function (k) { return '<option value="' + k + '"' + (p.zone === k ? ' selected' : '') + '>' + ZONES[k] + '</option>'; }).join('') + '</select></label></p></section>' +
+			'<section><h3>Money</h3>' +
+			'<p><label><input type="radio" class="azb-f" name="price_mode" value="site"' + (p.price_mode === 'site' ? ' checked' : '') + (siteOk ? '' : ' disabled') + '> Courier collects what my website charged: <strong>' + money(p.order.site_total) + '</strong></label><br>' +
+			'<label><input type="radio" class="azb-f" name="price_mode" value="items"' + (p.price_mode === 'items' ? ' checked' : '') + '> Item prices (' + money(p.order.items_total) + ') + Aziz Bazar delivery charge</label></p>' +
+			'<p><label>Customer already paid you (advance / online)' + (p.order.paid_online ? ' — paid by ' + esc(p.order.payment) : '') + '<br><input type="number" min="0" step="1" class="azb-f" name="customer_paid" value="' + esc(p.customer_paid) + '"></label></p>' +
+			'<div class="azb-dyn-money">' + (m ? '<table class="azb-money"><tbody>' +
+				'<tr><th>Courier collects from customer</th><td><strong>' + money(m.courier_collects) + '</strong></td></tr>' +
+				'<tr><th>Items (selling price)</th><td>' + money(m.items) + '</td></tr>' +
+				'<tr><th>Aziz Bazar delivery</th><td>' + money(m.delivery) + '</td></tr>' +
+				'<tr><th>Your cost</th><td>−' + money(m.your_cost) + '</td></tr>' +
+				'<tr><th>Packaging</th><td>−' + money(m.packaging) + '</td></tr>' +
+				'<tr class="azb-profit"><th>Your profit</th><td>' + money(m.your_profit) + '</td></tr>' +
+				(m.customer_paid > 0 ? '<tr><th>Paid to you on delivery</th><td>' + money(m.paid_to_you_on_delivery) + ' <small>(the rest is the advance you already have)</small></td></tr>' : '') +
+				'<tr><th>Held from prepaid now</th><td>' + money(m.prepaid_reserved) + ' <small>(balance ' + money(m.prepaid_balance) + (m.credit_available > 0 ? ', credit ' + money(m.credit_available) : '') + ')</small></td></tr>' +
+				'</tbody></table>' : '') + '</div></section>' +
+			'<section><h3>Note for the rider / team</h3><textarea class="azb-f" name="note" rows="2" maxlength="1000">' + esc(p.note) + '</textarea></section>' +
+			'<div class="azb-dyn-problems">' + (problems ? '<ul class="azb-problems">' + problems + '</ul>' : '') + '</div>' +
+			'</div><div class="azb-m-foot"><span class="azb-m-msg" role="status"></span><button type="button" class="button azb-m-cancel">Cancel</button> <button type="button" class="button button-primary azb-m-send"' + (p.can_send ? '' : ' disabled') + '>' + esc(t.send) + '</button></div>' +
+			'</div></div>';
+		if (modal && modal.data('order') === id) {
+			// Update only what the check changed, so typing in a field is never interrupted.
+			var $n = $(html);
+			['lines', 'risk', 'money', 'problems'].forEach(function (k) { modal.find('.azb-dyn-' + k).replaceWith($n.find('.azb-dyn-' + k)); });
+			modal.find('input[name=price_mode][value=site]').prop('disabled', !siteOk);
+			if (!siteOk) { modal.find('input[name=price_mode][value=items]').prop('checked', true); }
+			var $paid = modal.find('[name=customer_paid]');
+			if (!$paid.is(':focus')) { $paid.val(p.customer_paid); }
+			var $ph = modal.find('[name=phone]');
+			if (!$ph.is(':focus')) { $ph.val(p.customer.phone); }
+			modal.find('.azb-m-send').prop('disabled', !p.can_send);
+			modal.find('.azb-m-msg').removeClass('azb-err').text('');
+			return;
+		}
+		if (modal) { modal.remove(); }
+		modal = $(html).appendTo('body').data('order', id);
+		modal.find('.azb-m-send:enabled, .azb-m-cancel').first().trigger('focus');
+		$(document).off('keydown.azb').on('keydown.azb', function (e) { if (e.key === 'Escape') { closeModal(); } });
+	};
+
+	var values = function () {
+		var v = {};
+		modal.find('.azb-f').each(function () {
+			if (this.type === 'radio') { if (this.checked) { v[this.name] = this.value; } } else { v[this.name] = $(this).val(); }
+		});
+		return v;
+	};
+	var refreshPreview = function () {
+		var id = modal.data('order');
+		modal.find('.azb-m-msg').removeClass('azb-err').text('Checking…');
+		modal.find('.azb-m-send').prop('disabled', true);
+		orderPost('preview', id, values()).done(function (res) {
+			if (res.success) { render(id, res.data); } else { modal.find('.azb-m-msg').addClass('azb-err').text(res.data.message); }
+		}).fail(fail(modal.find('.azb-m-msg')));
+	};
+	var openModal = function (id, preview) {
+		if (preview) { render(id, preview); return; }
+		var $tmp = $('<div class="azb-modal"><div class="azb-modal-box"><p class="azb-m-body">Checking the order with Aziz Bazar…</p></div></div>').appendTo('body');
+		orderPost('preview', id).done(function (res) {
+			$tmp.remove();
+			if (res.success) { render(id, res.data); } else { window.alert(res.data.message); }
+		}).fail(function () { $tmp.remove(); window.alert('Request failed'); });
+	};
+
+	var timer2;
+	$(document).on('input change', '.azb-modal .azb-f', function () { clearTimeout(timer2); timer2 = setTimeout(refreshPreview, this.tagName === 'SELECT' || this.type === 'radio' ? 0 : 600); });
+	$(document).on('click', '.azb-m-x, .azb-m-cancel', closeModal);
+	$(document).on('click', '.azb-modal', function (e) { if (e.target === this) { closeModal(); } });
+	$(document).on('click', '.azb-m-send', function () {
+		var id = modal.data('order'), $m = modal.find('.azb-m-msg').removeClass('azb-err azb-good').text('Sending…');
+		modal.find('button').prop('disabled', true);
+		orderPost('send', id, values()).done(function (res) {
+			if (res.success) { $m.addClass('azb-good').text(res.data.message); setTimeout(function () { window.location.reload(); }, 900); }
+			else { $m.addClass('azb-err').text(res.data.message); modal.find('button').prop('disabled', false); }
+		}).fail(function (x) { fail($m)(x); modal.find('button').prop('disabled', false); });
+	});
+
+	// link an order line to an Aziz Bazar product
+	$(document).on('click', '.azb-link-open', function () { $(this).next('.azb-linker').prop('hidden', false).find('.azb-find').trigger('focus'); });
+	var timer3;
+	$(document).on('input', '.azb-find', function () {
+		var $in = $(this), $ul = $in.next('.azb-found');
+		clearTimeout(timer3);
+		if ($in.val().length < 2) { $ul.empty(); return; }
+		timer3 = setTimeout(function () {
+			post('azb_order_find', { q: $in.val() }).done(function (res) {
+				if (!res.success) { $ul.html('<li class="azb-err">' + esc(res.data.message) + '</li>'); return; }
+				$ul.html(res.data.rows.length ? res.data.rows.map(function (r) {
+					var opts = r.variants.length ? '<select class="azb-variant">' + r.variants.map(function (v) { return '<option value="' + esc(v.id) + '">' + esc(v.label) + ' (' + v.stock + ' in stock)</option>'; }).join('') + '</select>' : '';
+					return '<li data-id="' + esc(r.id) + '">' + (r.image ? '<img src="' + esc(r.image) + '" alt="">' : '') + '<span>' + esc(r.name) + '<br><small>Your cost ' + money(r.cost) + '</small></span> ' + opts + ' <button type="button" class="button button-small azb-link-pick">Link</button></li>';
+				}).join('') : '<li>No match.</li>');
+			});
+		}, 350);
+	});
+	$(document).on('click', '.azb-link-pick', function () {
+		var $li = $(this).closest('li'), item = $(this).closest('.azb-line').data('item');
+		orderPost('link', modal.data('order'), { item_id: item, azb_product: $li.data('id'), azb_variant: $li.find('.azb-variant').val() || '' }).done(function (res) {
+			if (res.success) { refreshPreview(); } else { window.alert(res.data.message); }
+		});
+	});
+
+	// order screen box
+	$(document).on('click', '.azb-open', function () { openModal($(this).closest('.azb-box').data('order')); });
+	$(document).on('click', '.azb-refresh, .azb-resend, .azb-note', function () {
+		var $b = $(this), $box = $b.closest('.azb-box'), id = $box.data('order');
+		var action = $b.hasClass('azb-refresh') ? 'refresh' : $b.hasClass('azb-resend') ? 'resend' : 'note';
 		var $m = $box.find('.azb-msg').removeClass('azb-err azb-good').text('…');
 		$box.find('button').prop('disabled', true);
-		$.post(AZB.ajax, { action: send ? 'azb_send_order' : 'azb_refresh_order', nonce: $('#azb_order_nonce').val(), order_id: $box.data('order'), zone: $box.find('.azb-zone').val() })
-			.done(function (res) {
-				if (res.success) { $m.text(res.data.message).addClass('azb-good'); setTimeout(function () { window.location.reload(); }, 900); }
-				else { $m.text(res.data.message).addClass('azb-err'); $box.find('button').prop('disabled', false); }
-			}).fail(function (x) { fail($m)(x); $box.find('button').prop('disabled', false); });
+		orderPost(action, id, action === 'note' ? { text: $box.find('.azb-note-text').val() } : {}).done(function (res) {
+			if (res.success) {
+				$m.addClass('azb-good').text(res.data.message);
+				if (action === 'resend') { openModal(id); $box.find('button').prop('disabled', false); } else { setTimeout(function () { window.location.reload(); }, 900); }
+			} else { $m.addClass('azb-err').text(res.data.message); $box.find('button').prop('disabled', false); }
+		}).fail(function (x) { fail($m)(x); $box.find('button').prop('disabled', false); });
+	});
+
+	// orders list: Send button in the Aziz Bazar column
+	$(document).on('click', '.azb-quick', function (e) {
+		e.preventDefault(); e.stopPropagation();
+		var $b = $(this).prop('disabled', true).text('…'), $c = $b.closest('.azb-cell'), id = $c.data('order');
+		orderPost('quick', id).done(function (res) {
+			if (!res.success) { $b.prop('disabled', false).text(t.send); window.alert(res.data.message); return; }
+			if (res.data.sent) { $c.html('<span class="azb-stage azb-stage-pending_confirmation">' + esc(res.data.message) + '</span>'); return; }
+			$b.prop('disabled', false).text('Send');
+			openModal(id, res.data.preview);
+		}).fail(function () { $b.prop('disabled', false).text('Send'); });
 	});
 })(jQuery);

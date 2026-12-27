@@ -308,11 +308,12 @@ class ResellerApiV1Controller extends Controller
                 }
             }
 
-            [$errors, $name, $addr, $raw, $zone, $clean, $sale] = $this->parseOrder($b);
+            [$errors, $name, $addr, $raw, $zone, $clean, $sale, $paid, $src] = $this->parseOrder($b);
             if ($errors) { return $this->error(422, 'validation_failed', 'Some fields are missing or invalid.', $errors); }
 
             $notes = isset($b['notes']) ? trim(mb_substr((string) $b['notes'], 0, 1000)) : null;
-            $res = ManageResellers::placeOrder($this->reseller, $name, $addr, $raw, $zone, $clean, (float) $sale, ['notes' => $notes ?: null, 'external_id' => $ext]);
+            $res = ManageResellers::placeOrder($this->reseller, $name, $addr, $raw, $zone, $clean, (float) $sale,
+                ['notes' => $notes ?: null, 'external_id' => $ext, 'customer_paid' => $paid] + $src);
             if (($res['status'] ?? 500) >= 400) {
                 $msg = (string) ($res['body']['error'] ?? 'Order could not be placed');
                 // A concurrent duplicate external_id hits the unique index: answer with the order that won.
@@ -322,6 +323,7 @@ class ResellerApiV1Controller extends Controller
                     str_contains($msg, 'overdue') => 'credit_overdue',
                     str_contains($msg, 'stock') => 'out_of_stock',
                     str_contains($msg, 'Selling price') => 'price_too_low',
+                    str_contains($msg, 'already paid') || str_contains($msg, 'cannot have paid') => 'paid_too_much',
                     default => 'order_rejected',
                 };
                 return $this->error(422, $code, $msg);
@@ -334,54 +336,32 @@ class ResellerApiV1Controller extends Controller
         });
     }
 
-    /** Validate an order body (shared by POST /orders and /orders/preview). @return array{0: array, 1: string, 2: string, 3: string, 4: ?string, 5: array, 6: mixed} */
+    /** Validate an order body (shared by POST /orders and /orders/preview). */
     private function parseOrder(array $b): array
     {
-        $errors = [];
-        $c = is_array($b['customer'] ?? null) ? $b['customer'] : [];
-        $name = trim(mb_substr((string) ($c['name'] ?? ''), 0, 120));
-        $addr = trim(mb_substr((string) ($c['address'] ?? ''), 0, 500));
-        $raw = preg_replace('/\D/', '', (string) ($c['phone'] ?? ''));
-        if (str_starts_with($raw, '880')) { $raw = substr($raw, 2); }
-        if ($name === '') { $errors['customer.name'] = 'Required'; }
-        if (mb_strlen($addr) < 5) { $errors['customer.address'] = 'Enter the full delivery address'; }
-        if (! preg_match('/^01[3-9]\d{8}$/', $raw)) { $errors['customer.phone'] = 'Must be a Bangladeshi mobile number like 01712345678'; }
-        $zone = $b['shipping_zone'] ?? null;
-        if (! in_array($zone, ['inside_dhaka', 'outside_dhaka'], true)) { $errors['shipping_zone'] = 'Must be inside_dhaka or outside_dhaka'; }
-        $items = is_array($b['items'] ?? null) ? array_values($b['items']) : [];
-        if (! $items) { $errors['items'] = 'Add at least one item'; }
-        if (count($items) > 50) { $errors['items'] = 'At most 50 items per order'; }
-        $sale = $b['sale_amount'] ?? null;
-        if (! is_numeric($sale) || $sale <= 0 || $sale > 10000000) { $errors['sale_amount'] = 'The amount your customer pays for the items (without delivery), in BDT'; }
-
-        // Each item must be a reseller product; products with sizes/colours need variant_id.
-        $clean = [];
-        if ($items && count($items) <= 50) {
-            $pids = array_values(array_unique(array_map(fn ($i) => (string) ($i['product_id'] ?? ''), $items)));
-            $allowed = Catalog::base()->whereIn('p.id', $pids)->pluck('p.id')->flip();
-            $vars = Catalog::variants($pids);
-            foreach ($items as $k => $it) {
-                $pid = (string) ($it['product_id'] ?? ''); $vid = isset($it['variant_id']) && $it['variant_id'] !== '' ? (string) $it['variant_id'] : null;
-                $qty = $it['quantity'] ?? null;
-                if (! isset($allowed[$pid])) { $errors["items.$k.product_id"] = 'Unknown product, or not available to resellers'; continue; }
-                if (! is_int($qty) && ! (is_string($qty) && ctype_digit($qty)) || (int) $qty < 1 || (int) $qty > 999) { $errors["items.$k.quantity"] = 'Whole number from 1 to 999'; continue; }
-                $pv = $vars[$pid] ?? [];
-                if ($pv && $vid === null && count($pv) === 1) { $vid = $pv[0]['id']; } // single stock record: no choice to make
-                if ($pv && $vid === null) { $errors["items.$k.variant_id"] = 'This product has sizes/colours: send variant_id'; continue; }
-                if ($vid !== null && ! in_array($vid, array_column($pv, 'id'), true)) { $errors["items.$k.variant_id"] = 'This variant does not belong to the product'; continue; }
-                $clean[] = ['product_id' => $pid, 'variant_id' => $vid, 'quantity' => (int) $qty];
-            }
-        }
-        return [$errors, $name, $addr, $raw, $zone, $clean, $sale];
+        return \App\Services\ResellerApi\OrderInput::parse($b);
     }
 
     /** Check an order and see its money without placing it (nothing is charged or reserved). */
     public function previewOrder(Request $r): Response
     {
         return $this->guard($r, function () use ($r) {
-            [$errors, , , , $zone, $clean, $sale] = $this->parseOrder($r->json()->all());
+            [$errors, , , , $zone, $clean, $sale, $paid] = $this->parseOrder($r->json()->all());
             if ($errors) { return $this->error(422, 'validation_failed', 'Some fields are missing or invalid.', $errors); }
-            return $this->json(['data' => ManageResellers::quote($this->reseller, $zone, $clean, (float) $sale)]);
+            return $this->json(['data' => ManageResellers::quote($this->reseller, $zone, $clean, (float) $sale, $paid)]);
+        });
+    }
+
+    /**
+     * A customer's delivery record before you send their order: deliveries and returns across couriers
+     * (the same check as Fraud Checker in the panel) and their orders with Aziz Bazar. Counts only.
+     */
+    public function customerRisk(Request $r): Response
+    {
+        return $this->guard($r, function () use ($r) {
+            $out = \App\Services\ResellerApi\CustomerRisk::lookup((string) $r->query('phone', ''));
+            if ($out === null) { return $this->error(422, 'validation_failed', 'Send phone as a Bangladeshi mobile number like 01712345678.', ['phone' => 'Invalid']); }
+            return $this->json(['data' => $out]);
         });
     }
 

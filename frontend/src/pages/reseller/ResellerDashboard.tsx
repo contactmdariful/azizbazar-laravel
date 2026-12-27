@@ -16,6 +16,7 @@ import ResellerOverview from '@/components/reseller/ResellerOverview';
 import ResellerReports from '@/components/reseller/ResellerReports';
 import ResellerFraudChecker from '@/components/reseller/ResellerFraudChecker';
 import ResellerApiAccess from '@/components/reseller/ResellerApiAccess';
+import ResellerWebsiteOrders from '@/components/reseller/ResellerWebsiteOrders';
 import ResellerTutorials from '@/components/reseller/ResellerTutorials';
 import ResellerSupport from '@/components/reseller/ResellerSupport';
 import ResellerCourierSetup from '@/components/reseller/ResellerCourierSetup';
@@ -24,7 +25,7 @@ import { LandingPageList } from '@/components/landing-pages/LandingPageList';
 import PushOptIn from '@/components/common/PushOptIn';
 import { ResellerSection, hasUnverifiedContacts } from '@/components/reseller/reseller-utils';
 import { ResellerCartProvider, useResellerCart } from '@/contexts/ResellerCartContext';
-import { BarChart3, Bell, BookOpen, LifeBuoy, Boxes, ChevronDown, CircleUserRound, ClipboardList, Clock, CreditCard, FileImage, Key, LayoutDashboard, Loader2, LogOut, Menu, PlusCircle, ScrollText, ShieldCheck, Store, Truck, Wallet, X, XCircle } from 'lucide-react';
+import { Globe, BarChart3, Bell, BookOpen, LifeBuoy, Boxes, ChevronDown, CircleUserRound, ClipboardList, Clock, CreditCard, FileImage, Key, LayoutDashboard, Loader2, LogOut, Menu, PlusCircle, ScrollText, ShieldCheck, Store, Truck, Wallet, X, XCircle } from 'lucide-react';
 import '@fontsource/plus-jakarta-sans/400.css';
 import '@fontsource/plus-jakarta-sans/600.css';
 import '@fontsource/plus-jakarta-sans/700.css';
@@ -44,6 +45,7 @@ const navigation: Array<{ id: ResellerSection; label: string; short?: string; ic
   { id: 'products', label: 'Products', icon: Boxes, mobile: true, tone: 'amber', group: 'Sell' },
   { id: 'new-order', label: 'New order', icon: PlusCircle, mobile: true, tone: 'green', group: 'Sell' },
   { id: 'orders', label: 'Orders', icon: ClipboardList, mobile: true, tone: 'blue', group: 'Sell' },
+  { id: 'website-orders', label: 'Website orders', icon: Globe, tone: 'violet', group: 'Sell' },
   { id: 'landing-pages', label: 'Landing pages', icon: FileImage, tone: 'pink', group: 'Sell' },
   { id: 'wallet', label: 'Balance & top up', short: 'Balance', icon: Wallet, mobile: true, tone: 'sky', group: 'Money' },
   { id: 'reports', label: 'Reports', icon: BarChart3, tone: 'amber', group: 'Grow' },
@@ -109,7 +111,7 @@ const ResellerDashboardInner = () => {
   if (!reseller) return <Navigate to="/reseller/register" replace />;
   if (reseller.status !== 'approved') return <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4"><div className="w-full max-w-lg border bg-card p-8 text-center shadow-sm"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">{reseller.status === 'pending' ? <Clock /> : <XCircle />}</div><h1 className="text-2xl font-semibold">{reseller.status === 'pending' ? 'Application under review' : reseller.status === 'rejected' ? 'Application not approved' : 'Account suspended'}</h1><p className="mt-2 text-muted-foreground">{reseller.status === 'pending' ? 'Our team will review your application and contact you soon.' : 'Please contact support for details.'}</p>{reseller.admin_note && <p className="mt-3 text-sm">Note: {reseller.admin_note}</p>}<Button variant="outline" className="mt-6" onClick={signOut}>Sign out</Button></div></div>;
 
-  const content = section === 'rules' ? <ResellerRules /> : section === 'courier' ? <ResellerCourierSetup /> : section === 'tutorials' ? <ResellerTutorials /> : section === 'support' ? <ResellerSupport /> : section === 'overview' ? <ResellerOverview go={setSection} /> : section === 'products' ? <ResellerCatalog onCheckout={() => setSection('new-order')} /> : section === 'new-order' ? <ResellerNewOrder /> : section === 'orders' ? <ResellerOrders go={setSection} /> : section === 'wallet' ? <ResellerWallet reseller={reseller} go={setSection} /> : section === 'subscription' ? <ResellerSubscription go={setSection} /> : section === 'store-settings' ? <ResellerStoreSettings reseller={reseller} /> : section === 'landing-pages' ? <LandingPageList isAdmin={false} /> : section === 'reports' ? <ResellerReports reseller={reseller} /> : section === 'fraud-checker' ? <ResellerFraudChecker /> : section === 'api-access' ? <ResellerApiAccess go={setSection} /> : <ResellerAccount reseller={reseller} />;
+  const content = section === 'rules' ? <ResellerRules /> : section === 'courier' ? <ResellerCourierSetup /> : section === 'tutorials' ? <ResellerTutorials /> : section === 'support' ? <ResellerSupport /> : section === 'overview' ? <ResellerOverview go={setSection} /> : section === 'products' ? <ResellerCatalog onCheckout={() => setSection('new-order')} /> : section === 'new-order' ? <ResellerNewOrder /> : section === 'orders' ? <ResellerOrders go={setSection} /> : section === 'wallet' ? <ResellerWallet reseller={reseller} go={setSection} /> : section === 'subscription' ? <ResellerSubscription go={setSection} /> : section === 'store-settings' ? <ResellerStoreSettings reseller={reseller} /> : section === 'landing-pages' ? <LandingPageList isAdmin={false} /> : section === 'reports' ? <ResellerReports reseller={reseller} /> : section === 'fraud-checker' ? <ResellerFraudChecker /> : section === 'api-access' ? <ResellerApiAccess go={setSection} /> : section === 'website-orders' ? <ResellerWebsiteOrders go={setSection} /> : <ResellerAccount reseller={reseller} />;
 
   return <div className="reseller-workspace min-h-screen bg-[#F4F6FB] text-slate-900 md:grid md:grid-cols-[256px_1fr]">
     {sidebarOpen && <Button aria-label="Close navigation" variant="ghost" className="fixed inset-0 z-40 h-auto w-auto rounded-none bg-foreground/30 p-0 hover:bg-foreground/30 md:hidden" onClick={() => setSidebarOpen(false)} />}

@@ -10,7 +10,7 @@ interface Hook { id: string; url: string; active: boolean; consecutive_failures:
 interface Delivery { id: string; event: string; status: string; attempts: number; response_code: number | null; response_excerpt: string | null; created_at: string; subject: string | null; site: string | null }
 interface ApiState {
   premium: boolean; keys: Key[]; webhooks: Hook[]; deliveries: Delivery[]; api_orders: number; api_orders_30d: number;
-  recent_api_orders: { id: string; order_number: string; reseller_external_id: string; status: string; total: number; created_at: string }[];
+  recent_api_orders: { id: string; order_number: string; reseller_external_id: string; source_site?: string | null; external_number?: string | null; status: string; total: number; created_at: string }[];
 }
 
 const STATUS: Record<string, string> = { sent: 'bg-emerald-100 text-emerald-800', pending: 'bg-amber-100 text-amber-800', failed: 'bg-red-100 text-red-800' };
@@ -70,7 +70,7 @@ export default function ApiTab({ id }: { id: string }) {
         <h3 className="mb-3 font-semibold">Orders from their website ({bn(data.api_orders)} total)</h3>
         {data.recent_api_orders.length === 0 ? <p className="text-sm text-muted-foreground">No orders have come through the API yet.</p> : <table className="w-full text-left text-sm">
           <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="py-1.5">Order</th><th scope="col">Their order id</th><th scope="col">Status</th><th scope="col">Total</th><th scope="col">Placed</th></tr></thead>
-          <tbody>{data.recent_api_orders.map((o) => <tr key={o.id} className="border-t"><td className="py-1.5"><Link className="font-medium text-primary hover:underline" to={`/admin/orders/${o.order_number}`}>{o.order_number}</Link></td><td className="font-mono text-xs">{o.reseller_external_id}</td><td>{o.status}</td><td>{taka(o.total)}</td><td>{ago(o.created_at)}</td></tr>)}</tbody>
+          <tbody>{data.recent_api_orders.map((o) => <tr key={o.id} className="border-t"><td className="py-1.5"><Link className="font-medium text-primary hover:underline" to={`/admin/orders/${o.order_number}`}>{o.order_number}</Link></td><td className="text-xs">{o.source_site ? <>{o.source_site} <span className="font-mono">#{o.external_number ?? o.reseller_external_id}</span></> : <span className="font-mono">{o.reseller_external_id}</span>}</td><td>{o.status}</td><td>{taka(o.total)}</td><td>{ago(o.created_at)}</td></tr>)}</tbody>
         </table>}
       </section>
     </div>

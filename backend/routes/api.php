@@ -52,6 +52,7 @@ Route::prefix('reseller/v1')->controller(\App\Http\Controllers\ResellerApiV1Cont
     Route::get('/orders', 'orders');
     Route::post('/orders', 'createOrder');
     Route::post('/orders/preview', 'previewOrder');
+    Route::get('/customers/risk', 'customerRisk');
     Route::get('/orders/{ref}', 'order')->where('ref', '[^/]+');
     Route::post('/orders/{ref}/notes', 'addNote')->where('ref', '[^/]+');
     Route::post('/orders/{ref}/cancel', 'cancelOrder')->where('ref', '[^/]+');

@@ -31,6 +31,7 @@ class AZB_Admin {
 			'AZB',
 			array(
 				'ajax'  => admin_url( 'admin-ajax.php' ),
+				'topup' => 'https://azizbazar.com/reseller?section=wallet',
 				'nonce' => wp_create_nonce( 'azb_admin' ),
 				'i18n'  => array(
 					'importing' => __( 'Importing %1$d of %2$d…', 'azizbazar-reseller-sync' ),
@@ -38,6 +39,8 @@ class AZB_Admin {
 					'syncing'   => __( 'Syncing %1$d of %2$d…', 'azizbazar-reseller-sync' ),
 					'synced'    => __( 'Sync finished.', 'azizbazar-reseller-sync' ),
 					'confirm'   => __( 'Send this order to Aziz Bazar? The delivery charge and packaging are reserved from your prepaid balance.', 'azizbazar-reseller-sync' ),
+					'send'      => __( 'Send to Aziz Bazar', 'azizbazar-reseller-sync' ),
+					'title'     => __( 'Send order #%1$d to Aziz Bazar', 'azizbazar-reseller-sync' ),
 					'none'      => __( 'Select at least one product.', 'azizbazar-reseller-sync' ),
 					'imported'  => __( 'Imported', 'azizbazar-reseller-sync' ),
 				),
@@ -181,6 +184,8 @@ class AZB_Admin {
 			echo '<option value="' . esc_attr( $st ) . '"' . $f( 'auto_status', $st ) . '>' . esc_html( wc_get_order_status_name( $st ) ) . '</option>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 		echo '</select><p><label>' . esc_html__( 'Delivery area:', 'azizbazar-reseller-sync' ) . ' <select name="dhaka_rule"><option value="city"' . $f( 'dhaka_rule', 'city' ) . '>' . esc_html__( 'Inside Dhaka when the town / city contains "Dhaka"', 'azizbazar-reseller-sync' ) . '</option><option value="state"' . $f( 'dhaka_rule', 'state' ) . '>' . esc_html__( 'Inside Dhaka when the district is Dhaka', 'azizbazar-reseller-sync' ) . '</option><option value="always_outside"' . $f( 'dhaka_rule', 'always_outside' ) . '>' . esc_html__( 'Always outside Dhaka', 'azizbazar-reseller-sync' ) . '</option></select></label></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<p><label>' . esc_html__( 'The "Send" button in the orders list:', 'azizbazar-reseller-sync' ) . ' <select name="send_review"><option value="always"' . $f( 'send_review', 'always' ) . '>' . esc_html__( 'Always open the review window first', 'azizbazar-reseller-sync' ) . '</option><option value="problems_only"' . $f( 'send_review', 'problems_only' ) . '>' . esc_html__( 'Send at once when nothing needs a look (one click)', 'azizbazar-reseller-sync' ) . '</option></select></label></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<p><label><input type="checkbox" name="show_tracking" value="1"' . checked( $s['show_tracking'], 'yes', false ) . '> ' . esc_html__( 'Show the courier tracking number to my customer (order page and emails). The courier shows Aziz Bazar as the sender.', 'azizbazar-reseller-sync' ) . '</label></p>';
 		echo '<p><label><input type="checkbox" name="complete_on_delivered" value="1"' . checked( $s['complete_on_delivered'], 'yes', false ) . '> ' . esc_html__( 'Mark the order Completed when Aziz Bazar delivers it', 'azizbazar-reseller-sync' ) . '</label></p>';
 		echo '<p><label><input type="checkbox" name="cancel_on_cancelled" value="1"' . checked( $s['cancel_on_cancelled'], 'yes', false ) . '> ' . esc_html__( 'Mark the order Cancelled when Aziz Bazar cancels it or it is returned', 'azizbazar-reseller-sync' ) . '</label></p></td></tr>';
 		echo '</table>';

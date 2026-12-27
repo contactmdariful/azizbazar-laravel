@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Ban, Bike, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock, Hand, Loader2, MessageSquarePlus, PackageCheck, Phone, Search, Truck, Undo2, Warehouse } from 'lucide-react';
+import { Globe, AlertTriangle, Ban, Bike, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock, Hand, Loader2, MessageSquarePlus, PackageCheck, Phone, Search, Truck, Undo2, Warehouse } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -34,7 +34,8 @@ export interface ROrder {
   customer_name: string; customer_phone: string; customer_address: string; zone: string | null;
   history: { delivered: number; returned: number; orders: number };
   items: { name: string; qty: number; size: string | null; color: string | null; image: string | null }[];
-  money: { customer_pays: number; items: number; delivery: number; cost: number; packaging: number; profit: number; profit_state: string | null; held: number };
+  money: { customer_pays: number; items: number; delivery: number; cost: number; packaging: number; profit: number; profit_state: string | null; held: number; customer_paid?: number; courier_collects?: number; profit_on_delivery?: number };
+  source?: { type: string | null; site: string | null; number: string | null; external_id: string | null };
   next: { bucket: string; text: string; tone: Tone };
   courier: { name: string | null; consignment_id: string | null; tracking_code: string | null; status: string | null; updated_at: string | null; rider_note: string | null };
   return_reason: string | null; notes: Note[]; can_rider_note: boolean;
@@ -77,6 +78,17 @@ const Product = ({ o }: { o: ROrder }) => {
   </div>;
 };
 
+const SOURCE: Record<string, string> = { api: 'Website', shopify: 'Shopify', csv: 'File import', landing: 'Landing page', panel: 'Panel' };
+/** Where the order came from — website orders show the site and the site's own order number. */
+export const SourceChip = ({ o }: { o: ROrder }) => {
+  const t = o.source?.type;
+  if (!t || t === 'panel') return null;
+  const web = t === 'api' || t === 'shopify' || t === 'csv';
+  return <span className={`inline-flex max-w-full items-start gap-1 rounded-xl px-2 py-0.5 text-[11px] font-bold leading-snug ${web ? 'bg-violet-100 text-violet-800' : 'bg-pink-100 text-pink-800'}`} title={o.source?.external_id ?? undefined}>
+    <Globe className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" /><span className="break-all">{SOURCE[t] ?? t}{o.source?.site ? ` · ${o.source.site}` : ''}{o.source?.number ? ` #${o.source.number}` : ''}</span>
+  </span>;
+};
+
 const Money = ({ o }: { o: ROrder }) => {
   const p = profitText(o);
   return <dl className="space-y-0.5 text-[13px]">
@@ -85,8 +97,13 @@ const Money = ({ o }: { o: ROrder }) => {
     <div className="flex justify-between gap-3"><dt className="text-slate-500">Delivery</dt><dd>{tk(o.money.delivery)}</dd></div>
     <div className="flex justify-between gap-3"><dt className="text-slate-500">Your cost</dt><dd>−{tk(o.money.cost)}</dd></div>
     {o.money.packaging > 0 && <div className="flex justify-between gap-3"><dt className="text-slate-500">Packaging</dt><dd>−{tk(o.money.packaging)}</dd></div>}
+    {(o.money.customer_paid ?? 0) > 0 && <>
+      <div className="flex justify-between gap-3"><dt className="text-slate-500">Customer paid you</dt><dd>{tk(o.money.customer_paid ?? 0)}</dd></div>
+      <div className="flex justify-between gap-3"><dt className="text-slate-500">Courier collects</dt><dd className="font-bold">{tk(o.money.courier_collects ?? 0)}</dd></div>
+    </>}
     <div className="mt-1 flex justify-between gap-3 border-t border-dashed pt-1"><dt className="font-bold">Your profit</dt><dd className={`font-extrabold ${p.cls}`}>{p.text}</dd></div>
     <p className="text-right text-[11px] text-slate-500">{p.note}</p>
+    {(o.money.customer_paid ?? 0) > 0 && o.status !== 'cancelled' && <p className="text-right text-[11px] text-slate-500">{tk(o.money.profit_on_delivery ?? 0)} paid to you on delivery — the rest is the advance you already have</p>}
   </dl>;
 };
 
@@ -124,18 +141,19 @@ const ResellerOrders = ({ go }: { go?: Go }) => {
   const [q, setQ] = useState('');
   const [dates, setDates] = useState<DateFilterValue>({ range: 'all', from: '', to: '' });
   const [notesF, setNotesF] = useState('any');
+  const [sourceF, setSourceF] = useState('any');
   const [page, setPage] = useState(1);
   const [noteFor, setNoteFor] = useState<ROrder | null>(null);
   const [target, setTarget] = useState<'team' | 'rider'>('team');
   const [text, setText] = useState('');
 
   useEffect(() => { const t = window.setTimeout(() => setQ(search.trim()), 300); return () => window.clearTimeout(t); }, [search]);
-  useEffect(() => { setPage(1); }, [bucket, q, dates, notesF]);
+  useEffect(() => { setPage(1); }, [bucket, q, dates, notesF, sourceF]);
 
   const r = rangeOf(dates);
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['reseller-orders-v2', bucket, q, r.from, r.to, notesF, page], refetchInterval: 60000, placeholderData: keepPreviousData,
-    queryFn: () => rr<Res>('reseller_orders', { _status: bucket, _search: q, _from: r.from, _to: r.to, _notes: notesF === 'any' ? '' : notesF, _page: page }),
+    queryKey: ['reseller-orders-v2', bucket, q, r.from, r.to, notesF, sourceF, page], refetchInterval: 60000, placeholderData: keepPreviousData,
+    queryFn: () => rr<Res>('reseller_orders', { _status: bucket, _search: q, _from: r.from, _to: r.to, _notes: notesF === 'any' ? '' : notesF, _source: sourceF === 'any' ? '' : sourceF, _page: page }),
   });
   const add = useMutation({
     mutationFn: () => rr<{ sent_to_courier: boolean }>('reseller_order_note_add', { _order_id: noteFor?.id, _note: text.trim(), _for: target }),
@@ -162,9 +180,10 @@ const ResellerOrders = ({ go }: { go?: Go }) => {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" aria-hidden="true" /><Input aria-label="Search orders" className="h-10 rounded-xl bg-white pl-9" placeholder="Search order, customer, phone or tracking" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+        <div className="relative min-w-[220px] flex-1"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" aria-hidden="true" /><Input aria-label="Search orders" className="h-10 rounded-xl bg-white pl-9" placeholder="Search order, your website order #, customer, phone or tracking" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         <ResellerDateFilter value={dates} onChange={setDates} />
         <Select value={notesF} onValueChange={setNotesF}><SelectTrigger aria-label="Notes filter" className="w-[190px] bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="any">All notes</SelectItem><SelectItem value="team">Notes from Aziz Bazar</SelectItem><SelectItem value="mine">Orders with my notes</SelectItem></SelectContent></Select>
+        <Select value={sourceF} onValueChange={setSourceF}><SelectTrigger aria-label="Order source" className="w-[170px] bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="any">All sources</SelectItem><SelectItem value="website">From my website</SelectItem><SelectItem value="panel">Placed in this panel</SelectItem><SelectItem value="landing">Landing pages</SelectItem></SelectContent></Select>
         {isFetching && !isLoading && <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-label="Updating" />}
       </div>
 
@@ -180,7 +199,7 @@ const ResellerOrders = ({ go }: { go?: Go }) => {
             </thead>
             <tbody>
               {rows.map((o) => <tr key={o.id} className="border-t border-[#EEF0F5] align-top">
-                <td className="px-4 py-4 text-[13px]"><p className="font-extrabold">{o.order_number}</p><p className="text-slate-500">{shortDate(o.created_at, true)}</p></td>
+                <td className="px-4 py-4 text-[13px]"><p className="font-extrabold">{o.order_number}</p><p className="text-slate-500">{shortDate(o.created_at, true)}</p><div className="mt-1"><SourceChip o={o} /></div></td>
                 <td className="px-3 py-4"><Product o={o} /></td>
                 <td className="px-3 py-4 text-[13px]">
                   <p className="font-bold">{o.customer_name}</p>
@@ -198,7 +217,7 @@ const ResellerOrders = ({ go }: { go?: Go }) => {
 
         <ul className="space-y-3 lg:hidden">
           {rows.map((o) => <li key={o.id} className="space-y-3 rounded-3xl border border-[#E8EAF0] bg-white p-4">
-            <div className="flex items-start justify-between gap-2"><div><p className="font-extrabold">{o.order_number}</p><p className="text-xs text-slate-500">{shortDate(o.created_at, true)}</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${(TONES[o.next.tone] ?? TONES.slate).chip}`}>{bucketLabel(o)}</span></div>
+            <div className="flex items-start justify-between gap-2"><div><p className="font-extrabold">{o.order_number}</p><p className="text-xs text-slate-500">{shortDate(o.created_at, true)}</p><div className="mt-1"><SourceChip o={o} /></div></div><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${(TONES[o.next.tone] ?? TONES.slate).chip}`}>{bucketLabel(o)}</span></div>
             <Product o={o} />
             <div className="rounded-2xl bg-slate-50 p-3 text-[13px]">
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold">{o.customer_name}</p><a href={`tel:${phone(o.customer_phone)}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-white px-2.5 font-bold text-blue-700"><Phone className="h-3.5 w-3.5" aria-hidden="true" />Call</a></div>

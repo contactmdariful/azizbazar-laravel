@@ -56,10 +56,14 @@ final class Orders
         $couriers = DB::table('couriers')->pluck('name', 'id');
         $out = [];
         foreach ($orders as $o) {
+            $paid = (float) ($o['reseller_customer_paid'] ?? 0);
+            $profitPaid = (float) ($o['reseller_profit'] ?? 0);
+            $profit = $paid > 0 && ($o['courier_source'] ?? '') !== 'reseller' ? $profitPaid + $paid - (float) ($o['reseller_advance_prepaid'] ?? 0) : $profitPaid;
             $out[] = [
                 'id' => $o['id'],
                 'order_number' => $o['order_number'],
                 'external_id' => $o['reseller_external_id'] ?? null,
+                'source' => ['type' => $o['order_source'] ?? null, 'site' => $o['source_site'] ?? null, 'number' => $o['external_number'] ?? null],
                 'status' => $o['status'],
                 'stage' => self::stage($o),
                 'next_step' => self::nextStep($o),
@@ -73,9 +77,12 @@ final class Orders
                     'delivery' => self::n($o['shipping_cost']),
                     'your_cost' => self::n($o['reseller_base_amount'] ?? 0),
                     'packaging' => self::n($o['reseller_packaging_cost'] ?? 0),
-                    'your_profit' => self::n($o['reseller_profit'] ?? 0),
+                    'customer_paid' => self::n($paid),
+                    'courier_collects' => self::n(\App\Functions\Courier::collectAmount($o)),
+                    'your_profit' => self::n($profit),
+                    'paid_to_you_on_delivery' => self::n($profitPaid),
                     'profit_state' => $o['reseller_profit_state'] ?? 'pending',
-                    'prepaid_reserved' => self::n((float) ($o['reseller_delivery_prepaid'] ?? 0) + (float) ($o['reseller_product_prepaid'] ?? 0)),
+                    'prepaid_reserved' => self::n((float) ($o['reseller_delivery_prepaid'] ?? 0) + (float) ($o['reseller_product_prepaid'] ?? 0) + (float) ($o['reseller_advance_prepaid'] ?? 0)),
                 ],
                 'courier' => [
                     'name' => ($o['courier_source'] ?? '') === 'reseller' ? 'Your courier account' : ($couriers[$o['courier_id'] ?? ''] ?? null),

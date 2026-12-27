@@ -88,12 +88,22 @@ final class Courier
         }
     }
 
+    /** Cash the courier must collect from the customer for this order. */
+    public static function collectAmount(array $o): float
+    {
+        $paid = (($o['advance_payment_status'] ?? null) === 'paid' ? (float) ($o['advance_payment_amount'] ?? 0) : 0.0) + (float) ($o['reseller_customer_paid'] ?? 0);
+        return round(max(0.0, (float) ($o['total'] ?? 0) - $paid), 2);
+    }
+
     private static function create(array $b): array
     {
         $code = strtolower((string) ($b['courier_code'] ?? ''));
         $oid = (string) ($b['order_id'] ?? '');
-        $o = DB::table('orders')->where('id', $oid)->where('is_deleted', 0)->first(['notes', 'order_number', 'reseller_id', 'courier_source']);
+        $o = DB::table('orders')->where('id', $oid)->where('is_deleted', 0)->first(['notes', 'order_number', 'reseller_id', 'courier_source', 'total', 'advance_payment_status', 'advance_payment_amount', 'reseller_customer_paid']);
         if (! $o) { return FunctionContext::fail('Order not found', 404); }
+        // The courier collects what the customer still owes: the order total minus an advance paid to Aziz Bazar
+        // (shop checkout) or to the reseller (website orders). Worked out here so every screen books the same amount.
+        $b['amount_to_collect'] = self::collectAmount((array) $o);
         if (! in_array($code, ['pathao', 'steadfast', 'redx'], true)) { return FunctionContext::fail("Unsupported courier: {$b['courier_code']}"); }
         $b['special_instruction'] = CourierStatus::customerNote($o->notes);
         $b['invoice_number'] = $o->order_number ?: $oid;

@@ -1,0 +1,4 @@
+order,customer_name,phone,address,city,sku,product,quantity,line_total,order_total,paid,note
+1001,Customer name,01XXXXXXXXX,"House, road, area",Dhaka,SKU from Aziz Bazar,,2,1400,1460,0,Call before delivery
+1001,,,,,,Second product name (if no SKU),1,300,,,
+1002,Customer name,01XXXXXXXXX,"Village, upazila",Cumilla,SKU from Aziz Bazar,,1,950,1070,1070,Paid by bKash

@@ -33,6 +33,7 @@ class FunctionsController extends Controller
         'low-stock-notification' => \App\Functions\LowStockNotification::class,
         'check-courier-history' => \App\Functions\CheckCourierHistory::class,
         'reseller-fraud-check' => \App\Functions\ResellerFraudCheck::class,
+        'reseller-website-orders' => \App\Functions\ResellerWebsiteOrders::class,
         'order-verification-ai' => \App\Functions\OrderVerificationAi::class,
         'track-order' => \App\Functions\TrackOrder::class,
         'abandoned-checkout' => \App\Functions\AbandonedCheckout::class,

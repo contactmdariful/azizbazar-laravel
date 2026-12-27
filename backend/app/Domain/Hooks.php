@@ -115,6 +115,7 @@ final class Hooks
         self::resellerWalletUpdate($o, $n);
         self::resellerDeliveryPrepaidRefund($o, $n);
         self::resellerProductPrepaidRefund($o, $n);
+        self::resellerAdvancePrepaidRefund($o, $n);
         self::validateLifecycle($n);
     }
 
@@ -233,6 +234,27 @@ final class Hooks
         if (in_array($st, ['cancelled', 'returned'], true) && ! $wasDispatched) {
             self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount], log: self::orderLog('prepaid_refund', $n));
             $n['reseller_product_prepaid_refunded_at'] = Ctx::now();
+        }
+    }
+
+    /**
+     * Website orders where the customer already paid the reseller more than the reseller's profit: the gap was held
+     * from prepaid (reseller_advance_prepaid). If the order is cancelled or returned the courier collected nothing for
+     * Aziz Bazar and the goods come back, so the hold goes back to prepaid (the reseller refunds their customer).
+     * On delivery it stays spent: it is Aziz Bazar's share that the courier did not collect. Fires once.
+     */
+    private static function resellerAdvancePrepaidRefund(array $o, array &$n): void
+    {
+        if (empty($n['reseller_id'])) {
+            return;
+        }
+        $amount = (float) ($o['reseller_advance_prepaid'] ?? 0);
+        if ($amount <= 0 || ! empty($o['reseller_advance_refunded_at'])) {
+            return;
+        }
+        if (in_array($n['status'], ['cancelled', 'returned'], true)) {
+            self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount], log: self::orderLog('prepaid_refund', $n) + ['note' => 'Customer-advance hold given back']);
+            $n['reseller_advance_refunded_at'] = Ctx::now();
         }
     }
 

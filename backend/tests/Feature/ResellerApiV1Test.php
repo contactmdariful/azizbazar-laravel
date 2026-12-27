@@ -395,4 +395,56 @@ class ResellerApiV1Test extends TestCase
         $this->assertSame('confirmed', DB::table('orders')->where('id', $o2['id'])->value('status'));
         $this->assertSame(1, DB::table('order_courier_notes')->where('order_id', $o2['id'])->where('requires_follow_up', 1)->where('note', 'like', 'CANCELLATION REQUESTED%')->count());
     }
+
+    public function test_website_order_total_advance_and_source(): void
+    {
+        // customer_total includes delivery; the customer already paid ৳200 → courier collects the rest, profit less the advance on delivery
+        $body = $this->orderBody(['external_id' => 'shop.example.com#77', 'source_site' => 'https://Shop.Example.com/', 'external_number' => '77', 'customer_total' => 1560, 'customer_paid' => 200]);
+        unset($body['sale_amount']);
+        $p = $this->api('POST', '/orders/preview', $body)->assertOk()->json('data.money');
+        $this->assertEquals([1500, 60, 200, 1360, 490, 290, 0, 70], [$p['items'], $p['delivery'], $p['customer_paid'], $p['courier_collects'], $p['your_profit'], $p['paid_to_you_on_delivery'], $p['advance_reserved'], $p['prepaid_reserved']]);
+        $o = $this->api('POST', '/orders', $body)->assertCreated()->json('data');
+        $this->assertSame(['type' => 'api', 'site' => 'shop.example.com', 'number' => '77'], $o['source']);
+        $this->assertEquals([1360, 490, 290], [$o['money']['courier_collects'], $o['money']['your_profit'], $o['money']['paid_to_you_on_delivery']]);
+        $row = (array) DB::table('orders')->where('id', $o['id'])->first();
+        $this->assertEquals(1360, \App\Functions\Courier::collectAmount($row));
+        $this->assertEquals(290, $row['reseller_profit']);
+        $this->api('GET', '/orders/' . rawurlencode('ext:shop.example.com#77'))->assertOk()->assertJsonPath('data.id', $o['id']);
+
+        // Paid in full online: nothing to collect; the advance beyond the profit is held from prepaid and comes back on cancel
+        DB::table('resellers')->where('id', $this->rid)->update(['prepaid_balance' => 2000]);
+        $full = $this->orderBody(['external_id' => 'shop.example.com#78', 'customer_paid' => 1560]);
+        $q = $this->api('POST', '/orders/preview', $full)->json('data.money');
+        $this->assertEquals([0, 490, 0, 1070, 1140], [$q['courier_collects'], $q['your_profit'], $q['paid_to_you_on_delivery'], $q['advance_reserved'], $q['prepaid_reserved']]);
+        $o2 = $this->api('POST', '/orders', $full)->assertCreated()->json('data');
+        $this->assertEquals(860, DB::table('resellers')->where('id', $this->rid)->value('prepaid_balance'));
+        $this->assertEquals(0, $o2['money']['courier_collects']);
+        $this->assertEquals(490, $o2['money']['your_profit']);
+        $this->api('POST', '/orders/' . $o2['id'] . '/cancel')->assertOk();
+        $this->assertEquals(2000, DB::table('resellers')->where('id', $this->rid)->value('prepaid_balance'));
+
+        // Finance: Aziz Bazar's money on a fully prepaid website order = held advance (cost + packaging + delivery), minus courier
+        $o3 = $this->api('POST', '/orders', $this->orderBody(['external_id' => 'shop.example.com#79', 'customer_paid' => 1560]))->json('data');
+        DB::table('orders')->where('id', $o3['id'])->update(['status' => 'delivered', 'courier_delivery_charge' => 60]);
+        $f = \App\Services\FinanceReport::rows(fn ($qq) => $qq->where('o.id', $o3['id']))[0];
+        $this->assertEquals(1070 - 60, $f['profit']);
+        $this->assertEquals(0, $f['reseller_share']);
+
+        // More than the total can't have been paid
+        DB::table('product_variants')->where('id', $this->vM)->update(['stock' => 20]);
+        $this->api('POST', '/orders', $this->orderBody(['external_id' => 'x-1', 'customer_paid' => 5000]))->assertStatus(422)->assertJsonPath('error.code', 'paid_too_much');
+        $this->api('POST', '/orders/preview', $this->orderBody(['customer_paid' => -1]))->assertStatus(422)->assertJsonPath('error.details.customer_paid', fn ($v) => is_string($v));
+    }
+
+    public function test_customer_risk_counts_only(): void
+    {
+        $this->api('GET', '/customers/risk?phone=123')->assertStatus(422);
+        $this->api('GET', '/customers/risk?phone=01799999999')->assertOk()->assertJsonPath('data.level', 'new')->assertJsonPath('data.aziz_bazar.orders', 0);
+        $o = $this->api('POST', '/orders', $this->orderBody())->json('data');
+        DB::table('orders')->where('id', $o['id'])->update(['status' => 'returned']);
+        $r = $this->api('GET', '/customers/risk?phone=%2B8801712345678')->assertOk()->json('data');
+        $this->assertSame(['orders' => 1, 'delivered' => 0, 'returned' => 1, 'cancelled' => 0], $r['aziz_bazar']);
+        $this->assertSame('medium', $r['level']);
+        $this->assertArrayNotHasKey('customer_name', $r);
+    }
 }

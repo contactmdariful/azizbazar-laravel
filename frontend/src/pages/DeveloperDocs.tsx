@@ -23,13 +23,15 @@ const NAV: { id: string; label: string; sub?: { id: string; label: string }[] }[
   { id: 'ref', label: 'API reference', sub: [
     { id: 'get-me', label: 'GET /me' }, { id: 'get-shipping', label: 'GET /shipping' }, { id: 'get-products', label: 'GET /products' }, { id: 'get-product', label: 'GET /products/{id}' },
     { id: 'get-inventory', label: 'GET /inventory' }, { id: 'get-categories', label: 'GET /categories' }, { id: 'post-orders', label: 'POST /orders' }, { id: 'post-preview', label: 'POST /orders/preview' }, { id: 'get-orders', label: 'GET /orders' },
-    { id: 'get-order', label: 'GET /orders/{ref}' }, { id: 'post-note', label: 'POST /orders/{ref}/notes' }, { id: 'post-cancel', label: 'POST /orders/{ref}/cancel' }, { id: 'export', label: 'GET /export/{format}' },
+    { id: 'get-risk', label: 'GET /customers/risk' }, { id: 'get-order', label: 'GET /orders/{ref}' }, { id: 'post-note', label: 'POST /orders/{ref}/notes' }, { id: 'post-cancel', label: 'POST /orders/{ref}/cancel' }, { id: 'export', label: 'GET /export/{format}' },
   ] },
+  { id: 'send-orders', label: 'Send to Aziz Bazar button' },
   { id: 'money', label: 'How order money works' },
   { id: 'stages', label: 'Order stages' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'wordpress', label: 'WordPress plugin' },
   { id: 'shopify', label: 'Shopify' },
+  { id: 'libraries', label: 'Code libraries' },
   { id: 'changelog', label: 'Changelog' },
 ];
 
@@ -485,11 +487,14 @@ const DeveloperDocs = () => {
           <Endpoint id="post-orders" m="POST" path="/orders" title="Send an order">
             <P>Places an order exactly as the reseller panel does. Aziz Bazar calls the customer to confirm, packs, books the courier and collects cash on delivery.</P>
             <Params title="Body" rows={[
-              ['external_id', 'string', 'Your own order id (max 100). Recommended: a second request with the same value returns the first order instead of creating another.'],
+              ['external_id', 'string', <>Your own order id (max 100), unique per reseller. Use <C>yourdomain#orderid</C> (e.g. <C>myshop.com#1234</C>) so two websites never collide. A second request with the same value returns the first order instead of creating another.</>],
+              ['external_number', 'string', 'Your order number as your customer sees it (shown in the panel).'], ['source_site', 'string', <>Your website domain, e.g. <C>myshop.com</C>.</>],
               ['customer.name', 'string', 'Customer name.', true], ['customer.phone', 'string', <>Bangladeshi mobile <C>01XXXXXXXXX</C> (<C>+880…</C> accepted).</>, true],
               ['customer.address', 'string', 'Full delivery address with area and district.', true], ['shipping_zone', 'string', <><C>inside_dhaka</C> or <C>outside_dhaka</C>.</>, true],
               ['items[].product_id', 'string', 'Product id.', true], ['items[].variant_id', 'string', 'Required when the product has variants.'], ['items[].quantity', 'integer', '1–999.', true],
-              ['sale_amount', 'number', <>What your customer pays for the items, <strong>without</strong> delivery. At least Σ(your_cost × qty) + packaging.</>, true],
+              ['sale_amount', 'number', <>What your customer pays for the items, <strong>without</strong> delivery. At least Σ(your_cost × qty) + packaging. Send this <strong>or</strong> <C>customer_total</C>.</>],
+              ['customer_total', 'number', <>Instead of <C>sale_amount</C>: everything your customer was charged for these items <strong>including</strong> delivery (your website's order total). <C>sale_amount = customer_total − Aziz Bazar delivery</C>, so the courier collects exactly what your customer was told.</>],
+              ['customer_paid', 'number', <>What the customer already paid <strong>you</strong> (advance or online). The courier collects only the rest. Default 0.</>],
               ['notes', 'string', 'Delivery instructions (max 1000).'],
             ]} />
             <Params title="Headers" rows={[['Idempotency-Key', 'string', 'Optional unique string per order attempt (max 120). Safe retries even without external_id.']]} />
@@ -518,6 +523,13 @@ const DeveloperDocs = () => {
             ]} />
           </Endpoint>
 
+          <Endpoint id="get-risk" m="GET" path="/customers/risk" title="Customer delivery record (?phone=01712345678)">
+            <P>Before you send an order, see how this customer's earlier parcels went: delivered and returned parcels across Bangladeshi couriers (when available) and their orders with Aziz Bazar. Counts only — no names or addresses. <C>level</C> is <C>new</C>, <C>low</C>, <C>medium</C> (some returns — call first) or <C>high</C>.</P>
+            <Code lang="json">{`{ "data": { "phone": "01712345678", "level": "low",
+  "aziz_bazar": { "orders": 3, "delivered": 3, "returned": 0, "cancelled": 0 },
+  "couriers": { "total": 12, "delivered": 11, "failed": 1, "success_rate": 92, "rating": "excellent" } } }`}</Code>
+          </Endpoint>
+
           <Endpoint id="get-order" m="GET" path="/orders/{ref}" title="Get one order">
             <P><C>ref</C> can be the order <C>id</C>, the order number (<C>RS-…</C>) or <C>ext:&lt;your external_id&gt;</C>, e.g. <C>/orders/ext:WC-1001</C>.</P>
           </Endpoint>
@@ -542,12 +554,24 @@ const DeveloperDocs = () => {
             <P><C>format</C> = <C>shopify</C> or <C>woocommerce</C>. Returns a CSV (UTF-8) ready for the platform's product importer. <C>pricing</C> = <C>suggested</C> | <C>retail</C> | <C>markup_percent</C> | <C>markup_fixed</C> with <C>value</C> for markups. Prices are never set below cost + packaging.</P>
           </Endpoint>
 
+          <H2 id="send-orders">A “Send to Aziz Bazar” button in your admin</H2>
+          <P>Your customer orders on your website; you confirm with them your own way. For an order you want Aziz Bazar to deliver, put a button next to it in your admin that does this:</P>
+          <ol className="my-3 list-decimal space-y-2 pl-6 text-slate-700">
+            <li>Build the body from your order: <C>external_id = "yourdomain#" + order id</C>, <C>external_number</C>, <C>source_site</C>, the customer, <C>shipping_zone</C>, the Aziz Bazar items (product_id / variant_id from your import), and <C>customer_total</C> = your order total (or <C>sale_amount</C> when the order also has your own products — then Aziz Bazar sends its items as a separate parcel and collects their price plus its delivery charge). If the customer paid online or gave an advance, send it as <C>customer_paid</C>.</li>
+            <li><C>POST /orders/preview</C> and <C>GET /customers/risk</C>: show your staff what the courier collects, your profit, the prepaid hold, any problem (out of stock, price too low, prepaid too low) and the customer's record.</li>
+            <li>On confirm, <C>POST /orders</C> with the same body. Store the returned <C>id</C> and <C>order_number</C> on your order; a retry with the same <C>external_id</C> never creates a second order.</li>
+            <li>Keep the status in sync with <a className="font-semibold text-blue-700 hover:underline" href="#webhooks">webhooks</a> (<C>order.updated</C>) or by polling <C>GET /orders?updated_since=…</C>. If your customer cancels, call <C>POST /orders/{'{ref}'}/cancel</C>.</li>
+          </ol>
+          <Note>No code needed: WordPress/WooCommerce resellers get this button from our plugin; Shopify resellers connect their store in the reseller panel → <strong>Website orders</strong>; any other website can upload an order CSV there.</Note>
+
           <H2 id="money">How order money works</H2>
           <P>Example: you sell 2 shirts (your_cost 500 each) for 1,500, delivery inside Dhaka 60, packaging 10.</P>
           <div className="my-4 overflow-x-auto"><table className="w-full min-w-[420px] text-sm"><tbody>
             {[['Customer pays the courier', '1,500 + 60 = 1,560'], ['Your cost', '2 × 500 = 1,000'], ['Packaging', '10'], ['Your profit', '1,500 − 1,000 − 10 = 490'], ['Reserved from prepaid when ordering', '60 + 10 = 70 (returned if cancelled before pickup)']].map(([a, b]) =>
               <tr key={a} className="border-b border-slate-100"><th scope="row" className="py-2 pr-4 text-left font-semibold text-slate-700">{a}</th><td className="py-2 font-mono text-slate-900">{b}</td></tr>)}
           </tbody></table></div>
+          <H3>When the customer already paid you</H3>
+          <P>Same order, the customer paid you 500 by bKash (<C>customer_paid: 500</C>): the courier collects 1,560 − 500 = <strong>1,060</strong>. Your profit is still 490, but you already hold 500, so on delivery Aziz Bazar credits 490 − 500 = 0 to you, and the extra 10 is held from prepaid with the delivery reservation (60 + 10 + 10 = 80). If the order is cancelled or returned the 10 comes back to prepaid — you refund your customer. Paid in full online (<C>customer_paid: 1560</C>): the courier collects 0 and 1,560 − 490 = 1,070 is held from prepaid on top of the usual 70 (it covers your cost, packaging and delivery that the courier no longer collects).</P>
           <P>Profit is <C>pending</C> until the customer receives the parcel, then becomes withdrawable (<C>credited</C>). If the order is returned, the profit is <C>void</C>. Resellers shipping with their own courier account reserve the full product cost instead. Top up prepaid in the reseller panel.</P>
 
           <H2 id="stages">Order stages</H2>
@@ -618,15 +642,26 @@ X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
             <li>Stock, prices, new products and removed products update <strong>instantly</strong> by webhook (HTTPS sites), with a scheduled full sync as a safety net. New Aziz Bazar products are added automatically (or as drafts, or not at all — your choice). Products we stop offering are set to draft and published again if they come back.</li>
             <li>A live stock check in the cart and at checkout stops customers from ordering what Aziz Bazar has just sold out.</li>
             <li>Cancel a WooCommerce order that was sent and it is cancelled here too (or a cancellation request goes to the team if it was already confirmed).</li>
-            <li>Orders: open a WooCommerce order and press <strong>Send to Aziz Bazar</strong>, or turn on automatic sending for Processing orders. The Aziz Bazar order number, status and tracking code appear on the order, and delivered orders are marked Completed.</li>
+            <li>Orders: a <strong>Send</strong> button in the Aziz Bazar column of WooCommerce → Orders (and on each order), plus a bulk <strong>Send to Aziz Bazar</strong> action. A review window shows the products, the customer's delivery record, what the courier collects, your profit and the prepaid hold, with every problem and its fix, before anything is sent — or choose one-click sending when nothing needs a look. Online / advance payments are taken off what the courier collects; products you created yourself can be linked to an Aziz Bazar product once, right from the order; orders changed after sending are flagged; cancelled orders can be sent again. Or turn on automatic sending for Processing orders.</li>
+            <li>The Aziz Bazar order number, status and tracking code appear on the order (optionally also for your customer), and delivered orders are marked Completed.</li>
+            <li>Updates itself: WordPress shows <strong>Update available</strong> as soon as we publish a new version.</li>
           </ol>
           <P>Requirements: WordPress 6.0+, WooCommerce 7.0+, PHP 7.4+, HTTPS. Compatible with WooCommerce High-Performance Order Storage.</P>
 
           <H2 id="shopify">Shopify</H2>
-          <P>Download the Shopify file from the reseller panel (or <C>GET /export/shopify</C>) and import it in Shopify admin → <strong>Products → Import</strong>. Titles, descriptions, photos, sizes/colours, stock and your chosen prices are filled in. To send Shopify orders automatically and keep stock in sync, a developer can connect Shopify webhooks/Admin API to the endpoints above (<C>POST /orders</C> on order creation, <C>/inventory</C> on a schedule).</P>
+          <P><strong>Products:</strong> download the Shopify file from the reseller panel (or <C>GET /export/shopify</C>) and import it in Shopify admin → <strong>Products → Import</strong>. Titles, descriptions, photos, sizes/colours, stock and your chosen prices are filled in, with our SKUs.</P>
+          <P><strong>Orders:</strong> reseller panel → <strong>Website orders</strong> → connect your store with a custom-app token that can only read orders (Shopify admin → Settings → Apps and sales channels → Develop apps → create an app → Admin API scope <C>read_orders</C> → Install → copy the <C>shpat_…</C> token). Your open, unfulfilled orders then appear in the panel, matched to our products by SKU, each with <strong>Review &amp; send</strong>. Without connecting, you can upload Shopify's order export CSV on the same page.</P>
+
+          <H2 id="libraries">Code libraries</H2>
+          <P>Single-file clients with retries, idempotency and webhook signature checks — copy them into your project:</P>
+          <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li><a className="font-semibold text-blue-700 hover:underline" href="/downloads/azizbazar-api-php.zip" download>azizbazar-api-php.zip</a> (azizbazar-api.php) — PHP 7.4+ (cURL). <C>{"$az = new AzizBazarApi('rsk_…'); $az->previewOrder($body); $az->sendOrder($body);"}</C></li>
+            <li><a className="font-semibold text-blue-700 hover:underline" href="/downloads/azizbazar-api.mjs" download>azizbazar-api.mjs</a> — Node.js 18+ (fetch). <C>const az = new AzizBazarApi(process.env.AZB_KEY); await az.sendOrder(body);</C></li>
+          </ul>
 
           <H2 id="changelog">Changelog</H2>
           <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li><strong>v1.3 — 28 Dec 2026:</strong> “Send to Aziz Bazar” from your own admin: <C>customer_total</C> (courier collects what your website charged), <C>customer_paid</C> (advance / online payment taken off), <C>source_site</C> and <C>external_number</C>, <C>GET /customers/risk</C>; orders show <C>source</C>, <C>courier_collects</C> and <C>paid_to_you_on_delivery</C>. WordPress plugin 1.3 (Send button in the orders list, bulk send, review window, automatic updates). Shopify store connection and order CSV upload in the reseller panel. PHP and Node.js libraries.</li>
             <li><strong>v1.2 — 28 Dec 2026:</strong> up to 5 named API keys and 5 webhooks per reseller (one per website), <C>POST /orders/preview</C>, <C>POST /orders/{'{ref}'}/cancel</C>, <C>GET /webhooks</C>, <C>DELETE /webhook</C>, daily usage per key in the panel. WordPress plugin 1.2 (cancelling a WooCommerce order cancels it here; the plugin manages only its own webhook).</li>
             <li><strong>v1.1 — 28 Dec 2026:</strong> product webhooks (<C>inventory.updated</C>, <C>product.created</C>, <C>product.updated</C>, <C>product.removed</C>); webhook payloads always carry the current state; <C>updated_since</C> now also covers stock changes and removed products. WordPress plugin 1.1.</li>
             <li><strong>v1.0 — 28 Dec 2026:</strong> products, inventory, categories, shipping, orders (idempotent), order notes, webhooks, Shopify/WooCommerce export, OpenAPI spec. The older <C>/api/reseller-products/v1</C> endpoint keeps working.</li>

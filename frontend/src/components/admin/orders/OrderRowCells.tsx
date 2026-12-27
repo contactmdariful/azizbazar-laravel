@@ -81,6 +81,7 @@ export interface CustomerCellProps {
   order: {
     status: string; customer_name: string; customer_phone: string; customer_address?: string | null; shipping_zone: string;
     reseller_id?: string | null; reseller_business_name?: string | null; reseller_phone?: string | null; reseller_profit?: number | string | null;
+    order_source?: string | null; source_site?: string | null; external_number?: string | null; reseller_customer_paid?: number | string | null; total?: number | string | null;
     courier_source?: string | null; customer_history?: CustomerCounts | null;
   };
   rating?: RatingRow;
@@ -126,6 +127,12 @@ export function ResellerInfo({ order }: { order: CustomerCellProps['order'] }) {
       <p className="flex items-start gap-1 font-medium"><Store className="mt-0.5 h-3 w-3 shrink-0" /><span className="break-words">রিসেলার{order.reseller_business_name ? `: ${order.reseller_business_name}` : ''}</span></p>
       {order.reseller_phone && <PhoneLink phone={order.reseller_phone} />}
       {Number(order.reseller_profit) > 0 && <p>রিসেলার প্রফিট: {formatMoneyTk(Number(order.reseller_profit))}</p>}
+      {['api', 'shopify', 'csv'].includes(order.order_source ?? '') && (
+        <p className="font-medium text-violet-800 dark:text-violet-300">{order.order_source === 'shopify' ? 'Shopify' : order.order_source === 'csv' ? 'File import' : 'Website'}{order.source_site ? ` · ${order.source_site}` : ''}{order.external_number ? ` #${order.external_number}` : ''}</p>
+      )}
+      {Number(order.reseller_customer_paid) > 0 && (
+        <p className="font-medium text-emerald-800 dark:text-emerald-300">কাস্টমার রিসেলারকে দিয়েছে {formatMoneyTk(Number(order.reseller_customer_paid))} · কুরিয়ার নেবে {formatMoneyTk(Math.max(0, Number(order.total || 0) - Number(order.reseller_customer_paid)))}</p>
+      )}
       {order.courier_source === 'reseller' && (
         <p className="font-medium text-amber-700 dark:text-amber-400" title="This order ships under the reseller's own courier account, not Aziz Bazar's — do not create an Aziz Bazar consignment for it.">White-label courier</p>
       )}

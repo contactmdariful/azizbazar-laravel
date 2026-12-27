@@ -19,6 +19,14 @@ interface Overview {
 }
 
 export const PLUGIN_URL = '/downloads/azizbazar-reseller-sync.zip';
+export const PLUGIN_MANIFEST = '/downloads/azizbazar-reseller-sync.json';
+type PluginInfo = { version: string; changelog: { version: string; changes: string[] }[] };
+
+/** Latest WordPress plugin version and what changed (the same file installed plugins check for updates). */
+export const usePluginInfo = () => useQuery({
+  queryKey: ['wp-plugin-manifest'], staleTime: 10 * 60 * 1000, meta: { autoRefresh: false },
+  queryFn: async (): Promise<PluginInfo | null> => { const r = await fetch(PLUGIN_MANIFEST, { cache: 'no-cache' }); return r.ok ? r.json() : null; },
+});
 export const DOCS_URL = '/developers';
 
 const copy = (text: string, what = 'Copied') => { void navigator.clipboard?.writeText(text); toast.success(what); };
@@ -38,6 +46,7 @@ const STATUS_CHIP: Record<Delivery['status'], string> = { sent: 'bg-emerald-100 
 /** Reseller panel → API & integrations: key, website connection options, CSV files, webhook. */
 const ResellerApiAccess = ({ go }: { go?: Go }) => {
   const qc = useQueryClient();
+  const { data: plugin } = usePluginInfo();
   const { data: ov, isLoading } = useQuery({ queryKey: ['reseller-api-overview'], queryFn: () => rr<Overview>('reseller_api_overview'), refetchInterval: 30000 });
   const [newKey, setNewKey] = useState<string | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -111,30 +120,38 @@ const ResellerApiAccess = ({ go }: { go?: Go }) => {
         <h3 id="ways-h" className="text-lg font-extrabold">Connect your website</h3>
         <div className="grid gap-3 md:grid-cols-3">
           <Card className="flex flex-col gap-3 p-5">
-            <div className="flex items-center gap-2.5"><IconTile icon={Plug} tone="blue" /><div><p className="font-bold">WordPress / WooCommerce</p><p className="text-xs text-slate-500">Plugin · import, sync, orders</p></div></div>
+            <div className="flex items-center gap-2.5"><IconTile icon={Plug} tone="blue" /><div><p className="font-bold">WordPress / WooCommerce</p><p className="text-xs text-slate-500">Plugin{plugin?.version ? ` v${plugin.version}` : ''} · import, sync, one-click order sending</p></div></div>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
               <li>Download the plugin and upload it in WordPress → Plugins → Add New → Upload.</li>
               <li>Open WooCommerce → Aziz Bazar, paste your API key.</li>
               <li>Pick products (or all) and press Import. Stock and prices then stay in sync.</li>
+              <li>Orders get a <strong>Send</strong> button in WooCommerce → Orders.</li>
             </ol>
-            <Button asChild disabled={locked} className="mt-auto rounded-xl bg-blue-600 font-bold hover:bg-blue-700"><a href={locked ? undefined : PLUGIN_URL} download aria-disabled={locked}><Download className="mr-2 h-4 w-4" />Download plugin</a></Button>
+            <p className="text-xs text-slate-500">Already installed? WordPress shows “Update available” for new versions — no need to download again.</p>
+            <Button asChild disabled={locked} className="mt-auto rounded-xl bg-blue-600 font-bold hover:bg-blue-700"><a href={locked ? undefined : PLUGIN_URL} download aria-disabled={locked}><Download className="mr-2 h-4 w-4" />Download plugin{plugin?.version ? ` ${plugin.version}` : ''}</a></Button>
           </Card>
           <Card className="flex flex-col gap-3 p-5">
             <div className="flex items-center gap-2.5"><IconTile icon={ShoppingBag} tone="green" /><div><p className="font-bold">Shopify</p><p className="text-xs text-slate-500">Import file · all products at once</p></div></div>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
               <li>Choose Shopify below and download the file.</li>
               <li>In Shopify admin: Products → Import → choose the file.</li>
-              <li>Developers can keep stock and orders in sync with the API.</li>
+              <li>Send Shopify orders from <button type="button" className="font-semibold text-blue-700 hover:underline" onClick={() => go?.('website-orders')}>Website orders</button> (connect your store once).</li>
             </ol>
             <Button variant="outline" disabled={locked} className="mt-auto rounded-xl bg-white font-bold" onClick={() => { setFmt('shopify'); document.getElementById('csv-h')?.scrollIntoView({ behavior: 'smooth' }); }}><FileSpreadsheet className="mr-2 h-4 w-4" />Get Shopify file</Button>
           </Card>
           <Card className="flex flex-col gap-3 p-5">
             <div className="flex items-center gap-2.5"><IconTile icon={Code2} tone="orange" /><div><p className="font-bold">Custom website / app</p><p className="text-xs text-slate-500">REST API · JSON · webhooks</p></div></div>
-            <p className="text-sm text-slate-600">Give your developer the API key and the documentation. Products, stock, prices, orders and order updates are all available.</p>
+            <p className="text-sm text-slate-600">Give your developer the API key and the documentation. Products, stock, prices, orders and order updates are all available, with ready-made <a className="font-semibold text-blue-700 hover:underline" href="/downloads/azizbazar-api-php.zip" download>PHP</a> and <a className="font-semibold text-blue-700 hover:underline" href="/downloads/azizbazar-api.mjs" download>Node.js</a> libraries.</p>
             <Button asChild variant="outline" className="mt-auto rounded-xl bg-white font-bold"><a href={DOCS_URL} target="_blank" rel="noreferrer"><BookOpen className="mr-2 h-4 w-4" />Open documentation</a></Button>
           </Card>
         </div>
       </section>
+
+      {plugin?.changelog?.length ? <details className="rounded-2xl border border-[#E8EAF0] bg-white p-4 text-sm">
+        <summary className="cursor-pointer font-bold">What's new in the WordPress plugin {plugin.changelog[0].version}</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-600">{plugin.changelog[0].changes.map((c) => <li key={c}>{c}</li>)}</ul>
+        <a className="mt-2 inline-block font-semibold text-blue-700 hover:underline" href={`${DOCS_URL}#changelog`} target="_blank" rel="noreferrer">Full changelog</a>
+      </details> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-4 p-5">

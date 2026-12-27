@@ -120,6 +120,44 @@ final class Catalog
             ])->values()->all())->all();
     }
 
+    /**
+     * Find reseller products by the SKUs our exports use (product SKU, and SKU-suffix per size/colour) or by exact name,
+     * to match order lines from Shopify / CSV files. @return array{sku: array<string,array>, name: array<string,array>}
+     */
+    public static function matchIndex(): array
+    {
+        $rows = self::base()->get(['p.id', 'p.sku', 'p.name_en', 'prp.reseller_price']);
+        $vars = self::variants($rows->pluck('id')->all());
+        $sku = []; $name = [];
+        foreach ($rows as $p) {
+            $base = $p->sku ?: 'AZB-' . strtoupper(substr(str_replace('-', '', $p->id), 0, 8));
+            $vs = $vars[$p->id] ?? [];
+            $one = count($vs) === 1 ? $vs[0]['id'] : null;
+            $entry = ['product_id' => $p->id, 'variant_id' => $one, 'name' => $p->name_en, 'cost' => (float) $p->reseller_price, 'needs_variant' => count($vs) > 1];
+            $sku[strtoupper($base)] = $entry;
+            $name[mb_strtolower(trim($p->name_en))] = $entry;
+            foreach ($vs as $v) {
+                $vsku = strtoupper($base . ($v['sku_suffix'] ? '-' . $v['sku_suffix'] : '-' . strtoupper(substr(str_replace('-', '', $v['id']), 0, 6))));
+                $sku[$vsku] = ['product_id' => $p->id, 'variant_id' => $v['id'], 'name' => $p->name_en . ($v['size'] || $v['color'] ? ' — ' . implode(' / ', array_filter([$v['size'], $v['color']])) : ''), 'cost' => (float) $p->reseller_price, 'needs_variant' => false];
+            }
+        }
+        return ['sku' => $sku, 'name' => $name];
+    }
+
+    /** One order line matched to a reseller product (SKU first, then exact product name). */
+    public static function matchLine(array $idx, ?string $sku, ?string $name): ?array
+    {
+        $s = strtoupper(trim((string) $sku));
+        if ($s !== '' && isset($idx['sku'][$s])) { return $idx['sku'][$s]; }
+        $n = mb_strtolower(trim((string) $name));
+        if ($n !== '') {
+            if (isset($idx['name'][$n])) { return $idx['name'][$n]; }
+            $cut = preg_replace('/\s+[-–—]\s+[^-–—]+$/u', '', $n); // "Shirt - M / Red" → "shirt"
+            if ($cut !== $n && isset($idx['name'][$cut])) { return $idx['name'][$cut]; }
+        }
+        return null;
+    }
+
     /** Columns needed by present(). */
     public static function columns(): array
     {
