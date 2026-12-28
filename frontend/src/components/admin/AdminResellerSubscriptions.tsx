@@ -72,7 +72,7 @@ const AdminResellerSubscriptions = () => {
   const assign = useMutation({
     mutationFn: async () => call({ action: 'admin_assign', reseller_id: resellerId, plan_id: planId }),
     onSuccess: () => {
-      toast.success('সাবস্ক্রিপশন দেওয়া হয়েছে');
+      toast.success('Subscription assigned');
       setAssignOpen(false); setResellerId(''); setPlanId('');
       qc.invalidateQueries({ queryKey: ['admin-reseller-subscriptions'] });
     },
@@ -81,13 +81,13 @@ const AdminResellerSubscriptions = () => {
 
   const cancelAutoRenew = useMutation({
     mutationFn: async (id: string) => call({ action: 'admin_cancel', subscription_id: id }),
-    onSuccess: () => { toast.success('অটো-রিনিউ বন্ধ করা হয়েছে'); qc.invalidateQueries({ queryKey: ['admin-reseller-subscriptions'] }); },
+    onSuccess: () => { toast.success('Auto-renew turned off'); qc.invalidateQueries({ queryKey: ['admin-reseller-subscriptions'] }); },
     onError: (e: any) => toast.error(e.message),
   });
 
   const remove = useMutation({
     mutationFn: async (id: string) => call({ action: 'admin_delete', subscription_id: id }),
-    onSuccess: () => { toast.success('ডিলিট হয়েছে'); setDeleting(null); qc.invalidateQueries({ queryKey: ['admin-reseller-subscriptions'] }); },
+    onSuccess: () => { toast.success('Deleted'); setDeleting(null); qc.invalidateQueries({ queryKey: ['admin-reseller-subscriptions'] }); },
     onError: (e: any) => { toast.error(e.message); setDeleting(null); },
   });
 
@@ -95,31 +95,31 @@ const AdminResellerSubscriptions = () => {
     <div className="space-y-4">
       <div className="flex justify-end">
         <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
-          <DialogTrigger asChild><Button><UserPlus className="mr-2 h-4 w-4" />রিসেলারকে সাবস্ক্রিপশন দিন</Button></DialogTrigger>
+          <DialogTrigger asChild><Button><UserPlus className="mr-2 h-4 w-4" />Give a reseller a subscription</Button></DialogTrigger>
           <DialogContent className="sm:max-w-md">
-            <DialogHeader><DialogTitle>ম্যানুয়ালি সাবস্ক্রিপশন দিন</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>Assign a subscription manually</DialogTitle></DialogHeader>
             <div className="space-y-3">
               <div>
-                <Label>রিসেলার</Label>
+                <Label>Reseller</Label>
                 <Select value={resellerId} onValueChange={setResellerId}>
-                  <SelectTrigger><SelectValue placeholder="রিসেলার বেছে নিন" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="Choose a reseller" /></SelectTrigger>
                   <SelectContent>
                     {resellers.map((r) => <SelectItem key={r.id} value={r.id}>{r.full_name} — {r.business_name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label>প্ল্যান</Label>
+                <Label>Plan</Label>
                 <Select value={planId} onValueChange={setPlanId}>
-                  <SelectTrigger><SelectValue placeholder="প্ল্যান বেছে নিন" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="Choose a plan" /></SelectTrigger>
                   <SelectContent>
                     {premiumPlans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} — ৳{Number(p.price).toFixed(0)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-xs text-muted-foreground">এই রিসেলার আগে এই প্ল্যানে থাকলে তার আগের (লক করা) মূল্যই প্রযোজ্য হবে; নতুন হলে বর্তমান তালিকা-মূল্য প্রযোজ্য হবে। কোনো পেমেন্ট গেটওয়ে চার্জ হবে না।</p>
+              <p className="text-xs text-muted-foreground">If this reseller was on this plan before, their earlier (locked) price applies; otherwise the current list price applies. No payment gateway is charged.</p>
               <Button className="w-full" disabled={!resellerId || !planId || assign.isPending} onClick={() => assign.mutate()}>
-                {assign.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}নিশ্চিত করুন
+                {assign.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm
               </Button>
             </div>
           </DialogContent>
@@ -127,10 +127,10 @@ const AdminResellerSubscriptions = () => {
       </div>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">রিসেলার সাবস্ক্রিপশনসমূহ</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">Reseller subscriptions</CardTitle></CardHeader>
         <CardContent className="space-y-2">
           {isLoading && <Loader2 className="h-5 w-5 animate-spin" />}
-          {!isLoading && rows.length === 0 && <p className="text-sm text-muted-foreground">এখনো কোনো সাবস্ক্রিপশন নেই।</p>}
+          {!isLoading && rows.length === 0 && <p className="text-sm text-muted-foreground">No subscriptions yet.</p>}
           {rows.map((s) => {
             const locked = s.price !== null && s.price !== undefined ? Number(s.price) : Number(s.plan_live_price);
             const livePrice = Number(s.plan_live_price);
@@ -141,18 +141,18 @@ const AdminResellerSubscriptions = () => {
                     <p className="font-semibold">{s.full_name}</p>
                     <span className="text-sm text-muted-foreground">({s.business_name})</span>
                     <Badge variant={s.status === 'active' ? 'default' : 'secondary'} className="capitalize">{s.status}</Badge>
-                    {s.gateway === 'manual' && <Badge variant="outline">ম্যানুয়ালি দেওয়া</Badge>}
+                    {s.gateway === 'manual' && <Badge variant="outline">Assigned manually</Badge>}
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {s.plan_name} · ৳{locked.toFixed(0)}{locked < livePrice ? ` (লক করা, বর্তমান তালিকা-মূল্য ৳${livePrice.toFixed(0)})` : ''}
-                    {s.current_period_end ? ` · মেয়াদ শেষ: ${new Date(s.current_period_end).toLocaleDateString()}` : ''}
-                    {' · '}{s.auto_renew ? 'অটো-রিনিউ চালু' : 'অটো-রিনিউ বন্ধ'}
+                    {s.plan_name} · ৳{locked.toFixed(0)}{locked < livePrice ? ` (locked, current list price ৳${livePrice.toFixed(0)})` : ''}
+                    {s.current_period_end ? ` · Expires: ${new Date(s.current_period_end).toLocaleDateString()}` : ''}
+                    {' · '}{s.auto_renew ? 'Auto-renew on' : 'Auto-renew off'}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   {s.status === 'active' && s.auto_renew ? (
                     <Button size="sm" variant="outline" disabled={cancelAutoRenew.isPending} onClick={() => cancelAutoRenew.mutate(s.id)}>
-                      <Ban className="mr-2 h-4 w-4" />অটো-রিনিউ বন্ধ করুন
+                      <Ban className="mr-2 h-4 w-4" />Turn off auto-renew
                     </Button>
                   ) : null}
                   {s.status !== 'active' && (
@@ -168,12 +168,12 @@ const AdminResellerSubscriptions = () => {
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{deleting?.full_name}-এর এই সাবস্ক্রিপশন রেকর্ড ডিলিট করবেন?</AlertDialogTitle>
-            <AlertDialogDescription>এটি শুধু ইতিহাসের একটি রেকর্ড মুছে ফেলবে (এটি এখন সক্রিয় নয়)। সক্রিয় সাবস্ক্রিপশন কখনোই ডিলিট করা যায় না।</AlertDialogDescription>
+            <AlertDialogTitle>{deleting?.full_name}: delete this subscription record?</AlertDialogTitle>
+            <AlertDialogDescription>This only removes a history record (it is not active now). An active subscription can never be deleted.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); if (deleting) remove.mutate(deleting.id); }}>ডিলিট করুন</AlertDialogAction>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); if (deleting) remove.mutate(deleting.id); }}>Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

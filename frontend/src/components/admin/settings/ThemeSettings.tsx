@@ -37,7 +37,7 @@ interface ThemePreset {
 const themePresets: ThemePreset[] = [
   {
     name: 'Modern Pink',
-    nameBn: 'মডার্ন পিঙ্ক',
+    nameBn: 'Modern Pink',
     description: 'Clean and vibrant pink theme',
     theme: {
       primary: '340 75% 55%',
@@ -55,7 +55,7 @@ const themePresets: ThemePreset[] = [
   },
   {
     name: 'Ocean Blue',
-    nameBn: 'অশান ব্লু',
+    nameBn: 'Ocean Blue',
     description: 'Calm and professional blue',
     theme: {
       primary: '210 90% 50%',
@@ -73,7 +73,7 @@ const themePresets: ThemePreset[] = [
   },
   {
     name: 'Forest Green',
-    nameBn: 'ফরেস্ট গ্রিন',
+    nameBn: 'Forest Green',
     description: 'Natural and earthy green',
     theme: {
       primary: '142 70% 35%',
@@ -91,7 +91,7 @@ const themePresets: ThemePreset[] = [
   },
   {
     name: 'Royal Purple',
-    nameBn: 'রয়্যাল পার্পল',
+    nameBn: 'Royal Purple',
     description: 'Elegant purple luxury',
     theme: {
       primary: '270 70% 50%',
@@ -109,7 +109,7 @@ const themePresets: ThemePreset[] = [
   },
   {
     name: 'Sunset Orange',
-    nameBn: 'সানসেট অরেঞ্জ',
+    nameBn: 'Sunset Orange',
     description: 'Warm and energetic orange',
     theme: {
       primary: '25 95% 53%',
@@ -127,7 +127,7 @@ const themePresets: ThemePreset[] = [
   },
   {
     name: 'Playful Rainbow',
-    nameBn: 'প্লেফুল রেইনবো',
+    nameBn: 'Playful Rainbow',
     description: 'Fun and colorful for kids',
     theme: {
       primary: '320 80% 55%',
@@ -145,7 +145,7 @@ const themePresets: ThemePreset[] = [
   },
   {
     name: 'Dark Elegance',
-    nameBn: 'ডার্ক এলিগেন্স',
+    nameBn: 'Dark Elegance',
     description: 'Sophisticated dark mode',
     theme: {
       primary: '340 75% 60%',
@@ -163,7 +163,7 @@ const themePresets: ThemePreset[] = [
   },
   {
     name: 'Midnight Blue',
-    nameBn: 'মিডনাইট ব্লু',
+    nameBn: 'Midnight Blue',
     description: 'Deep blue dark theme',
     theme: {
       primary: '210 100% 60%',
@@ -492,13 +492,13 @@ const ThemeSettings = () => {
               className="text-xl font-semibold"
               style={{ fontFamily: `'${theme.headingFont}', sans-serif` }}
             >
-              হেডিং প্রিভিউ - Heading Preview
+              Heading Preview
             </p>
             <p 
               className="text-sm"
               style={{ fontFamily: `'${theme.fontFamily}', sans-serif` }}
             >
-              এটি বডি টেক্সট প্রিভিউ। This is body text preview. The quick brown fox jumps over the lazy dog.
+              This is a body text preview. The quick brown fox jumps over the lazy dog.
             </p>
           </div>
         </div>

@@ -120,7 +120,7 @@ export function AiAssistant({ content, selected, onApply }: { content: PageConte
   const lines = result ? describeOps(content, result.ops) : [];
   return (
     <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">Tell the assistant what to change, for example “মোবাইলে হেডিং ছোট করো” or “অফার সেকশনটা উপরে নাও”. You review its edits before they are applied.</p>
+      <p className="text-xs text-muted-foreground">Tell the assistant what to change, for example “make the heading smaller on mobile” or “move the offer section up”. You review its edits before they are applied.</p>
       <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="What should change?" className="text-sm" />
       <Button size="sm" className="w-full" disabled={!text.trim() || ask.isPending} onClick={() => { setResult(null); ask.mutate(); }}>{ask.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1 h-4 w-4" />}Ask the assistant</Button>
       {result && (
@@ -149,7 +149,7 @@ export function AiRewrite({ text, onText }: { text: string; onText: (v: string) 
   return (
     <div className="mx-3 mt-2 space-y-1.5 rounded-lg border border-primary/30 bg-primary/5 p-2">
       <p className="flex items-center gap-1 text-xs font-semibold"><Sparkles className="h-3.5 w-3.5" />Rewrite with AI</p>
-      <div className="flex flex-wrap gap-1">{['আরও আকর্ষণীয় করো', 'ছোট করো', 'আরও সহজ ভাষায়'].map((c) => <button key={c} type="button" disabled={run.isPending} onClick={() => go(c)} className="rounded-full border bg-background px-2 py-0.5 text-[11px] hover:border-primary">{c}</button>)}</div>
+      <div className="flex flex-wrap gap-1">{[['More attractive', 'আরও আকর্ষণীয় করো'], ['Shorter', 'ছোট করো'], ['Simpler language', 'আরও সহজ ভাষায়']].map(([label, c]) => <button key={c} type="button" disabled={run.isPending} onClick={() => go(c)} className="rounded-full border bg-background px-2 py-0.5 text-[11px] hover:border-primary">{label}</button>)}</div>
       <div className="flex gap-1"><Input value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Or say what you want" className="h-7 text-xs" onKeyDown={(e) => e.key === 'Enter' && go(instr)} /><Button size="sm" className="h-7" disabled={run.isPending || !instr.trim()} onClick={() => go(instr)}>{run.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Go'}</Button></div>
     </div>
   );

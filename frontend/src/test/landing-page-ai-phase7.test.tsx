@@ -93,7 +93,7 @@ describe('AbTestDialog -- AI-suggested variant', () => {
     const onSaved = vi.fn();
     render(<AbTestDialog row={row} otherPages={[]} onClose={vi.fn()} onSaved={onSaved} />);
 
-    fireEvent.click(await screen.findByText('AI দিয়ে নতুন ভ্যারিয়েন্ট বানাও (ভিন্ন হেডলাইন)'));
+    fireEvent.click(await screen.findByText('Create a new variant with AI (different headline)'));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
 
@@ -116,6 +116,6 @@ describe('AbTestDialog -- AI-suggested variant', () => {
   it('does not offer the AI-variant button once an A/B test already exists for the page', async () => {
     const rowWithTest = { ...row, ab_test: { id: 'ab1', split_percent: 50, status: 'running', page_b: { id: 'pb', title: 'B', slug: 'b' }, a: {}, b: {} } };
     render(<AbTestDialog row={rowWithTest} otherPages={[]} onClose={vi.fn()} onSaved={vi.fn()} />);
-    expect(screen.queryByText('AI দিয়ে নতুন ভ্যারিয়েন্ট বানাও (ভিন্ন হেডলাইন)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Create a new variant with AI (different headline)')).not.toBeInTheDocument();
   });
 });

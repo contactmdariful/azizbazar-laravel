@@ -167,11 +167,11 @@ const Customers = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-customers'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
-      toast.success('কাস্টমার ডিলিট করা হয়েছে');
+      toast.success('Customer deleted');
       setDeleteCustomerId(null);
     },
     onError: (error) => {
-      toast.error('ডিলিট করতে সমস্যা হয়েছে: ' + error.message);
+      toast.error('Could not delete:  ' + error.message);
     },
   });
 
@@ -197,10 +197,10 @@ const Customers = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-customers'] });
       queryClient.invalidateQueries({ queryKey: ['admin-customers-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
-      toast.success('কাস্টমার রিস্টোর করা হয়েছে');
+      toast.success('Customer restored');
     },
     onError: (error) => {
-      toast.error('রিস্টোর করতে সমস্যা হয়েছে: ' + error.message);
+      toast.error('Could not restore:  ' + error.message);
     },
   });
 
@@ -268,11 +268,11 @@ const Customers = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-customers-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
-      toast.success('কাস্টমার স্থায়ীভাবে মুছে ফেলা হয়েছে');
+      toast.success('Customer permanently deleted');
       setPermanentDeleteId(null);
     },
     onError: (error) => {
-      toast.error('মুছে ফেলতে সমস্যা হয়েছে: ' + error.message);
+      toast.error('Could not delete:  ' + error.message);
     },
   });
 
@@ -321,12 +321,12 @@ const Customers = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-customers-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
-      toast.success(`${selectedDeletedIds.size}টি কাস্টমার স্থায়ীভাবে মুছে ফেলা হয়েছে`);
+      toast.success(`${selectedDeletedIds.size}customer(s) permanently deleted`);
       setBulkPermanentDeleteOpen(false);
       setSelectedDeletedIds(new Set());
     },
     onError: (error) => {
-      toast.error('মুছে ফেলতে সমস্যা হয়েছে: ' + error.message);
+      toast.error('Could not delete:  ' + error.message);
     },
   });
 
@@ -597,7 +597,7 @@ const Customers = () => {
           <TabsContent value="trash" className="mt-4 space-y-4">
             {selectedDeletedIds.size > 0 && (
               <div className="flex items-center gap-4 p-4 bg-muted rounded-lg">
-                <span className="text-sm font-medium">{selectedDeletedIds.size}টি সিলেক্টেড</span>
+                <span className="text-sm font-medium">{selectedDeletedIds.size}selected</span>
                 <Button
                   variant="destructive"
                   size="sm"
@@ -605,14 +605,14 @@ const Customers = () => {
                   onClick={() => setBulkPermanentDeleteOpen(true)}
                 >
                   <Trash2 className="h-4 w-4" />
-                  সবগুলো স্থায়ীভাবে মুছুন
+                  Permanently delete all
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setSelectedDeletedIds(new Set())}
                 >
-                  বাতিল
+                  Cancel
                 </Button>
               </div>
             )}
@@ -693,7 +693,7 @@ const Customers = () => {
                               onClick={() => setPermanentDeleteId(customer.id)}
                             >
                               <Trash2 className="h-4 w-4" />
-                              স্থায়ী ডিলিট
+                              Delete permanently
                             </Button>
                           </div>
                         </TableCell>
@@ -725,13 +725,13 @@ const Customers = () => {
       <AlertDialog open={!!deleteCustomerId} onOpenChange={() => setDeleteCustomerId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>কাস্টমার ডিলিট করুন</AlertDialogTitle>
+            <AlertDialogTitle>Delete customer</AlertDialogTitle>
             <AlertDialogDescription>
-              আপনি কি নিশ্চিত যে এই কাস্টমারটি ডিলিট করতে চান? এই কাস্টমারের সব অর্ডারও ডিলিট হয়ে যাবে। আপনি পরে Trash থেকে রিস্টোর করতে পারবেন।
+              Delete this customer? All of their orders are deleted too. You can restore them later from Trash.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
@@ -742,7 +742,7 @@ const Customers = () => {
               disabled={deleteCustomerMutation.isPending}
             >
               {deleteCustomerMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              ডিলিট করুন
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -752,13 +752,13 @@ const Customers = () => {
       <AlertDialog open={!!permanentDeleteId} onOpenChange={() => setPermanentDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive">স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogTitle className="text-destructive">Permanently delete</AlertDialogTitle>
             <AlertDialogDescription>
-              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! কাস্টমার এবং তার সব অর্ডার স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+              <strong>Warning:</strong> This cannot be undone! The customer and all their orders are permanently removed and cannot be brought back.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
@@ -769,7 +769,7 @@ const Customers = () => {
               disabled={permanentDeleteMutation.isPending}
             >
               {permanentDeleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              স্থায়ীভাবে মুছুন
+              Delete permanently
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -779,20 +779,20 @@ const Customers = () => {
       <AlertDialog open={bulkPermanentDeleteOpen} onOpenChange={setBulkPermanentDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive">বাল্ক স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogTitle className="text-destructive">Bulk permanent delete</AlertDialogTitle>
             <AlertDialogDescription>
-              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! {selectedDeletedIds.size}টি কাস্টমার এবং তাদের সব অর্ডার স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+              <strong>Warning:</strong> This cannot be undone!  {selectedDeletedIds.size}customer(s) and all their orders are permanently removed and cannot be brought back.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => bulkPermanentDeleteMutation.mutate(Array.from(selectedDeletedIds))}
               disabled={bulkPermanentDeleteMutation.isPending}
             >
               {bulkPermanentDeleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              {selectedDeletedIds.size}টি স্থায়ীভাবে মুছুন
+              {selectedDeletedIds.size}— delete permanently
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

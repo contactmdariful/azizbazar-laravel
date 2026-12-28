@@ -1649,10 +1649,10 @@ const Settings = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <UserCheck className="h-5 w-5" />
-                  কুরিয়ার রেটিং চেক ও BD Courier সেটিংস
+                  Courier rating check and BD Courier settings
                 </CardTitle>
                 <CardDescription>
-                  BD Courier চালু/বন্ধ উপরের Courier rating providers থেকে করুন। নিচের Key ও URL বন্ধ থাকলেও সেভ থাকে।
+                  Turn BD Courier on or off under Courier rating providers above. The Key and URL below stay saved while it is off.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -1665,9 +1665,9 @@ const Settings = () => {
                     {/* Enable/Disable Toggle */}
                     <div className="flex items-center justify-between rounded-lg border p-4">
                       <div className="space-y-0.5">
-                        <Label className="text-base">কুরিয়ার রেটিং চেক চালু করুন</Label>
+                        <Label className="text-base">Enable courier rating check</Label>
                         <p className="text-sm text-muted-foreground">
-                          চেকআউটের সময় কাস্টমারের ডেলিভারি রেটিং যাচাই করুন
+                          Check the customer’s delivery rating at checkout
                         </p>
                       </div>
                       <Switch
@@ -1686,7 +1686,7 @@ const Settings = () => {
                         placeholder="https://api.bdcourier.com"
                       />
                       <p className="text-sm text-muted-foreground">
-                        ডিফল্ট: https://api.bdcourier.com — সাধারণত পরিবর্তন করতে হয় না।
+                        Default: https://api.bdcourier.com — usually no need to change.
                       </p>
                     </div>
 
@@ -1698,10 +1698,10 @@ const Settings = () => {
                         type="password"
                         value={bdcourierApiKey}
                         onChange={(e) => setBdcourierApiKey(e.target.value)}
-                        placeholder="আপনার bdcourier API Key দিন"
+                        placeholder="Enter your bdcourier API Key"
                       />
                       <p className="text-sm text-muted-foreground">
-                        API Key পেতে{' '}
+                        To get an API Key,{' '}
                         <a
                           href="https://bdcourier.com"
                           target="_blank"
@@ -1710,7 +1710,7 @@ const Settings = () => {
                         >
                           bdcourier.com
                         </a>
-                        {' '}এ রেজিস্ট্রেশন করুন এবং API Key সংগ্রহ করুন।
+                        {' '}: register there and collect your API Key.
                       </p>
                     </div>
 
@@ -1723,7 +1723,7 @@ const Settings = () => {
                       ) : (
                         <Save className="mr-2 h-4 w-4" />
                       )}
-                      সেটিংস সেভ করুন
+                      Save settings
                     </Button>
                   </>
                 )}

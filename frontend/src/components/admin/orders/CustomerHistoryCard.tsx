@@ -18,9 +18,9 @@ export default function CustomerHistoryCard({ phone, orderId }: { phone: string;
     <Card data-testid="customer-history">
       <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Repeat className="h-4 w-4" />Customer history</CardTitle></CardHeader>
       <CardContent className="space-y-2 text-sm">
-        {c.orders === 0 ? <p className="text-muted-foreground font-bangla">নতুন কাস্টমার — আগে কোনো অর্ডার নেই।</p> : (
+        {c.orders === 0 ? <p className="text-muted-foreground font-bangla">New customer — no earlier orders.</p> : (
           <>
-            <p className="font-medium font-bangla">পুরাতন কাস্টমার: আরও {c.orders}টি অর্ডার · ডেলিভারি {c.delivered} · বাতিল/ফেরত {c.failed}</p>
+            <p className="font-medium font-bangla">Returning customer: other orders:  {c.orders} · delivered {c.delivered} · cancelled/returned {c.failed}</p>
             <ul className="divide-y rounded-md border">
               {data.recent.map((o) => (
                 <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
@@ -33,7 +33,7 @@ export default function CustomerHistoryCard({ phone, orderId }: { phone: string;
             </ul>
           </>
         )}
-        {data.blocked && <p className="text-destructive font-bangla">ব্লকড কাস্টমার{data.block_reason ? `: ${data.block_reason}` : ''}</p>}
+        {data.blocked && <p className="text-destructive font-bangla">Blocked customer{data.block_reason ? `: ${data.block_reason}` : ''}</p>}
       </CardContent>
     </Card>
   );

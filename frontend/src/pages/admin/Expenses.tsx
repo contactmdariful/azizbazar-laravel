@@ -292,7 +292,7 @@ const ExpensesPage = () => {
     <AdminLayout>
       <AdminPageHeader
         title="Expense Management"
-        description="ব্যয় পরিচালনা"
+        description="Manage expenses"
       >
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>

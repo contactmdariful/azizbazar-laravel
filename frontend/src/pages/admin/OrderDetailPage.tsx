@@ -72,7 +72,7 @@ export default function OrderDetailPage() {
 
         {lock.holder && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-            <span className="flex items-center gap-2"><UserCog className="h-4 w-4 shrink-0" /><span><b>{lock.holder.user_name}</b> এই অর্ডারে কাজ করছেন। এখন আপনি শুধু দেখতে পারবেন।</span></span>
+            <span className="flex items-center gap-2"><UserCog className="h-4 w-4 shrink-0" /><span><b>{lock.holder.user_name}</b> is working on this order. You can only view it now.</span></span>
             <Button size="sm" variant="outline" onClick={() => void lock.takeOver()}>Take over</Button>
             {lock.error && <span className="w-full text-xs text-red-700">{lock.error}</span>}
           </div>

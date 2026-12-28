@@ -250,7 +250,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
     mutationFn: async () => {
       // Validate compare_price
       if (formData.compare_price && formData.price && parseFloat(formData.compare_price) <= parseFloat(formData.price)) {
-        throw new Error('Compare Price অবশ্যই Selling Price-এর চেয়ে বেশি হতে হবে');
+        throw new Error('Compare Price must be higher than Selling Price');
       }
 
       let slug = formData.slug || generateSlug(formData.name_en);
@@ -457,7 +457,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               <Link
                 to={backTo}
                 onClick={(e) => {
-                  if (dirty && !window.confirm('সেভ না করা পরিবর্তন আছে। তবুও ফিরে যাবেন?')) e.preventDefault();
+                  if (dirty && !window.confirm('You have unsaved changes. Go back anyway?')) e.preventDefault();
                 }}
               >
                 <ArrowLeft className="mr-1 h-4 w-4" /> Products
@@ -514,15 +514,15 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           </div>
         </div>
       {SHOP_EXTRAS && <div className="space-y-2">
-        <Label htmlFor="short_description">Short Description (দামের নিচে দেখাবে, ঐচ্ছিক)</Label>
+        <Label htmlFor="short_description">Short Description (shown under the price, optional)</Label>
         <Textarea
           id="short_description"
           rows={3}
-          placeholder="যেমন: মজবুত স্টিল ফ্রেম, সহজে ভাঁজ করা যায়..."
+          placeholder="e.g. Strong steel frame, folds away easily..."
           value={formData.short_description}
           onChange={(e) => setFormData((prev) => ({ ...prev, short_description: e.target.value }))}
         />
-        <p className="text-xs text-muted-foreground">খালি রাখলে প্রোডাক্ট পেজে কিছুই দেখাবে না</p>
+        <p className="text-xs text-muted-foreground">Leave empty to show nothing on the product page</p>
       </div>}
       </section>
 
@@ -591,7 +591,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             arrows, or "Set as main" to change the order; it is saved with the product. */}
         {images.length > 0 && (
           <>
-            <p className="text-xs text-muted-foreground">প্রথম ছবিটাই মূল ছবি। টেনে সরান, তীর দিয়ে আগে-পিছে করুন, বা ★ দিয়ে মূল ছবি করুন। তারপর Update চাপুন।</p>
+            <p className="text-xs text-muted-foreground">The first photo is the main one. Drag to move, use the arrows to reorder, or ★ to make it the main photo. Then press Update.</p>
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6" data-image-order>
               {images.map((img, idx) => (
                 <div
@@ -654,7 +654,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         <h2 className="text-base font-semibold">Pricing</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-2">
-            <Label htmlFor="cost_price">Cost Price (ক্রয় মূল্য) ৳</Label>
+            <Label htmlFor="cost_price">Cost Price ৳</Label>
             <Input
               id="cost_price"
               type="number"
@@ -679,7 +679,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             <p className="text-xs text-muted-foreground">Per piece, if not already in cost price</p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="price">Selling Price (বিক্রয় মূল্য) ৳ *</Label>
+            <Label htmlFor="price">Selling Price ৳ *</Label>
             <Input
               id="price"
               type="number"
@@ -702,7 +702,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               className={formData.compare_price && formData.price && parseFloat(formData.compare_price) <= parseFloat(formData.price) ? 'border-destructive' : ''}
             />
             {formData.compare_price && formData.price && parseFloat(formData.compare_price) <= parseFloat(formData.price) && (
-              <p className="text-xs text-destructive">Compare Price অবশ্যই Selling Price-এর চেয়ে বেশি হতে হবে</p>
+              <p className="text-xs text-destructive">Compare Price must be higher than Selling Price</p>
             )}
           </div>
           <div className="space-y-2">
@@ -756,9 +756,9 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         <div className="space-y-1.5">
           <Label htmlFor="highlights">Key benefits (one per line)</Label>
           <Textarea id="highlights" rows={5} maxLength={1200} value={formData.highlights}
-            placeholder={'যেমন:\n১০০% স্টেইনলেস স্টিল, মরিচা ধরে না\n৪ লেয়ার, মোট প্রায় ১৬ জোড়া জুতা'}
+            placeholder={'e.g.\n100% stainless steel, does not rust\n4 layers, holds about 16 pairs of shoes'}
             onChange={(e) => setFormData((prev) => ({ ...prev, highlights: e.target.value }))} />
-          <p className="text-xs text-muted-foreground font-bangla">প্রতি লাইনে একটি সুবিধা (সর্বোচ্চ ৮টি)। দাম আর ভরসার লাইনের ঠিক নিচে দেখাবে। শুধু সত্যি তথ্য লিখুন।</p>
+          <p className="text-xs text-muted-foreground font-bangla">One benefit per line (up to 8). Shown just below the price and trust line. Write only true facts.</p>
         </div>
         </Fold>
         <Fold title="Warranty & offer timer" meta={formData.warranty_text || formData.offer_ends_at ? 'set' : 'not set'}>
@@ -766,16 +766,16 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           <Label htmlFor="offer_ends_at">Offer ends (optional)</Label>
           <Input id="offer_ends_at" type="datetime-local" value={formData.offer_ends_at}
             onChange={(e) => setFormData((prev) => ({ ...prev, offer_ends_at: e.target.value }))} className="max-w-xs" />
-          <p className="text-xs text-muted-foreground font-bangla">সময় দিলে পেজে "অফার শেষ হবে" কাউন্টডাউন দেখাবে। না দিলে "লিমিটেড অফার" লেখা দেখাবে না।</p>
+          <p className="text-xs text-muted-foreground font-bangla">With an end time the page shows an  "offer ends in"  countdown. Without it no  "limited offer"  text is shown.</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="warranty_text">Warranty (one line)</Label>
-          <Input id="warranty_text" maxLength={200} value={formData.warranty_text} placeholder="যেমন: স্টিলে মরিচা ধরলে লাইফটাইম গ্যারান্টি"
+          <Input id="warranty_text" maxLength={200} value={formData.warranty_text} placeholder="e.g. Lifetime guarantee against rust on the steel"
             onChange={(e) => setFormData((prev) => ({ ...prev, warranty_text: e.target.value }))} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="warranty_terms">Warranty conditions</Label>
-          <Textarea id="warranty_terms" rows={2} maxLength={1000} value={formData.warranty_terms} placeholder="যেমন: ঘরের ভিতরে স্বাভাবিক ব্যবহারে প্রযোজ্য; নোনা পানি বা বাইরে রাখলে প্রযোজ্য নয়"
+          <Textarea id="warranty_terms" rows={2} maxLength={1000} value={formData.warranty_terms} placeholder="e.g. Valid for normal indoor use; not for salt water or outdoor use"
             onChange={(e) => setFormData((prev) => ({ ...prev, warranty_terms: e.target.value }))} />
         </div>
         </Fold>
@@ -788,18 +788,18 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               <Plus className="mr-1 h-3 w-3" />Add question
             </Button>
           </div>
-          {formData.faqs.length === 0 && <p className="text-xs text-muted-foreground font-bangla">যেমন: কত জোড়া জুতা রাখা যায়? জোড়া লাগাতে হয়?</p>}
+          {formData.faqs.length === 0 && <p className="text-xs text-muted-foreground font-bangla">e.g. How many pairs of shoes fit? Does it need assembly?</p>}
           {formData.faqs.map((f, i) => (
             <div key={i} className="space-y-1.5 rounded-md border bg-muted/30 p-2">
               <div className="flex gap-2">
-                <Input value={f.q} placeholder="প্রশ্ন" maxLength={200} aria-label={`Question ${i + 1}`}
+                <Input value={f.q} placeholder="Question" maxLength={200} aria-label={`Question ${i + 1}`}
                   onChange={(e) => setFormData((prev) => ({ ...prev, faqs: prev.faqs.map((x, j) => (j === i ? { ...x, q: e.target.value } : x)) }))} />
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove question ${i + 1}`}
                   onClick={() => setFormData((prev) => ({ ...prev, faqs: prev.faqs.filter((_, j) => j !== i) }))}>
                   <X className="h-4 w-4" />
                 </Button>
               </div>
-              <Textarea value={f.a} rows={2} placeholder="উত্তর" maxLength={1000} aria-label={`Answer ${i + 1}`}
+              <Textarea value={f.a} rows={2} placeholder="Answer" maxLength={1000} aria-label={`Answer ${i + 1}`}
                 onChange={(e) => setFormData((prev) => ({ ...prev, faqs: prev.faqs.map((x, j) => (j === i ? { ...x, a: e.target.value } : x)) }))} />
             </div>
           ))}

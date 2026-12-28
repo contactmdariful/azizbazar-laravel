@@ -137,7 +137,7 @@ const BrandingSettings = () => {
       return;
     }
     if (!isImageSizeOk(file)) {
-      toast({ title: 'ফাইল বেশি বড়!', description: 'আপনার ফাইলের সাইজ ১০০ KB এর বেশি। অনুগ্রহ করে ১০০ KB এর নিচে নিয়ে আসুন।', variant: 'destructive' });
+      toast({ title: 'File too large!', description: 'Your file is over 100 KB. Please make it smaller than 100 KB.', variant: 'destructive' });
       return;
     }
 
@@ -168,7 +168,7 @@ const BrandingSettings = () => {
       return;
     }
     if (!isImageSizeOk(file)) {
-      toast({ title: 'ফাইল বেশি বড়!', description: 'আপনার ফাইলের সাইজ ১০০ KB এর বেশি। অনুগ্রহ করে ১০০ KB এর নিচে নিয়ে আসুন।', variant: 'destructive' });
+      toast({ title: 'File too large!', description: 'Your file is over 100 KB. Please make it smaller than 100 KB.', variant: 'destructive' });
       return;
     }
     setUploadingSquareLogo(true);
@@ -195,7 +195,7 @@ const BrandingSettings = () => {
       return;
     }
     if (!isImageSizeOk(file)) {
-      toast({ title: 'ফাইল বেশি বড়!', description: 'আপনার ফাইলের সাইজ ১০০ KB এর বেশি। অনুগ্রহ করে ১০০ KB এর নিচে নিয়ে আসুন।', variant: 'destructive' });
+      toast({ title: 'File too large!', description: 'Your file is over 100 KB. Please make it smaller than 100 KB.', variant: 'destructive' });
       return;
     }
     setUploadingFavicon(true);

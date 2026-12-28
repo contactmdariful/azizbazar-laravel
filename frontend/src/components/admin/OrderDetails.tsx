@@ -124,9 +124,9 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
       if (error) throw error;
       if (data?.success) queryClient.setQueriesData({ queryKey: ['admin-courier-rating', courierPhoneKey(order.customer_phone)] }, data);
       queryClient.invalidateQueries({ queryKey: ['fraud-cache-ratings'] });
-      toast(data?.providerStatus ? { title: `${data.providerLabel ?? 'Courier'} rating not refreshed`, description: data.providerMessage, variant: 'destructive' } : { title: 'রেটিং আপডেট হয়েছে', description: `${data?.rating ?? 'N/A'}%` });
+      toast(data?.providerStatus ? { title: `${data.providerLabel ?? 'Courier'} rating not refreshed`, description: data.providerMessage, variant: 'destructive' } : { title: 'Rating updated', description: `${data?.rating ?? 'N/A'}%` });
     } catch {
-      toast({ title: 'রেটিং আপডেট ব্যর্থ', variant: 'destructive' });
+      toast({ title: 'Rating update failed', variant: 'destructive' });
     } finally {
       setRefreshingRating(false);
     }
@@ -532,12 +532,12 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
 
   const handleSaveCustomer = async () => {
     if (!editName.trim() || !editPhone.trim() || !editAddress.trim()) {
-      toast({ title: 'সব ফিল্ড পূরণ করুন', variant: 'destructive' });
+      toast({ title: 'Fill in all fields', variant: 'destructive' });
       return;
     }
     const phoneRegex = /^01[3-9]\d{8}$/;
     if (!phoneRegex.test(editPhone.trim())) {
-      toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX)', variant: 'destructive' });
+      toast({ title: 'Enter a valid phone number (01XXXXXXXXX)', variant: 'destructive' });
       return;
     }
 
@@ -599,11 +599,11 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
           .eq('id', order.customer_id);
       }
 
-      toast({ title: 'কাস্টমার তথ্য আপডেট হয়েছে' });
+      toast({ title: 'Customer details updated' });
       setEditingCustomer(false);
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
     } catch (err: any) {
-      toast({ title: 'আপডেট ব্যর্থ', description: err.message, variant: 'destructive' });
+      toast({ title: 'Update failed', description: err.message, variant: 'destructive' });
     } finally {
       setSavingCustomer(false);
     }
@@ -618,9 +618,9 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: 'লিমিট রিসেট হয়েছে', description: `${order.customer_phone} এখন নতুন অর্ডার করতে পারবে` });
+      toast({ title: 'Limit reset', description: `${order.customer_phone} can place new orders now` });
     } catch (err: any) {
-      toast({ title: 'রিসেট ব্যর্থ', description: err.message, variant: 'destructive' });
+      toast({ title: 'Reset failed', description: err.message, variant: 'destructive' });
     } finally {
       setResettingLimit(false);
     }
@@ -646,7 +646,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
           )}
           {order.status === 'cancelled' && order.cancel_reason && (
             <Badge variant="outline" className="text-xs">
-              বাতিলের কারণ: {cancelReasonLabel(order.cancel_reason) ?? order.cancel_reason}
+              Cancel reason: {cancelReasonLabel(order.cancel_reason) ?? order.cancel_reason}
             </Badge>
           )}
         </div>
@@ -870,7 +870,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
               Customer Information
             </CardTitle>
             {!editingCustomer && (
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={startEditingCustomer} disabled={lockedByOther} title={lockedByOther ? 'অন্য একজন এই অর্ডারে কাজ করছেন' : undefined}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={startEditingCustomer} disabled={lockedByOther} title={lockedByOther ? 'Someone else is working on this order' : undefined}>
                 <Pencil className="h-4 w-4" />
               </Button>
             )}
@@ -880,20 +880,20 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
           {editingCustomer ? (
             <div className="space-y-3">
               <div className="space-y-1">
-                <Label className="text-xs">নাম</Label>
+                <Label className="text-xs">Name</Label>
                 <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Customer name" />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">ফোন</Label>
+                <Label className="text-xs">Phone</Label>
                 <Input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="01XXXXXXXXX" />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">ঠিকানা</Label>
+                <Label className="text-xs">Address</Label>
                 <Textarea value={editAddress} onChange={(e) => setEditAddress(e.target.value)} placeholder="Full address" rows={2} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">নোট (কুরিয়ারকে পাঠানো হবে)</Label>
-                <Textarea value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="যেমন: ২৫ তারিখে ডেলিভারি দিন, আসার আগে কল করুন" rows={2} maxLength={500} />
+                <Label className="text-xs">Note (sent to the courier)</Label>
+                <Textarea value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="e.g. Deliver on the 25th, call before coming" rows={2} maxLength={500} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Shipping Zone</Label>
@@ -943,7 +943,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                               {refreshingRating ? <Loader2 className="h-3 w-3 animate-spin" /> : courierRatingBadgeLabel(liveRating.data, liveRating.isPending)}
                             </Badge>
                           </TooltipTrigger>
-                          <TooltipContent><p>ক্লিক করে লাইভ রেটিং চেক করুন</p></TooltipContent>
+                          <TooltipContent><p>Click to check the live rating</p></TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
                     );
@@ -964,10 +964,10 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                         </TooltipTrigger>
                         <TooltipContent>
                           <div className="text-xs space-y-1">
-                            <p>মোট: {fraudData.total_deliveries}টি</p>
-                            <p>সফল: {fraudData.successful_deliveries}টি</p>
-                            <p>ব্যর্থ: {fraudData.failed_deliveries}টি</p>
-                            <p className="text-muted-foreground pt-1">ক্লিক করে রিফ্রেশ করুন</p>
+                            <p>Total:  {fraudData.total_deliveries} </p>
+                            <p>Delivered:  {fraudData.successful_deliveries} </p>
+                            <p>Failed:  {fraudData.failed_deliveries} </p>
+                            <p className="text-muted-foreground pt-1">Click to refresh</p>
                           </div>
                         </TooltipContent>
                       </Tooltip>
@@ -1036,7 +1036,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                 size="sm"
                 onClick={() => setAddItemModalOpen(true)}
                 disabled={lockedByOther}
-                title={lockedByOther ? 'অন্য একজন এই অর্ডারে কাজ করছেন' : undefined}
+                title={lockedByOther ? 'Someone else is working on this order' : undefined}
               >
                 <Plus className="mr-1 h-3 w-3" />
                 Add Item
@@ -1187,7 +1187,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                   className="h-6 px-2"
                   onClick={() => setDiscountModalOpen(true)}
                   disabled={lockedByOther}
-                  title={lockedByOther ? 'অন্য একজন এই অর্ডারে কাজ করছেন' : undefined}
+                  title={lockedByOther ? 'Someone else is working on this order' : undefined}
                 >
                   <Pencil className="h-3 w-3" />
                 </Button>

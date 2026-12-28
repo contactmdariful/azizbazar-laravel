@@ -98,9 +98,9 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
   };
 
   const saveCustomer = async () => {
-    if (!name.trim() || !phone.trim() || !address.trim()) { toast({ title: 'সব ফিল্ড পূরণ করুন', variant: 'destructive' }); return; }
+    if (!name.trim() || !phone.trim() || !address.trim()) { toast({ title: 'Fill in all fields', variant: 'destructive' }); return; }
     const phoneToStore = phoneToSave(phone, o.customer_phone);
-    if (!phoneToStore) { toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX বা 8801XXXXXXXXX)', variant: 'destructive' }); return; }
+    if (!phoneToStore) { toast({ title: 'Enter a valid phone number (01XXXXXXXXX or 8801XXXXXXXXX)', variant: 'destructive' }); return; }
     if (!zone) { toast({ title: 'Select a shipping zone', variant: 'destructive' }); return; }
     const shipping = Math.max(0, Number(ship) || 0);
     setSaving(true);
@@ -123,10 +123,10 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
       if (o.customer_id) {
         await supabase.from('customers').update({ name: name.trim(), ...(toServerPhone(phoneToStore) !== toServerPhone(o.customer_phone) ? { phone: toServerPhone(phoneToStore) as string } : {}), address: address.trim() }).eq('id', o.customer_id);
       }
-      toast({ title: 'কাস্টমার তথ্য আপডেট হয়েছে' });
+      toast({ title: 'Customer details updated' });
       await refreshAll();
     } catch (e) {
-      toast({ title: 'আপডেট ব্যর্থ', description: (e as Error).message, variant: 'destructive' });
+      toast({ title: 'Update failed', description: (e as Error).message, variant: 'destructive' });
     } finally {
       setSaving(false);
     }

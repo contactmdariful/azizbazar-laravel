@@ -14,7 +14,7 @@ describe('order list cells', () => {
     expect(box.textContent).toContain('Test Shop');
     expect(box.textContent).toContain('৳120');
     expect(box.textContent).toContain('White-label courier');
-    expect(screen.getByText(/পুরাতন কাস্টমার · 2 অর্ডার/)).toBeTruthy();
+    expect(screen.getByText(/Returning customer · 2 orders/)).toBeTruthy();
     expect(screen.getByLabelText('Call 01700000000').getAttribute('href')).toBe('tel:01700000000');
   });
 

@@ -171,7 +171,7 @@ const FooterSettingsTab = () => {
                 onChange={(e) => setFormData({ ...formData, whatsapp_message: e.target.value })}
                 placeholder="Hi, I need help!"
               />
-              <p className="text-xs text-muted-foreground">এই মেসেজটি WhatsApp বাটনে ক্লিক করলে অটো পূরণ হবে</p>
+              <p className="text-xs text-muted-foreground">This message is filled in automatically when the WhatsApp button is clicked</p>
             </div>
             <div className="space-y-2">
               <Label>Address</Label>

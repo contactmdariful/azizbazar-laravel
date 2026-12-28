@@ -238,7 +238,7 @@ const IncomePage = () => {
     <AdminLayout>
       <AdminPageHeader
         title="Income Management"
-        description="অতিরিক্ত আয় পরিচালনা"
+        description="Manage other income"
       >
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>

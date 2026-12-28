@@ -76,16 +76,16 @@ const Coupons = () => {
   const toggleMutation = useMutation({
     mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) => call('update', { id, is_active }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-coupons'] }),
-    onError: () => toast.error('কুপন আপডেট করা যায়নি'),
+    onError: () => toast.error('Could not update the coupon'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => call('delete', { id }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-coupons'] });
-      toast.success('কুপন মুছে ফেলা হয়েছে');
+      toast.success('Coupon deleted');
     },
-    onError: () => toast.error('কুপন মুছে ফেলা যায়নি'),
+    onError: () => toast.error('Could not delete the coupon'),
   });
 
   const saveMutation = useMutation({
@@ -104,10 +104,10 @@ const Coupons = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-coupons'] });
-      toast.success(editing ? 'কুপন আপডেট হয়েছে' : 'কুপন তৈরি হয়েছে');
+      toast.success(editing ? 'Coupon updated' : 'Coupon created');
       closeForm();
     },
-    onError: (e: any) => toast.error(e?.message || 'সংরক্ষণ করা যায়নি'),
+    onError: (e: any) => toast.error(e?.message || 'Could not save'),
   });
 
   const openCreate = () => {
@@ -141,14 +141,14 @@ const Coupons = () => {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold">কুপন / ডিসকাউন্ট কোড</h1>
+            <h1 className="text-2xl font-bold">Coupons / discount codes</h1>
             <p className="text-muted-foreground">
-              কাস্টমার সরাসরি ওয়েবসাইট থেকে অর্ডার করার সময় এই কোডগুলো ব্যবহার করতে পারবে। রিসেলার অর্ডারে কুপন প্রযোজ্য না।
+              Customers can use these codes when ordering directly from the website. Coupons do not apply to reseller orders.
             </p>
           </div>
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4 mr-2" />
-            নতুন কুপন
+            New coupon
           </Button>
         </div>
 
@@ -156,27 +156,27 @@ const Coupons = () => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>কোড</TableHead>
-                <TableHead>ছাড়</TableHead>
-                <TableHead>শর্ত</TableHead>
-                <TableHead>ব্যবহৃত</TableHead>
-                <TableHead>স্ট্যাটাস</TableHead>
-                <TableHead className="text-right">অ্যাকশন</TableHead>
+                <TableHead>Code</TableHead>
+                <TableHead>Discount</TableHead>
+                <TableHead>Conditions</TableHead>
+                <TableHead>Used</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-8">লোড হচ্ছে...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-8">Loading...</TableCell></TableRow>
               ) : coupons.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">কোনো কুপন নেই — প্রথমটা যোগ করুন।</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No coupons yet — add the first one.</TableCell></TableRow>
               ) : (
                 coupons.map((c) => (
                   <TableRow key={c.id}>
                     <TableCell className="font-mono font-medium">{c.code}</TableCell>
                     <TableCell>{c.discount_type === 'percent' ? `${c.value}%` : `৳${c.value}`}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {c.min_subtotal ? `ন্যূনতম ৳${c.min_subtotal}` : '-'}
-                      {c.max_discount ? ` · সর্বোচ্চ ৳${c.max_discount}` : ''}
+                      {c.min_subtotal ? `Min ৳${c.min_subtotal}` : '-'}
+                      {c.max_discount ? ` · Max ৳${c.max_discount}` : ''}
                     </TableCell>
                     <TableCell>{c.used_count}{c.usage_limit ? ` / ${c.usage_limit}` : ''}</TableCell>
                     <TableCell>
@@ -185,7 +185,7 @@ const Coupons = () => {
                           checked={c.is_active}
                           onCheckedChange={(checked) => toggleMutation.mutate({ id: c.id, is_active: checked })}
                         />
-                        <Badge variant={c.is_active ? 'default' : 'secondary'}>{c.is_active ? 'সক্রিয়' : 'নিষ্ক্রিয়'}</Badge>
+                        <Badge variant={c.is_active ? 'default' : 'secondary'}>{c.is_active ? 'Active' : 'Inactive'}</Badge>
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
@@ -195,7 +195,7 @@ const Coupons = () => {
                           variant="ghost"
                           size="sm"
                           className="text-destructive hover:text-destructive"
-                          onClick={() => { if (confirm('এই কুপনটি মুছে ফেলতে চান?')) deleteMutation.mutate(c.id); }}
+                          onClick={() => { if (confirm('Delete this coupon?')) deleteMutation.mutate(c.id); }}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -212,52 +212,52 @@ const Coupons = () => {
       <Dialog open={formOpen} onOpenChange={(open) => (open ? setFormOpen(true) : closeForm())}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editing ? 'কুপন এডিট করুন' : 'নতুন কুপন'}</DialogTitle>
+            <DialogTitle>{editing ? 'Edit coupon' : 'New coupon'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>কোড</Label>
+              <Label>Code</Label>
               <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="EID50" />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>ছাড়ের ধরন</Label>
+                <Label>Discount type</Label>
                 <Select value={form.discount_type} onValueChange={(v: 'percent' | 'fixed') => setForm({ ...form, discount_type: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="percent">শতাংশ (%)</SelectItem>
-                    <SelectItem value="fixed">নির্দিষ্ট টাকা (৳)</SelectItem>
+                    <SelectItem value="percent">Percentage (%)</SelectItem>
+                    <SelectItem value="fixed">Fixed amount (৳)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label>মান</Label>
+                <Label>Value</Label>
                 <Input type="number" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>ন্যূনতম সাবটোটাল (ঐচ্ছিক)</Label>
+                <Label>Minimum subtotal (optional)</Label>
                 <Input type="number" value={form.min_subtotal} onChange={(e) => setForm({ ...form, min_subtotal: e.target.value })} />
               </div>
               <div>
-                <Label>সর্বোচ্চ ছাড় (ঐচ্ছিক)</Label>
+                <Label>Maximum discount (optional)</Label>
                 <Input type="number" value={form.max_discount} onChange={(e) => setForm({ ...form, max_discount: e.target.value })} />
               </div>
             </div>
             <div>
-              <Label>ব্যবহারের সীমা (ঐচ্ছিক)</Label>
+              <Label>Usage limit (optional)</Label>
               <Input type="number" value={form.usage_limit} onChange={(e) => setForm({ ...form, usage_limit: e.target.value })} />
             </div>
             <div>
-              <Label>নোট (ঐচ্ছিক)</Label>
+              <Label>Note (optional)</Label>
               <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={closeForm}>বাতিল</Button>
+            <Button variant="outline" onClick={closeForm}>Cancel</Button>
             <Button onClick={() => saveMutation.mutate()} disabled={!form.code || !form.value || saveMutation.isPending}>
-              {editing ? 'আপডেট করুন' : 'তৈরি করুন'}
+              {editing ? 'Update' : 'Create'}
             </Button>
           </DialogFooter>
         </DialogContent>

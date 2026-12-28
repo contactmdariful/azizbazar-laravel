@@ -27,7 +27,7 @@ function Row({
         <button
           type="button"
           className="invisible rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive group-hover:visible"
-          title="মুছে ফেলুন"
+          title="Delete"
           onClick={(e) => { e.stopPropagation(); onRemove(block.id); }}
         >
           <Trash2 className="h-3 w-3" />
@@ -36,14 +36,14 @@ function Row({
       {block.type === 'columns' && (block.props.columns || []).map((c: { blocks?: Block[] }, i: number) => (
         <div key={i}>
           {(c.blocks || []).map((child) => (
-            <Row key={child.id} block={child} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onRemove={onRemove} label={`কলাম ${i + 1}`} />
+            <Row key={child.id} block={child} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onRemove={onRemove} label={`Column ${i + 1}`} />
           ))}
         </div>
       ))}
       {block.type === 'tabs' && (block.props.tabs || []).map((t: { title?: string; blocks?: Block[] }, i: number) => (
         <div key={i}>
           {(t.blocks || []).map((child) => (
-            <Row key={child.id} block={child} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onRemove={onRemove} label={t.title || `ট্যাব ${i + 1}`} />
+            <Row key={child.id} block={child} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onRemove={onRemove} label={t.title || `Tab ${i + 1}`} />
           ))}
         </div>
       ))}
@@ -57,7 +57,7 @@ export function LayersPanel({
   tree: Block[]; selectedId: string | null; onSelect: (id: string) => void; onRemove: (id: string) => void;
 }) {
   if (!tree.length) {
-    return <p className="px-1 py-4 text-center text-[11px] text-muted-foreground">এখনো কোনো ব্লক যোগ করা হয়নি। "Add" ট্যাবে গিয়ে ব্লক যোগ করুন।</p>;
+    return <p className="px-1 py-4 text-center text-[11px] text-muted-foreground">No blocks yet. Add one from the "Add" tab.</p>;
   }
   return (
     <div className="space-y-0.5">

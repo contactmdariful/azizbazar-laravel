@@ -156,9 +156,9 @@ export default function OrderCardView({
                           </TooltipTrigger>
                           <TooltipContent>
                             <div className="text-xs space-y-1">
-                              <p>মোট: {fraud.total_deliveries}টি</p>
-                              <p>সফল: {fraud.successful_deliveries}টি</p>
-                              <p>ব্যর্থ: {fraud.failed_deliveries}টি</p>
+                              <p>Total:  {fraud.total_deliveries} </p>
+                              <p>Delivered:  {fraud.successful_deliveries} </p>
+                              <p>Failed:  {fraud.failed_deliveries} </p>
                             </div>
                           </TooltipContent>
                         </Tooltip>

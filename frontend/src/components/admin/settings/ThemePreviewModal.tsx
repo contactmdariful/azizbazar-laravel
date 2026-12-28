@@ -69,7 +69,7 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
                   fontFamily: `'${theme.headingFont}', sans-serif`
                 }}
               >
-                কিডস ফ্যাশন
+                Kids Fashion
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -95,9 +95,9 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
               className="text-2xl font-bold text-white mb-2"
               style={{ fontFamily: `'${theme.headingFont}', sans-serif` }}
             >
-              নতুন কালেকশন এসেছে!
+              New collection is here!
             </h1>
-            <p className="text-white/80 mb-4">সেরা কিডস ফ্যাশন এখানে</p>
+            <p className="text-white/80 mb-4">The best kids fashion</p>
             <button 
               className="px-6 py-2 rounded-lg font-medium"
               style={{ 
@@ -105,16 +105,16 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
                 color: `hsl(${theme.primary})`
               }}
             >
-              এখনই দেখুন
+              Shop now
             </button>
           </div>
 
           {/* Products Grid */}
           <div className="p-6 grid grid-cols-3 gap-4">
             {[
-              { name: 'কিডস টি-শার্ট', price: '৳450', badge: 'New' },
-              { name: 'ফ্লোরাল ড্রেস', price: '৳890', badge: 'Sale' },
-              { name: 'ডেনিম জ্যাকেট', price: '৳1,250', badge: null },
+              { name: 'Kids T-shirt', price: '৳450', badge: 'New' },
+              { name: 'Floral dress', price: '৳890', badge: 'Sale' },
+              { name: 'Denim jacket', price: '৳1,250', badge: null },
             ].map((product, i) => (
               <div 
                 key={i}
@@ -154,7 +154,7 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
                     className="w-full mt-2 py-1.5 rounded text-sm text-white"
                     style={getStyle('bg', 'primary')}
                   >
-                    কার্টে যোগ করুন
+                    Add to cart
                   </button>
                 </div>
               </div>
@@ -234,7 +234,7 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
             <div className="flex gap-2 max-w-sm">
               <input 
                 type="text"
-                placeholder="ইনপুট ফিল্ড..."
+                placeholder="Input field..."
                 className="flex-1 px-3 py-2 rounded-lg border text-sm"
                 style={{ 
                   ...getStyle('bg', 'background'),
@@ -262,13 +262,13 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
                   fontFamily: `'${theme.headingFont}', sans-serif`
                 }}
               >
-                কার্ড শিরোনাম
+                Card title
               </h4>
               <p 
                 className="text-sm opacity-70"
                 style={getStyle('text', 'foreground')}
               >
-                এটি একটি কার্ড উদাহরণ। এখানে বিভিন্ন তথ্য দেখানো যাবে।
+                This is an example card. Information can be shown here.
               </p>
             </div>
 
@@ -281,10 +281,10 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
                   fontFamily: `'${theme.headingFont}', sans-serif`
                 }}
               >
-                হেডিং ফন্ট: {theme.headingFont}
+                Heading font: {theme.headingFont}
               </h2>
               <p style={getStyle('text', 'foreground')}>
-                বডি ফন্ট: {theme.fontFamily} - এটি সাধারণ টেক্সট দেখতে কেমন হবে।
+                Body font:  {theme.fontFamily} - This is how normal text looks.
               </p>
             </div>
           </div>
@@ -298,18 +298,18 @@ const ThemePreviewModal = ({ open, onOpenChange, preset, onApply }: ThemePreview
               ...getStyle('text', 'foreground')
             }}
           >
-            © ২০২৫ কিডস ফ্যাশন - সকল স্বত্ব সংরক্ষিত
+            © 2025 Kids Fashion - All rights reserved
           </div>
         </div>
 
         {/* Action Buttons */}
         <div className="flex justify-end gap-3 p-6 pt-0">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            বাতিল
+            Cancel
           </Button>
           <Button onClick={onApply}>
             <Check className="mr-2 h-4 w-4" />
-            এই থিম প্রয়োগ করুন
+            Apply this theme
           </Button>
         </div>
       </DialogContent>

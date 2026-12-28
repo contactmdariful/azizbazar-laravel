@@ -253,7 +253,7 @@ const RichTextEditor = ({ value, onChange, placeholder = 'Write description...',
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast.error('শুধু ছবি ফাইল আপলোড করা যাবে।');
+      toast.error('Only image files can be uploaded.');
       return;
     }
     if (!isImageSizeOk(file)) return;
@@ -264,7 +264,7 @@ const RichTextEditor = ({ value, onChange, placeholder = 'Write description...',
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
       const { error: uploadError } = await supabase.storage.from(DESCRIPTION_IMAGE_BUCKET).upload(fileName, file);
       if (uploadError) {
-        toast.error('ছবি আপলোড ব্যর্থ হয়েছে', { description: uploadError.message });
+        toast.error('Image upload failed', { description: uploadError.message });
         return;
       }
       const { data } = supabase.storage.from(DESCRIPTION_IMAGE_BUCKET).getPublicUrl(fileName);
@@ -278,7 +278,7 @@ const RichTextEditor = ({ value, onChange, placeholder = 'Write description...',
       );
       handleInput();
     } catch (err) {
-      toast.error('ছবি আপলোড ব্যর্থ হয়েছে');
+      toast.error('Image upload failed');
     } finally {
       setUploading(false);
     }
@@ -447,7 +447,7 @@ const RichTextEditor = ({ value, onChange, placeholder = 'Write description...',
 
           <div className="w-px h-6 bg-border mx-1 self-center" />
 
-          <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0" title={uploading ? 'আপলোড হচ্ছে...' : 'Insert image'}
+          <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0" title={uploading ? 'Uploading...' : 'Insert image'}
             disabled={uploading} onMouseDown={(e) => e.preventDefault()} onClick={handleImagePick}>
             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
           </Button>
@@ -535,11 +535,11 @@ const RichTextEditor = ({ value, onChange, placeholder = 'Write description...',
             rows={14}
             spellCheck={false}
             aria-label="Description HTML"
-            placeholder="<h2>শিরোনাম</h2>&#10;<p>বিবরণ…</p>"
+            placeholder="<h2>Heading</h2>&#10;<p>Description…</p>"
             className="min-h-[18rem] w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-[13px] leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <p className="text-[11px] text-muted-foreground">
-            HTML এখানে পেস্ট বা লিখুন। "Edit"-এ ফিরলে নিরাপদ ট্যাগগুলোই রাখা হবে (script ইত্যাদি বাদ যাবে)।
+            Paste or write HTML here.  "Edit"Switching back keeps only safe tags (scripts and the like are removed).
           </p>
         </div>
       )}

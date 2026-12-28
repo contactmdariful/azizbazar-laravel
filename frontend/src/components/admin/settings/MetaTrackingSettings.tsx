@@ -168,7 +168,7 @@ const MetaTrackingSettings = forwardRef<HTMLDivElement>((_, ref) => {
             placeholder="https://azizbazar.com"
           />
           <p className="text-xs text-muted-foreground">
-            Meta Events-এ এই URL ব্যবহার হবে (প্রিভিউ URL-এর বদলে)
+            This URL is used in Meta Events (instead of the preview URL)
           </p>
         </div>
 

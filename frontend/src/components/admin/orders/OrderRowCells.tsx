@@ -111,8 +111,8 @@ export function CustomerCell({ order, rating, ratingLabel, onRating, onOpen }: C
       {hasRating && <p className="text-xs text-muted-foreground">{rating.total_deliveries} total · {rating.successful_deliveries} delivered · {rating.failed_deliveries} failed</p>}
       {earlier > 0 && (
         <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
-          title={`এই কাস্টমারের আরও ${earlier}টি অর্ডার আছে: ডেলিভারি ${delivered}, বাতিল/ফেরত ${failed}`}>
-          <Repeat className="h-3 w-3" />পুরাতন কাস্টমার · {earlier} অর্ডার{delivered > 0 ? ` · ✓${delivered}` : ''}{failed > 0 ? ` · ✗${failed}` : ''}
+          title={`Other orders by this customer: ${earlier}; delivered ${delivered}, cancelled/returned ${failed}`}>
+          <Repeat className="h-3 w-3" />Returning customer · {earlier} {earlier === 1 ? 'order' : 'orders'}{delivered > 0 ? ` · ✓${delivered}` : ''}{failed > 0 ? ` · ✗${failed}` : ''}
         </span>
       )}
       {order.customer_address && <p className="truncate text-xs text-muted-foreground" title={order.customer_address}>{order.customer_address}</p>}
@@ -124,14 +124,14 @@ export function CustomerCell({ order, rating, ratingLabel, onRating, onOpen }: C
 export function ResellerInfo({ order }: { order: CustomerCellProps['order'] }) {
   return (
     <div data-testid="order-reseller" className="space-y-0.5 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-200">
-      <p className="flex items-start gap-1 font-medium"><Store className="mt-0.5 h-3 w-3 shrink-0" /><span className="break-words">রিসেলার{order.reseller_business_name ? `: ${order.reseller_business_name}` : ''}</span></p>
+      <p className="flex items-start gap-1 font-medium"><Store className="mt-0.5 h-3 w-3 shrink-0" /><span className="break-words">Reseller{order.reseller_business_name ? `: ${order.reseller_business_name}` : ''}</span></p>
       {order.reseller_phone && <PhoneLink phone={order.reseller_phone} />}
-      {Number(order.reseller_profit) > 0 && <p>রিসেলার প্রফিট: {formatMoneyTk(Number(order.reseller_profit))}</p>}
+      {Number(order.reseller_profit) > 0 && <p>Reseller profit: {formatMoneyTk(Number(order.reseller_profit))}</p>}
       {['api', 'shopify', 'csv'].includes(order.order_source ?? '') && (
         <p className="font-medium text-violet-800 dark:text-violet-300">{order.order_source === 'shopify' ? 'Shopify' : order.order_source === 'csv' ? 'File import' : 'Website'}{order.source_site ? ` · ${order.source_site}` : ''}{order.external_number ? ` #${order.external_number}` : ''}</p>
       )}
       {Number(order.reseller_customer_paid) > 0 && (
-        <p className="font-medium text-emerald-800 dark:text-emerald-300">কাস্টমার রিসেলারকে দিয়েছে {formatMoneyTk(Number(order.reseller_customer_paid))} · কুরিয়ার নেবে {formatMoneyTk(Math.max(0, Number(order.total || 0) - Number(order.reseller_customer_paid)))}</p>
+        <p className="font-medium text-emerald-800 dark:text-emerald-300">Customer paid the reseller  {formatMoneyTk(Number(order.reseller_customer_paid))} · courier collects {formatMoneyTk(Math.max(0, Number(order.total || 0) - Number(order.reseller_customer_paid)))}</p>
       )}
       {order.courier_source === 'reseller' && (
         <p className="font-medium text-amber-700 dark:text-amber-400" title="This order ships under the reseller's own courier account, not Aziz Bazar's — do not create an Aziz Bazar consignment for it.">White-label courier</p>
@@ -161,7 +161,8 @@ export function MoneyCell({ order, money }: { order: { total: number | string; d
   return (
     <div className="w-[140px] space-y-0.5 text-xs">
       <div className="text-sm font-semibold tabular-nums">{formatMoneyTk(Number(order.total))}</div>
-      {money && <Line label="Items" value={formatMoneyTk(money.items)} />}
+      {/* money.items is after the discount; show the goods price so the lines above add up to the total. */}
+      {money && <Line label="Items" value={formatMoneyTk(money.items + discount)} />}
       {money && <Line label="Delivery" value={money.delivery > 0 ? formatMoneyTk(money.delivery) : 'Free'} />}
       {discount > 0 && <Line label="Discount" value={formatMoneyTk(discount)} minus />}
       {advance && <Line label={advance.label} value={formatMoneyTk(Number(order.advance_payment_amount || 0))} className={cn('font-medium', advance.cls)} />}
@@ -265,7 +266,7 @@ export function StatusCell({ order, labels, colors, onChange }: {
         )}
       </div>
       <LifecycleBadges order={order} compact />
-      {order.status === 'cancelled' && order.cancel_reason && <span className="rounded bg-red-50 px-1.5 py-1 text-[11px] text-red-700">কারণ: {order.cancel_reason.replace(/_/g, ' ')}</span>}
+      {order.status === 'cancelled' && order.cancel_reason && <span className="rounded bg-red-50 px-1.5 py-1 text-[11px] text-red-700">Reason: {order.cancel_reason.replace(/_/g, ' ')}</span>}
       {booked && (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           {order.label_created_at && <p>Booked: {when(order.label_created_at)}</p>}

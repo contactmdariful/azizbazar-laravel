@@ -180,7 +180,7 @@ function ImageControls({ editor }: { editor: Editor }) {
           className="h-7 px-2 text-xs" onClick={() => set({ width: w })}>{w}%</Button>
       ))}
       <Divider />
-      <Input value={alt} placeholder="Alt text (ছবির বর্ণনা)" className="h-7 w-56 text-xs"
+      <Input value={alt} placeholder="Alt text (describe the image)" className="h-7 w-56 text-xs"
         onChange={(e) => setAlt(e.target.value)} onBlur={() => set({ alt: alt.trim() })}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); set({ alt: alt.trim() }); } }} />
     </div>
@@ -275,7 +275,7 @@ const ProductDescriptionEditor = ({ value, legacyHtml, productId, onChange, onSa
   onChangeRef.current = onChange;
 
   const editor = useEditor({
-    extensions: descriptionExtensions('প্রোডাক্টের বিবরণ লিখুন…'),
+    extensions: descriptionExtensions('Write the product description…'),
     content: initial,
     editorProps: {
       attributes: { class: 'rd-prose max-w-none rich-description min-h-[320px] px-4 py-3 focus:outline-none' },
@@ -402,7 +402,7 @@ const ProductDescriptionEditor = ({ value, legacyHtml, productId, onChange, onSa
     <div className="rounded-md border bg-background">
       {draft && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          <span>আগের একটা অসংরক্ষিত ড্রাফট পাওয়া গেছে ({new Date(draft.savedAt).toLocaleString()})।</span>
+          <span>An unsaved draft was found ({new Date(draft.savedAt).toLocaleString()})।</span>
           <span className="flex gap-2">
             <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={restoreDraft}>Restore</Button>
             <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={discardDraft}>Discard</Button>
@@ -520,11 +520,11 @@ const ProductDescriptionEditor = ({ value, legacyHtml, productId, onChange, onSa
             rows={20}
             spellCheck={false}
             aria-label="Description HTML"
-            placeholder="<h2>শিরোনাম</h2>&#10;<p>বিবরণ…</p>"
+            placeholder="<h2>Heading</h2>&#10;<p>Description…</p>"
             className="min-h-[28rem] w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-[13px] leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <p className="text-[11px] text-muted-foreground">
-            HTML এখানে পেস্ট করুন; Save করলে নিরাপদ ট্যাগগুলোই থাকবে (script ইত্যাদি বাদ যাবে)। ট্যাগ ছাড়া লেখা হলে লাইন ব্রেকসহ সাধারণ লেখা হিসেবে দেখাবে।
+            Paste HTML here; saving keeps only safe tags (scripts and the like are removed). Text without tags is shown as plain text with its line breaks.
           </p>
         </div>
       )}
@@ -542,7 +542,7 @@ const ProductDescriptionEditor = ({ value, legacyHtml, productId, onChange, onSa
         </div>
       )}
       <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-        ড্রাফট প্রতি ১০ সেকেন্ডে এই ব্রাউজারে সেভ হয়। ছবি আপলোডের আগে 1200px-এ ছোট করে WebP করা হয়।
+        The draft is saved in this browser every 10 seconds. Images are resized to 1200px and converted to WebP before upload.
       </p>
     </div>
   );

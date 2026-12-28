@@ -414,9 +414,9 @@ const Inventory = () => {
     return (
       <div className="flex flex-col items-end md:items-start">
         <span className={`text-2xl font-semibold leading-none ${color}`}>{total}</span>
-        <span className="mt-1 text-xs text-muted-foreground">স্টকে আছে</span>
-        {level === 'out' && <span className="mt-1 text-[11px] font-medium text-destructive">নতুন অর্ডারের জন্য শেষ</span>}
-        {(level === 'low' || level === 'critical') && <span className={`mt-1 text-[11px] font-medium ${color}`}>স্টক কম</span>}
+        <span className="mt-1 text-xs text-muted-foreground">In stock</span>
+        {level === 'out' && <span className="mt-1 text-[11px] font-medium text-destructive">None left for new orders</span>}
+        {(level === 'low' || level === 'critical') && <span className={`mt-1 text-[11px] font-medium ${color}`}>Low stock</span>}
       </div>
     );
   };
@@ -429,19 +429,19 @@ const Inventory = () => {
     return (
       <div className="flex flex-wrap gap-1.5">
         {heldOf(pv.id) > 0 && (
-          <button type="button" className={chip} onClick={() => open('held', 'শিপ বাকি অর্ডার (স্টকের ভেতরেই আছে)')}>
-            <PackageCheck className="h-3.5 w-3.5" />শিপ বাকি <b className="font-medium text-foreground">{heldOf(pv.id)}</b>
-            <span className="text-[10px]">(কনফার্ম {f.held_confirmed} · পেন্ডিং {f.held_pending})</span>
+          <button type="button" className={chip} onClick={() => open('held', 'Orders waiting to ship (still counted in stock)')}>
+            <PackageCheck className="h-3.5 w-3.5" />Waiting to ship <b className="font-medium text-foreground">{heldOf(pv.id)}</b>
+            <span className="text-[10px]">(Confirmed {f.held_confirmed} · Pending {f.held_pending})</span>
           </button>
         )}
         {f.in_transit > 0 && (
-          <button type="button" className={chip} onClick={() => open('in_transit', 'ইন ট্রানজিট অর্ডার')}>
-            <Truck className="h-3.5 w-3.5" />ইন ট্রানজিট <b className="font-medium text-foreground">{f.in_transit}</b>
+          <button type="button" className={chip} onClick={() => open('in_transit', 'Orders in transit')}>
+            <Truck className="h-3.5 w-3.5" />In transit <b className="font-medium text-foreground">{f.in_transit}</b>
           </button>
         )}
         {f.awaiting_return > 0 && (
-          <button type="button" className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-800 hover:bg-amber-200" onClick={() => open('returning', 'রিটার্ন আসছে, রিসিভ বাকি')}>
-            <Undo2 className="h-3.5 w-3.5" />রিটার্ন আসছে <b className="font-medium">{f.awaiting_return}</b>
+          <button type="button" className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-800 hover:bg-amber-200" onClick={() => open('returning', 'Returns on the way, not yet received')}>
+            <Undo2 className="h-3.5 w-3.5" />Returns on the way <b className="font-medium">{f.awaiting_return}</b>
           </button>
         )}
       </div>
@@ -580,8 +580,8 @@ const Inventory = () => {
                       <TableRow>
                         <TableHead>Product</TableHead>
                         <TableHead>Variant</TableHead>
-                        <TableHead className="w-28">স্টকে আছে</TableHead>
-                        <TableHead>স্টক প্রবাহ</TableHead>
+                        <TableHead className="w-28">In stock</TableHead>
+                        <TableHead>Stock flow</TableHead>
                         <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -701,13 +701,13 @@ const Inventory = () => {
                     </div>
                   )}
                   <span>• Current Stock: {selectedVariant.stock}</span>
-                  {heldOf(selectedVariant.id) > 0 && <span>• অর্ডারে আটকে (পিকআপ হয়নি): {heldOf(selectedVariant.id)}</span>}
+                  {heldOf(selectedVariant.id) > 0 && <span>• Held by orders (not picked up): {heldOf(selectedVariant.id)}</span>}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Label>
-                  {adjustmentType === 'set' ? (heldOf(selectedVariant.id) > 0 ? 'গুদামে আসলে কয়টা আছে (গুনে লিখুন)' : 'New Stock Level') : 'Quantity'}
+                  {adjustmentType === 'set' ? (heldOf(selectedVariant.id) > 0 ? 'Actual count in the warehouse (count and enter)' : 'New Stock Level') : 'Quantity'}
                 </Label>
                 <Input
                   type="number"
@@ -718,8 +718,8 @@ const Inventory = () => {
                 />
                 {adjustmentValue && adjustmentType === 'set' && heldOf(selectedVariant.id) > 0 && (
                   <p className="text-sm text-muted-foreground">
-                    বিক্রির জন্য থাকবে: <span className="font-medium">{Math.max(0, parseInt(adjustmentValue || '0') - heldOf(selectedVariant.id))}</span>
-                    {' '}(পিকআপের অপেক্ষায় থাকা {heldOf(selectedVariant.id)}টি বাদে)
+                    Available for sale: <span className="font-medium">{Math.max(0, parseInt(adjustmentValue || '0') - heldOf(selectedVariant.id))}</span>
+                    {' '}(excluding  {heldOf(selectedVariant.id)}awaiting pickup)
                   </p>
                 )}
                 {adjustmentValue && adjustmentType !== 'set' && selectedVariant && (
@@ -847,12 +847,12 @@ const Inventory = () => {
         <DialogContent>
           <DialogHeader><DialogTitle>{ordersView?.title}</DialogTitle></DialogHeader>
           <div className="max-h-80 space-y-2 overflow-y-auto text-sm">
-            {viewLoading && <p className="text-muted-foreground">লোড হচ্ছে…</p>}
-            {!viewLoading && (viewOrders?.length ?? 0) === 0 && <p className="text-muted-foreground">কোনো অর্ডার নেই</p>}
+            {viewLoading && <p className="text-muted-foreground">Loading…</p>}
+            {!viewLoading && (viewOrders?.length ?? 0) === 0 && <p className="text-muted-foreground">No orders</p>}
             {viewOrders?.map((o) => (
               <div key={o.order_id} className="flex items-center justify-between rounded border p-2">
                 <span>#{o.order_number || o.order_id.slice(0, 6)} · {o.customer_name || '-'}</span>
-                <span className="text-muted-foreground">{o.status} · {o.quantity}টা</span>
+                <span className="text-muted-foreground">{o.status} · {o.quantity}pcs</span>
               </div>
             ))}
           </div>

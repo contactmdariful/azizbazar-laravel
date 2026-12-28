@@ -89,8 +89,8 @@ export default function WhatsAppSettings() {
   const st = STATE[o.status.state] ?? { text: o.status.state, tone: 'outline' as const };
   const setEvent = (key: string, patch: Partial<WaEvent>) => setCfg({ ...cfg, events: { ...cfg.events, [key]: { ...cfg.events[key], ...patch } } });
   const groups: Array<['admin' | 'customer', string, string]> = [
-    ['admin', 'Admin alerts', 'নতুন ও অসম্পূর্ণ অর্ডারের খবর আপনার নাম্বারে।'],
-    ['customer', 'Customer messages', 'যেটা চালু করবেন শুধু সেটাই কাস্টমারের কাছে যাবে। অতিরিক্ত মেসেজ এড়াতে দরকারিগুলোই চালু রাখুন।'],
+    ['admin', 'Admin alerts', 'Alerts about new and incomplete orders on your number.'],
+    ['customer', 'Customer messages', 'Only what you turn on is sent to customers. Keep just the useful ones on to avoid too many messages.'],
   ];
 
   return (
@@ -98,7 +98,7 @@ export default function WhatsAppSettings() {
       <Card>
         <CardHeader>
           <CardTitle>WhatsApp connection</CardTitle>
-          <CardDescription className="font-bangla">আপনার নিজের একটা WhatsApp নাম্বার সাইটের সাথে "Linked device" হিসেবে যুক্ত হবে। আলাদা সিম ব্যবহার করুন, প্রধান ব্যবসার নাম্বার নয়।</CardDescription>
+          <CardDescription className="font-bangla">A WhatsApp number of your own is linked to the site as a  "Linked device" device. Use a separate SIM, not your main business number.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
@@ -109,14 +109,14 @@ export default function WhatsAppSettings() {
           {(!o.server.node || !o.server.bundle) && (
             <p className="text-sm text-destructive">{!o.server.node ? 'Node.js was not found on the server.' : 'The WhatsApp connector file is missing on the server (deploy again).'}</p>
           )}
-          {!o.config.enabled && <p className="text-sm text-muted-foreground font-bangla">প্রথমে নিচে "WhatsApp sending" চালু করে Save করুন, তারপর Link WhatsApp চাপুন।</p>}
+          {!o.config.enabled && <p className="text-sm text-muted-foreground font-bangla">First turn on  "WhatsApp sending" below and Save, then press Link WhatsApp.</p>}
           {o.status.state === 'qr' && o.status.qr && (
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
               <div className="rounded-lg bg-white p-3"><QRCodeSVG value={o.status.qr} size={220} level="M" /></div>
               <ol className="list-decimal space-y-1 pl-5 text-sm font-bangla">
-                <li>ফোনে WhatsApp খুলুন</li>
+                <li>Open WhatsApp on the phone</li>
                 <li>Settings → Linked devices → Link a device</li>
-                <li>এই QR কোডটি স্ক্যান করুন</li>
+                <li>Scan this QR code</li>
               </ol>
             </div>
           )}
@@ -147,7 +147,7 @@ export default function WhatsAppSettings() {
       <Card>
         <CardHeader>
           <CardTitle>Settings</CardTitle>
-          <CardDescription className="font-bangla">মেসেজ একবারেই সব যায় না: প্রতি মিনিটে কয়েকটা, মাঝে বিরতি দিয়ে যায়, যাতে নাম্বার স্প্যাম হিসেবে ধরা না পড়ে।</CardDescription>
+          <CardDescription className="font-bangla">Messages do not all go at once: a few per minute with pauses, so the number is not flagged as spam.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
@@ -155,14 +155,14 @@ export default function WhatsAppSettings() {
             <Switch id="wa-on" checked={cfg.enabled} onCheckedChange={(v) => setCfg({ ...cfg, enabled: v })} />
           </div>
           <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
-            <div><Label htmlFor="wa-otp" className="text-base">Login code on WhatsApp</Label><p className="text-sm text-muted-foreground font-bangla">SMS-এ কোড না এলে কাস্টমার "WhatsApp-এ কোড নিন" চাপতে পারবে।</p></div>
+            <div><Label htmlFor="wa-otp" className="text-base">Login code on WhatsApp</Label><p className="text-sm text-muted-foreground font-bangla">If the SMS code does not arrive, the customer can press  "Get the code on WhatsApp" .</p></div>
             <Switch id="wa-otp" checked={cfg.otp_enabled} onCheckedChange={(v) => setCfg({ ...cfg, otp_enabled: v })} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="wa-limit">Daily limit</Label>
               <Input id="wa-limit" type="number" min={1} max={1000} value={cfg.daily_limit} onChange={(e) => setCfg({ ...cfg, daily_limit: Number(e.target.value) || 1 })} />
-              <p className="text-xs text-muted-foreground font-bangla">৩০০ রাখাই নিরাপদ।</p>
+              <p className="text-xs text-muted-foreground font-bangla">Keeping 300 is safest.</p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="wa-admins">Admin alert numbers (one per line)</Label>
@@ -193,7 +193,7 @@ export default function WhatsAppSettings() {
             </div>
           ))}
           <p className="text-xs text-muted-foreground break-words">Variables: {WA_VARS.map((v) => `{{${v}}}`).join(' ')}</p>
-          <p className="text-xs text-muted-foreground font-bangla">{'{{courier_rating}}'} ও {'{{previous_orders}}'} শুধু অ্যাডমিন মেসেজে কাজ করে।</p>
+          <p className="text-xs text-muted-foreground font-bangla">{'{{courier_rating}}'} and  {'{{previous_orders}}'} work only in admin messages.</p>
           <Button onClick={() => save.mutate(cfg)} disabled={save.isPending}>
             {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save settings
           </Button>

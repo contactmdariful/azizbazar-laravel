@@ -15,7 +15,7 @@ function block(id: string, type: Block['type'], props: any = {}): Block {
 describe('LayersPanel', () => {
   it('shows an empty-state message for a page with no blocks', () => {
     render(<LayersPanel tree={[]} selectedId={null} onSelect={vi.fn()} onRemove={vi.fn()} />);
-    expect(screen.getByText(/এখনো কোনো ব্লক যোগ করা হয়নি/)).toBeInTheDocument();
+    expect(screen.getByText(/No blocks yet/)).toBeInTheDocument();
   });
 
   it('lists every top-level block by its human-readable label', () => {
@@ -30,8 +30,8 @@ describe('LayersPanel', () => {
       block('col1', 'columns', { columns: [{ blocks: [block('nested1', 'text')] }, { blocks: [block('nested2', 'image')] }] }),
     ];
     render(<LayersPanel tree={tree} selectedId={null} onSelect={vi.fn()} onRemove={vi.fn()} />);
-    expect(screen.getByText(/কলাম 1 —/)).toBeInTheDocument();
-    expect(screen.getByText(/কলাম 2 —/)).toBeInTheDocument();
+    expect(screen.getByText(/Column 1 —/)).toBeInTheDocument();
+    expect(screen.getByText(/Column 2 —/)).toBeInTheDocument();
   });
 
   it('calls onSelect with the clicked block id', () => {
@@ -47,7 +47,7 @@ describe('LayersPanel', () => {
     const onRemove = vi.fn();
     const tree = [block('b1', 'text')];
     render(<LayersPanel tree={tree} selectedId={null} onSelect={onSelect} onRemove={onRemove} />);
-    fireEvent.click(screen.getByTitle('মুছে ফেলুন'));
+    fireEvent.click(screen.getByTitle('Delete'));
     expect(onRemove).toHaveBeenCalledWith('b1');
     expect(onSelect).not.toHaveBeenCalled();
   });

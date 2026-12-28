@@ -41,7 +41,7 @@ export default function ResellerDetailDrawer({ resellerId, onOpenChange }: { res
         {resellerId && data && (
           <div className="mt-4 space-y-4">
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">প্রোফাইল</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Profile</CardTitle></CardHeader>
               <CardContent className="space-y-1 text-sm">
                 <p className="font-medium">{data.reseller.business_name}</p>
                 <p className="text-muted-foreground">{data.reseller.phone} · {data.reseller.email || '—'}</p>
@@ -50,47 +50,47 @@ export default function ResellerDetailDrawer({ resellerId, onOpenChange }: { res
             </Card>
 
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">সাবস্ক্রিপশন</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Subscription</CardTitle></CardHeader>
               <CardContent className="space-y-1 text-sm">
                 <p className="font-medium">{data.plan?.name || 'Free'}</p>
                 {data.subscription && (
                   <>
                     <Badge variant={data.subscription.status === 'active' ? 'default' : 'secondary'} className="capitalize">{data.subscription.status}</Badge>
                     {data.plan && Number(data.plan.billing_period_days) > 0 && (
-                      <p className="text-muted-foreground">৳{Number(data.subscription.price ?? data.plan.price).toFixed(0)} / {data.plan.billing_period_days} দিন</p>
+                      <p className="text-muted-foreground">৳{Number(data.subscription.price ?? data.plan.price).toFixed(0)} / {data.plan.billing_period_days} days</p>
                     )}
-                    {data.subscription.current_period_end && <p className="text-muted-foreground">মেয়াদ শেষ: {new Date(data.subscription.current_period_end).toLocaleDateString()}</p>}
+                    {data.subscription.current_period_end && <p className="text-muted-foreground">Expires: {new Date(data.subscription.current_period_end).toLocaleDateString()}</p>}
                   </>
                 )}
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">অর্ডার</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Orders</CardTitle></CardHeader>
               <CardContent className="space-y-1 text-sm">
-                <p>মোট অর্ডার: <span className="font-semibold">{data.orders.count}</span></p>
-                <p>মোট বিক্রি: <span className="font-semibold">৳{data.orders.total_sales.toFixed(0)}</span></p>
-                <p>মোট প্রফিট: <span className="font-semibold">৳{data.orders.total_profit.toFixed(0)}</span></p>
-                <Link to="/admin/orders" className="text-xs text-primary underline">সব অর্ডার দেখুন</Link>
+                <p>Total orders: <span className="font-semibold">{data.orders.count}</span></p>
+                <p>Total sales: <span className="font-semibold">৳{data.orders.total_sales.toFixed(0)}</span></p>
+                <p>Total profit: <span className="font-semibold">৳{data.orders.total_profit.toFixed(0)}</span></p>
+                <Link to="/admin/orders" className="text-xs text-primary underline">See all orders</Link>
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">ল্যান্ডিং পেজ</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Landing pages</CardTitle></CardHeader>
               <CardContent className="space-y-1 text-sm">
-                <p>মোট: <span className="font-semibold">{data.landing_pages.total}</span> · পাবলিশড: <span className="font-semibold">{data.landing_pages.published}</span></p>
+                <p>Total:  <span className="font-semibold">{data.landing_pages.total}</span> · Published: <span className="font-semibold">{data.landing_pages.published}</span></p>
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">ওয়ালেট ও উত্তোলন</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Wallet and withdrawals</CardTitle></CardHeader>
               <CardContent className="space-y-1 text-sm">
-                <p>ওয়ালেট ব্যালেন্স: <span className="font-semibold">৳{Number(data.reseller.wallet_balance).toFixed(0)}</span></p>
-                <p>পেন্ডিং ব্যালেন্স: <span className="font-semibold">৳{Number(data.reseller.pending_balance).toFixed(0)}</span></p>
-                <p>প্রিপেইড ব্যালেন্স: <span className="font-semibold">৳{Number(data.reseller.prepaid_balance).toFixed(0)}</span></p>
-                <p>মোট উত্তোলিত: <span className="font-semibold">৳{Number(data.reseller.total_withdrawn).toFixed(0)}</span></p>
-                {data.withdrawals.pending_count > 0 && <p className="text-amber-600">পেন্ডিং উইথড্র রিকোয়েস্ট: {data.withdrawals.pending_count}টি, ৳{data.withdrawals.pending_amount.toFixed(0)}</p>}
-                <Link to="/admin/resellers/withdrawals" className="text-xs text-primary underline">সব উইথড্র দেখুন</Link>
+                <p>Wallet balance: <span className="font-semibold">৳{Number(data.reseller.wallet_balance).toFixed(0)}</span></p>
+                <p>Pending balance: <span className="font-semibold">৳{Number(data.reseller.pending_balance).toFixed(0)}</span></p>
+                <p>Prepaid balance: <span className="font-semibold">৳{Number(data.reseller.prepaid_balance).toFixed(0)}</span></p>
+                <p>Total withdrawn: <span className="font-semibold">৳{Number(data.reseller.total_withdrawn).toFixed(0)}</span></p>
+                {data.withdrawals.pending_count > 0 && <p className="text-amber-600">Pending withdrawal requests:  {data.withdrawals.pending_count}, ৳{data.withdrawals.pending_amount.toFixed(0)}</p>}
+                <Link to="/admin/resellers/withdrawals" className="text-xs text-primary underline">See all withdrawals</Link>
               </CardContent>
             </Card>
           </div>

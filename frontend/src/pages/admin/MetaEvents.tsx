@@ -53,7 +53,7 @@ const MetaEvents = () => {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Meta events</h1>
-            <p className="font-bangla text-sm text-muted-foreground">সার্ভার থেকে Meta-তে যাওয়া ইভেন্ট, ঘণ্টা অনুযায়ী (বাংলাদেশ সময়), পাশে ওই ঘণ্টার অর্ডার। প্রতি মিনিটে নিজে থেকে আপডেট হয়।</p>
+            <p className="font-bangla text-sm text-muted-foreground">Events sent from the server to Meta, by hour (Bangladesh time), with the orders of that hour. Updates every minute.</p>
           </div>
           <Input type="date" value={day} max={dhakaToday()} onChange={(e) => e.target.value && setDay(e.target.value)} className="w-44" aria-label="Day" />
         </div>
@@ -103,7 +103,7 @@ const MetaEvents = () => {
                 </table>
               </CardContent>
             </Card>
-            <p className="font-bangla text-xs text-muted-foreground">ব্রাউজার Pixel-এর কপি সরাসরি Meta-তে যায়, তাই এখানে গোনা হয় না। প্রতিটা ইভেন্টের সার্ভার কপি এখানে দেখা যায়। হঠাৎ কোনো কলাম শূন্য হলে বা "Not sent" বাড়লে ট্র্যাকিংয়ে সমস্যা।</p>
+            <p className="font-bangla text-xs text-muted-foreground">The browser Pixel copy goes straight to Meta, so it is not counted here. The server copy of every event is shown here. A column suddenly dropping to zero or  "Not sent" rising means a tracking problem.</p>
           </>
         )}
       </div>

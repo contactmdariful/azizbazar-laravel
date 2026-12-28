@@ -124,7 +124,7 @@ const PurchaseInfoSettings = () => {
         ))}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="pi-dhaka">ডেলিভারি সময় — ঢাকার ভিতরে</Label>
+            <Label htmlFor="pi-dhaka">Delivery time — inside Dhaka</Label>
             <Input
               id="pi-dhaka"
               value={form.delivery_days_dhaka}
@@ -134,7 +134,7 @@ const PurchaseInfoSettings = () => {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="pi-outside">ডেলিভারি সময় — ঢাকার বাইরে</Label>
+            <Label htmlFor="pi-outside">Delivery time — outside Dhaka</Label>
             <Input
               id="pi-outside"
               value={form.delivery_days_outside}
@@ -145,7 +145,7 @@ const PurchaseInfoSettings = () => {
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="pi-return">ফেরত ও বদলের নিয়ম</Label>
+          <Label htmlFor="pi-return">Return and exchange policy</Label>
           <Textarea
             id="pi-return"
             rows={3}

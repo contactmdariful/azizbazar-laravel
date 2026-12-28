@@ -188,9 +188,9 @@ const Orders = () => {
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: 'লিমিট রিসেট হয়েছে', description: `${phone} এখন নতুন অর্ডার করতে পারবে` });
+      toast({ title: 'Limit reset', description: `${phone} can place new orders now` });
     } catch (err: any) {
-      toast({ title: 'রিসেট ব্যর্থ', description: err.message, variant: 'destructive' });
+      toast({ title: 'Reset failed', description: err.message, variant: 'destructive' });
     } finally {
       setResettingLimitPhone(null);
     }
@@ -233,12 +233,12 @@ const Orders = () => {
 
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: 'অর্ডার কনফার্ম হয়েছে', description: `${order.order_number} - ${cartItems.length}টি আইটেম যোগ ও স্টক কমানো হয়েছে` });
+      toast({ title: 'Order confirmed', description: `${order.order_number} - ${cartItems.length}item(s) added and stock reduced` });
 
       // Send SMS notification
       sendNotification.mutate({ order_id: order.id, new_status: 'confirmed' });
     } catch (err: any) {
-      toast({ title: 'কনফার্ম ব্যর্থ', description: err.message, variant: 'destructive' });
+      toast({ title: 'Confirm failed', description: err.message, variant: 'destructive' });
     } finally {
       setConfirmingAbandonedId(null);
     }
@@ -253,9 +253,9 @@ const Orders = () => {
       if (error) throw error;
       if (data?.success) queryClient.setQueriesData({ queryKey: ['admin-courier-rating', courierPhoneKey(phone)] }, data);
       queryClient.invalidateQueries({ queryKey: ['fraud-cache-ratings'] });
-      toast(data?.providerStatus ? { title: `${data.providerLabel ?? 'Courier'} rating not refreshed`, description: data.providerMessage, variant: 'destructive' } : { title: 'রেটিং আপডেট হয়েছে', description: `${phone} - ${data?.rating ?? 'N/A'}%` });
+      toast(data?.providerStatus ? { title: `${data.providerLabel ?? 'Courier'} rating not refreshed`, description: data.providerMessage, variant: 'destructive' } : { title: 'Rating updated', description: `${phone} - ${data?.rating ?? 'N/A'}%` });
     } catch (err) {
-      toast({ title: 'রেটিং আপডেট ব্যর্থ', variant: 'destructive' });
+      toast({ title: 'Rating update failed', variant: 'destructive' });
     } finally {
       setRefreshingPhone(null);
     }
@@ -586,7 +586,7 @@ const Orders = () => {
     onSuccess: (_, orderId) => {
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: 'অর্ডার ডিলিট করা হয়েছে' });
+      toast({ title: 'Order deleted' });
       setDeleteOrderId(null);
       logActivity({ action: 'delete', entityType: 'order', entityId: orderId });
     },
@@ -606,7 +606,7 @@ const Orders = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: `${selectedOrderIds.size}টি অর্ডার ডিলিট করা হয়েছে` });
+      toast({ title: `${selectedOrderIds.size}order(s) deleted` });
       setBulkDeleteOpen(false);
       clearSelection();
     },
@@ -627,7 +627,7 @@ const Orders = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: 'অর্ডার রিস্টোর করা হয়েছে' });
+      toast({ title: 'Order restored' });
     },
     onError: (error) => {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
@@ -682,7 +682,7 @@ const Orders = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: 'অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে' });
+      toast({ title: 'Order permanently deleted' });
       setPermanentDeleteOrderId(null);
     },
     onError: (error) => {
@@ -738,7 +738,7 @@ const Orders = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
-      toast({ title: `${selectedDeletedOrderIds.size}টি অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে` });
+      toast({ title: `${selectedDeletedOrderIds.size}order(s) permanently deleted` });
       setBulkPermanentDeleteOpen(false);
       setSelectedDeletedOrderIds(new Set());
     },
@@ -1358,7 +1358,7 @@ const Orders = () => {
                                 className="gap-1"
                                 onClick={() => resetOrderLimit(order.customer_phone)}
                                 disabled={resettingLimitPhone === order.customer_phone}
-                                title="কাস্টমারের ২৪ ঘণ্টার লিমিট রিসেট করুন"
+                                title="Reset this customer’s 24-hour limit"
                               >
                                 {resettingLimitPhone === order.customer_phone ? <Loader2 className="h-3 w-3 animate-spin" /> : <Unlock className="h-3 w-3" />}
                                 Reset Limit
@@ -1375,7 +1375,7 @@ const Orders = () => {
                                 size="icon"
                                 className="text-red-600 hover:text-red-700 hover:bg-red-50"
                                 onClick={() => setPermanentDeleteOrderId(order.id)}
-                                title="স্থায়ীভাবে ডিলিট"
+                                title="Delete permanently"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
@@ -1393,7 +1393,7 @@ const Orders = () => {
           <TabsContent value="trash" className="mt-4 space-y-4">
             {selectedDeletedOrderIds.size > 0 && (
               <div className="flex items-center gap-4 p-4 bg-muted rounded-lg">
-                <span className="text-sm font-medium">{selectedDeletedOrderIds.size}টি সিলেক্টেড</span>
+                <span className="text-sm font-medium">{selectedDeletedOrderIds.size}selected</span>
                 <Button
                   variant="destructive"
                   size="sm"
@@ -1401,14 +1401,14 @@ const Orders = () => {
                   onClick={() => setBulkPermanentDeleteOpen(true)}
                 >
                   <Trash2 className="h-4 w-4" />
-                  সবগুলো স্থায়ীভাবে মুছুন
+                  Permanently delete all
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setSelectedDeletedOrderIds(new Set())}
                 >
-                  বাতিল
+                  Cancel
                 </Button>
               </div>
             )}
@@ -1493,7 +1493,7 @@ const Orders = () => {
                               onClick={() => setPermanentDeleteOrderId(order.id)}
                             >
                               <Trash2 className="h-4 w-4" />
-                              স্থায়ী ডিলিট
+                              Delete permanently
                             </Button>
                           </div>
                         </TableCell>
@@ -1579,13 +1579,13 @@ const Orders = () => {
       <AlertDialog open={!!deleteOrderId} onOpenChange={() => setDeleteOrderId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>অর্ডার ডিলিট করুন</AlertDialogTitle>
+            <AlertDialogTitle>Delete order</AlertDialogTitle>
             <AlertDialogDescription>
-              আপনি কি নিশ্চিত যে এই অর্ডারটি ডিলিট করতে চান? এটি সফট ডিলিট হবে এবং পরে রিস্টোর করা যাবে।
+              Delete this order? It is a soft delete and can be restored later.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
@@ -1596,7 +1596,7 @@ const Orders = () => {
               disabled={deleteOrderMutation.isPending}
             >
               {deleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              ডিলিট করুন
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1606,20 +1606,20 @@ const Orders = () => {
       <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>একাধিক অর্ডার ডিলিট করুন</AlertDialogTitle>
+            <AlertDialogTitle>Delete several orders</AlertDialogTitle>
             <AlertDialogDescription>
-              আপনি কি নিশ্চিত যে {selectedOrderIds.size}টি অর্ডার ডিলিট করতে চান? এগুলো সফট ডিলিট হবে।
+              Delete these  {selectedOrderIds.size}order(s)? They are soft deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => bulkDeleteMutation.mutate(Array.from(selectedOrderIds))}
               disabled={bulkDeleteMutation.isPending}
             >
               {bulkDeleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              {selectedOrderIds.size}টি ডিলিট করুন
+              {selectedOrderIds.size}— delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1629,13 +1629,13 @@ const Orders = () => {
       <AlertDialog open={!!permanentDeleteOrderId} onOpenChange={() => setPermanentDeleteOrderId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive">স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogTitle className="text-destructive">Permanently delete</AlertDialogTitle>
             <AlertDialogDescription>
-              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! অর্ডার এবং তার সব আইটেম স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+              <strong>Warning:</strong> This cannot be undone! The order and all its items are permanently removed and cannot be brought back.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
@@ -1646,7 +1646,7 @@ const Orders = () => {
               disabled={permanentDeleteOrderMutation.isPending}
             >
               {permanentDeleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              স্থায়ীভাবে মুছুন
+              Delete permanently
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1656,20 +1656,20 @@ const Orders = () => {
       <AlertDialog open={bulkPermanentDeleteOpen} onOpenChange={setBulkPermanentDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive">বাল্ক স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogTitle className="text-destructive">Bulk permanent delete</AlertDialogTitle>
             <AlertDialogDescription>
-              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! {selectedDeletedOrderIds.size}টি অর্ডার এবং তাদের সব আইটেম স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+              <strong>Warning:</strong> This cannot be undone!  {selectedDeletedOrderIds.size}order(s) and all their items are permanently removed and cannot be brought back.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => bulkPermanentDeleteOrderMutation.mutate(Array.from(selectedDeletedOrderIds))}
               disabled={bulkPermanentDeleteOrderMutation.isPending}
             >
               {bulkPermanentDeleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              {selectedDeletedOrderIds.size}টি স্থায়ীভাবে মুছুন
+              {selectedDeletedOrderIds.size}— delete permanently
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1733,12 +1733,12 @@ const Orders = () => {
 
               if (!response.ok) {
                 const errData = await response.json().catch(() => ({ error: 'Courier API error' }));
-                toast({ title: 'কুরিয়ার এরর', description: errData.error || 'Consignment তৈরি ব্যর্থ', variant: 'destructive' });
+                toast({ title: 'Courier error', description: errData.error || 'Could not create the consignment', variant: 'destructive' });
                 return;
               }
 
               const result = await response.json();
-              toast({ title: 'কুরিয়ারে পাঠানো হয়েছে', description: `Tracking: ${result.tracking_code || 'N/A'}` });
+              toast({ title: 'Sent to courier', description: `Tracking: ${result.tracking_code || 'N/A'}` });
             } else {
               // No courier API — just update DB directly
               const updates: Record<string, unknown> = { status: 'shipped' as OrderStatus };

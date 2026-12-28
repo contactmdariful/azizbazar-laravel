@@ -168,11 +168,11 @@ export default function LandingPerformance() {
                             </div>
                             <p className="mt-2 text-xs sm:max-w-md">
                               {!v.enoughData ? (
-                                <span className="text-muted-foreground">যথেষ্ট ডেটা এখনো নেই — প্রতিটা ভ্যারিয়েন্টে অন্তত ১০০ ভিজিট আর মোট অন্তত ১০টা অর্ডার লাগবে।</span>
+                                <span className="text-muted-foreground">Not enough data yet — each variant needs at least 100 visits and at least 10 orders in total.</span>
                               ) : v.hasWinner && leaderLabel ? (
-                                <span className="font-medium text-green-700">{leaderLabel} জিতেছে, {v.confidence}% কনফিডেন্সে। টেস্ট বন্ধ করে বিজয়ী পেজটা অ্যাডে রাখতে পারেন।</span>
+                                <span className="font-medium text-green-700">{leaderLabel} won, at  {v.confidence}% confidence. You can stop the test and keep the winning page in your ads.</span>
                               ) : (
-                                <span className="text-muted-foreground">এখনো স্পষ্ট বিজয়ী নেই ({v.confidence}% কনফিডেন্স; নিরাপদ মানদণ্ড ৯৫%)। টেস্ট চালিয়ে যান।</span>
+                                <span className="text-muted-foreground">No clear winner yet ({v.confidence}% confidence; safe threshold 95%). Keep the test running.</span>
                               )}
                             </p>
                           </td>
@@ -253,7 +253,7 @@ export function AbTestDialog({ row, otherPages, onClose, onSaved }: {
     } finally { setSaving(false); }
   };
 
-  // AI-suggested variant (ধাপ ৭/Phase 7) — one click builds page B by duplicating page A, then
+  // AI-suggested variant (step 7 / Phase 7) — one click builds page B by duplicating page A, then
   // asking the AI builder's existing budget-gated `rewrite` action (the same one the per-block
   // "Rewrite with AI" bar uses) for a different headline/hook for the hero block only. The model
   // never touches anything but those four plain-text fields; everything else (images, order form,
@@ -266,22 +266,22 @@ export function AbTestDialog({ row, otherPages, onClose, onSaved }: {
       const { page } = await fn('get', { id: row.id });
       const tree: Block[] = Array.isArray(page?.tree) ? page.tree : [];
       const hero = flattenTree(tree).find((b) => b.type === 'hero');
-      if (!hero) { setErr('এই পেজে কোনো হিরো ব্লক নেই, তাই AI দিয়ে ভ্যারিয়েন্ট বানানো যাচ্ছে না — একটা পেজ নিজে ডুপ্লিকেট করে বেছে নিন'); return; }
+      if (!hero) { setErr('This page has no hero block, so AI cannot make a variant — duplicate a page yourself and choose it'); return; }
       const fields: Record<string, string> = {};
       for (const k of HERO_AI_FIELDS) { const v = (hero.props as any)[k]; if (typeof v === 'string' && v.trim()) fields[k] = v; }
-      if (!Object.keys(fields).length) { setErr('হিরো ব্লকে পুনর্লিখনের মতো কোনো লেখা নেই'); return; }
+      if (!Object.keys(fields).length) { setErr('The hero block has no text to rewrite'); return; }
       const { fields: rewritten } = await aiFn('rewrite', {
         fields,
         instruction: 'এটাকে A/B টেস্টের জন্য একটা ভিন্ন হুক/এ্যাঙ্গেল দিয়ে লেখো — একই পণ্যের তথ্য রেখে, কিন্তু হেডলাইনের দিক ভিন্ন করো (যেমন একটায় মূল্য-ছাড় জোর দিলে অন্যটায় গুণগত মান বা নিশ্চয়তায় জোর দাও)। নতুন কোনো সংখ্যা বা দাবি যোগ কোরো না।',
       });
-      const dup = await fn('duplicate', { id: row.id, title: `${row.title} (AI ভ্যারিয়েন্ট)` });
+      const dup = await fn('duplicate', { id: row.id, title: `${row.title} (AI variant)` });
       const newTree = (Array.isArray(dup.page?.tree) ? dup.page.tree : JSON.parse(JSON.stringify(tree))).map((b: Block) =>
         b.id === hero.id ? { ...b, props: { ...b.props, ...rewritten } } : b);
       await fn('update', { id: dup.page.id, tree: newTree });
       await fn('ab_test_save', { page_a_id: row.id, page_b_id: dup.page.id, split_percent: split });
       onSaved();
     } catch (e: any) {
-      setErr(e?.message || 'AI দিয়ে ভ্যারিয়েন্ট বানানো যায়নি');
+      setErr(e?.message || 'Could not create an AI variant');
     } finally { setAiBusy(false); }
   };
 
@@ -304,7 +304,7 @@ export function AbTestDialog({ row, otherPages, onClose, onSaved }: {
             {!row?.ab_test && (
               <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={aiBusy || saving} onClick={aiVariant}>
                 {aiBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                AI দিয়ে নতুন ভ্যারিয়েন্ট বানাও (ভিন্ন হেডলাইন)
+                Create a new variant with AI (different headline)
               </Button>
             )}
           </div>

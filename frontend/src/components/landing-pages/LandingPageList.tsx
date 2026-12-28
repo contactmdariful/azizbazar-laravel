@@ -62,7 +62,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
   const createV2 = async (content?: PageContent, title?: string, productId?: string, extra?: PickExtra) => {
     setCreatingV2(true);
     try {
-      const r = await fn('create', { title: title || 'নতুন পেজ', mode: 'builder2', tree: content || contentFromTemplate('blank'), ...extra });
+      const r = await fn('create', { title: title || (isAdmin ? 'New page' : 'নতুন পেজ'), mode: 'builder2', tree: content || contentFromTemplate('blank'), ...extra });
       // Zabely parity: its "New landing page" dialog lets you pick a product up front, in the same
       // screen as the name/template. This app's v2 pages support many products per page (managed in
       // the builder's own Products panel), so rather than narrowing that to one page-level field, an
@@ -76,7 +76,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       setEditingModeOverride('builder2');
       setEditing(r.page.id);
     } catch (e: any) {
-      alert(e?.message || 'পেজ তৈরি করা যায়নি');
+      alert(e?.message || (isAdmin ? 'Could not create the page' : 'পেজ তৈরি করা যায়নি'));
     } finally {
       setCreatingV2(false);
     }
@@ -105,20 +105,20 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       await fn('duplicate', { id });
       refreshAll();
     } catch (e: any) {
-      alert(e?.message || 'কপি করা যায়নি');
+      alert(e?.message || (isAdmin ? 'Could not copy' : 'কপি করা যায়নি'));
     } finally {
       setBusyId(null);
     }
   };
 
   const trash = async (id: string) => {
-    if (!confirm('এই পেজটি ট্র্যাশে সরাতে চান? এটি সাথে সাথে আনপাবলিশ হয়ে যাবে।')) return;
+    if (!confirm((isAdmin ? 'Move this page to trash? It is unpublished at once.' : 'এই পেজটি ট্র্যাশে সরাতে চান? এটি সাথে সাথে আনপাবলিশ হয়ে যাবে।'))) return;
     setBusyId(id);
     try {
       await fn('trash', { id });
       refreshAll();
     } catch (e: any) {
-      alert(e?.message || 'ট্র্যাশে সরানো যায়নি');
+      alert(e?.message || (isAdmin ? 'Could not move to trash' : 'ট্র্যাশে সরানো যায়নি'));
     } finally {
       setBusyId(null);
     }
@@ -130,20 +130,20 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
       await fn('restore', { id });
       refreshAll();
     } catch (e: any) {
-      alert(e?.message || 'ফিরিয়ে আনা যায়নি');
+      alert(e?.message || (isAdmin ? 'Could not restore' : 'ফিরিয়ে আনা যায়নি'));
     } finally {
       setBusyId(null);
     }
   };
 
   const deleteForever = async (id: string) => {
-    if (!confirm('এই পেজটি স্থায়ীভাবে মুছে ফেলতে চান? এটি আর ফিরিয়ে আনা যাবে না।')) return;
+    if (!confirm((isAdmin ? 'Permanently delete this page? It cannot be restored.' : 'এই পেজটি স্থায়ীভাবে মুছে ফেলতে চান? এটি আর ফিরিয়ে আনা যাবে না।'))) return;
     setBusyId(id);
     try {
       await fn('delete', { id });
       refreshAll();
     } catch (e: any) {
-      alert(e?.message || 'মুছে ফেলা যায়নি');
+      alert(e?.message || (isAdmin ? 'Could not delete' : 'মুছে ফেলা যায়নি'));
     } finally {
       setBusyId(null);
     }
@@ -192,11 +192,11 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
         <h2 className="text-lg font-semibold">Landing Pages</h2>
         {!notPremium && (
           <Button size="sm" onClick={() => setCreatingV2Picker((v) => !v)} disabled={atLimit || creatingV2}>
-            {creatingV2 ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}নতুন পেজ
+            {creatingV2 ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}{isAdmin ? 'New page' : 'নতুন পেজ'}
           </Button>
         )}
       </div>
-      {atLimit && <p className="text-sm text-muted-foreground">আপনার প্ল্যানে সর্বোচ্চ {data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।</p>}
+      {atLimit && <p className="text-sm text-muted-foreground">{isAdmin ? `Limit: ${data?.landing_page_limit} landing pages.` : `আপনার প্ল্যানে সর্বোচ্চ ${data?.landing_page_limit}টি ল্যান্ডিং পেজ তৈরি করা যাবে।`}</p>}
       {creatingV2Picker && (
         <div className="space-y-2">
           <TemplatePicker onPick={(content, title, productId, extra) => createV2(content, title, productId, extra)} canUseAi={isAdmin} busy={creatingV2} initialTpl={searchParams.get('tpl') || 'classic'} />
@@ -223,7 +223,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="নাম বা স্লাগ দিয়ে খুঁজুন..."
+            placeholder={isAdmin ? 'Search by name or slug...' : 'নাম বা স্লাগ দিয়ে খুঁজুন...'}
             className="h-8 pl-7 text-sm"
           />
         </div>
@@ -300,7 +300,7 @@ export function LandingPageList({ isAdmin }: { isAdmin: boolean }) {
           ))}
           {!filtered.length && (
             <p className="p-6 text-center text-sm text-muted-foreground">
-              {isTrash ? 'ট্র্যাশে কোনো পেজ নেই।' : 'এখনো কোনো ল্যান্ডিং পেজ তৈরি করা হয়নি।'}
+              {isTrash ? (isAdmin ? 'No pages in trash.' : 'ট্র্যাশে কোনো পেজ নেই।') : (isAdmin ? 'No landing pages yet.' : 'এখনো কোনো ল্যান্ডিং পেজ তৈরি করা হয়নি।')}
             </p>
           )}
         </div>

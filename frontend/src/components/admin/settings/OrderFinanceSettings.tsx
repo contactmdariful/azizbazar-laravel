@@ -66,10 +66,10 @@ const OrderFinanceSettings = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-order-finance-config'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
-      toast({ title: 'সেভ হয়েছে' });
+      toast({ title: 'Saved' });
     },
     onError: (error: Error) => {
-      toast({ title: 'সেভ করা যায়নি', description: error.message, variant: 'destructive' });
+      toast({ title: 'Could not save', description: error.message, variant: 'destructive' });
     },
   });
 
@@ -86,16 +86,16 @@ const OrderFinanceSettings = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>অর্ডার প্রফিট এস্টিমেট</CardTitle>
+        <CardTitle>Order profit estimate</CardTitle>
         <CardDescription>
-          Orders তালিকার "Money &amp; profit" কলামে প্রতিটা অর্ডারের আনুমানিক লাভ দেখানো হয়। যে অর্ডারের কুরিয়ার চার্জ
-          এখনো নিশ্চিত হয়নি, তার জন্য এখানকার এস্টিমেট ব্যবহার হবে — আসল চার্জ জানা থাকলে সবসময় সেটাই ব্যবহার হয়।
+          The  "Money &amp; profit" column of the Orders list shows the estimated profit of each order. When the courier charge of an order
+          is not confirmed yet, the estimate here is used — a known actual charge is always used instead.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
-            <Label htmlFor="cod-fee">COD কালেকশন ফি (%)</Label>
+            <Label htmlFor="cod-fee">COD collection fee (%)</Label>
             <Input
               id="cod-fee"
               type="number"
@@ -106,7 +106,7 @@ const OrderFinanceSettings = () => {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="est-inside">ঢাকার ভিতরে কুরিয়ার এস্টিমেট (৳)</Label>
+            <Label htmlFor="est-inside">Courier estimate inside Dhaka (৳)</Label>
             <Input
               id="est-inside"
               type="number"
@@ -116,7 +116,7 @@ const OrderFinanceSettings = () => {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="est-outside">ঢাকার বাইরে কুরিয়ার এস্টিমেট (৳)</Label>
+            <Label htmlFor="est-outside">Courier estimate outside Dhaka (৳)</Label>
             <Input
               id="est-outside"
               type="number"
@@ -129,7 +129,7 @@ const OrderFinanceSettings = () => {
         <div className="flex justify-end">
           <Button onClick={() => saveMutation.mutate(config)} disabled={saveMutation.isPending}>
             {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            সেভ করুন
+            Save
           </Button>
         </div>
       </CardContent>
@@ -148,9 +148,9 @@ const CourierCostRates = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>কুরিয়ারের আসল খরচ (রিপোর্টের জন্য)</CardTitle>
+        <CardTitle>Actual courier cost (for reports)</CardTitle>
         <CardDescription>
-          প্রতি পার্সেলে কুরিয়ার আপনার কাছ থেকে কত নেয়। কুরিয়ারের বিল জানা না থাকলে Reports → Profit &amp; Loss এই হার ধরে হিসাব করে।
+          What the courier takes from you per parcel. When the courier bill is unknown, Reports → Profit &amp; Loss uses these rates.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -167,12 +167,12 @@ const CourierCostRates = () => {
           <Button
             disabled={isLoading || save.isPending}
             onClick={() => save.mutate(rates, {
-              onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['report-pnl'] }); toast({ title: 'সেভ হয়েছে' }); },
-              onError: (error: Error) => toast({ title: 'সেভ করা যায়নি', description: error.message, variant: 'destructive' }),
+              onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['report-pnl'] }); toast({ title: 'Saved' }); },
+              onError: (error: Error) => toast({ title: 'Could not save', description: error.message, variant: 'destructive' }),
             })}
           >
             {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            সেভ করুন
+            Save
           </Button>
         </div>
       </CardContent>
@@ -181,10 +181,10 @@ const CourierCostRates = () => {
 };
 
 const RATE_FIELDS: [keyof CourierRates, string][] = [
-  ['inside_dhaka_delivery', 'ঢাকার ভিতরে ডেলিভারি খরচ (৳)'],
-  ['outside_dhaka_delivery', 'ঢাকার বাইরে ডেলিভারি খরচ (৳)'],
-  ['inside_dhaka_return', 'ঢাকার ভিতরে রিটার্ন খরচ (৳)'],
-  ['outside_dhaka_return', 'ঢাকার বাইরে রিটার্ন খরচ (৳)'],
+  ['inside_dhaka_delivery', 'Delivery cost inside Dhaka (৳)'],
+  ['outside_dhaka_delivery', 'Delivery cost outside Dhaka (৳)'],
+  ['inside_dhaka_return', 'Return cost inside Dhaka (৳)'],
+  ['outside_dhaka_return', 'Return cost outside Dhaka (৳)'],
 ];
 
 const FinanceSettings = () => (

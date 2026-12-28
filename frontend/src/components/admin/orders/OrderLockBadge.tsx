@@ -18,7 +18,7 @@ export default function OrderLockBadge({ lock }: { lock: OrderLockHolder }) {
             {lock.user_name}
           </Badge>
         </TooltipTrigger>
-        <TooltipContent>{lock.user_name} এই অর্ডারে কাজ করছেন</TooltipContent>
+        <TooltipContent>{lock.user_name} is working on this order</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

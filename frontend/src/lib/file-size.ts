@@ -14,8 +14,8 @@ export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_KB * 1024;
  */
 export function isImageSizeOk(file: File): boolean {
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    toast.error("ফাইল বেশি বড়!", {
-      description: `আপনার ফাইলের সাইজ ${(file.size / 1024 / 1024).toFixed(1)} MB — এটি ${(MAX_IMAGE_SIZE_KB / 1024).toFixed(0)} MB এর বেশি। অনুগ্রহ করে একটু ছোট ফাইল বেছে নিন।`,
+    toast.error("File too large!", {
+      description: `Your file is ${(file.size / 1024 / 1024).toFixed(1)} MB — the limit is ${(MAX_IMAGE_SIZE_KB / 1024).toFixed(0)} MB. Please choose a smaller file.`,
     });
     return false;
   }

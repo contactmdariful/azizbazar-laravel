@@ -9,8 +9,8 @@ describe('CancelReasonDialog', () => {
   });
 
   it('resolves a known reason to its label', () => {
-    expect(cancelReasonLabel('no_answer')).toBe('ফোন ধরেনি / বন্ধ');
-    expect(cancelReasonLabel('out_of_stock')).toBe('স্টক নেই');
+    expect(cancelReasonLabel('no_answer')).toBe('No answer / phone off');
+    expect(cancelReasonLabel('out_of_stock')).toBe('Out of stock');
   });
 
   it('returns null for an unknown or missing reason', () => {

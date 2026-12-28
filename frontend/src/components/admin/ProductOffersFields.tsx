@@ -34,7 +34,7 @@ export function QuantityTiersEditor({ tiers, basePrice, onChange }: { tiers: Tie
       <Button type="button" variant="outline" size="sm" onClick={() => onChange((cur) => [...cur, { qty: String((Number(cur.at(-1)?.qty) || 1) + 1), price: '' }])}>
         <Plus className="mr-1 h-4 w-4" />Add offer
       </Button>
-      <p className="font-bangla text-xs text-muted-foreground">যেমন: ২টি থেকে প্রতিটি ৳২,৭৯৯। পেজে "বেশি নিলে বেশি সাশ্রয়" হিসেবে দেখাবে; অর্ডারের দাম সার্ভারও একই নিয়মে হিসাব করে।</p>
+      <p className="font-bangla text-xs text-muted-foreground">e.g. ৳2,799 each from 2 pieces. The page shows it as  "buy more, save more" ; the server works out the order price by the same rule.</p>
     </div>
   );
 }
@@ -88,7 +88,7 @@ export function CrossSellPicker({ selected, excludeId, onChange }: { selected: s
           {!results.length && <p className="p-2 text-sm text-muted-foreground">Nothing found</p>}
         </div>
       )}
-      <p className="font-bangla text-xs text-muted-foreground">প্রোডাক্ট পেজে "এর সাথে নিতে পারেন" আর অর্ডারের পরে "একই ডেলিভারিতে এটাও নিতে পারেন" হিসেবে দেখাবে।</p>
+      <p className="font-bangla text-xs text-muted-foreground">Shown on the product page as  "goes well with"  and after ordering as  "add this to the same delivery" .</p>
     </div>
   );
 }

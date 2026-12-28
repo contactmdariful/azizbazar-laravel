@@ -58,7 +58,7 @@ const ProductEditor = () => {
   } else if (!isNew && (notFound || detail.isError || slugLookup.isError || !detail.data)) {
     body = (
       <div className="space-y-4 py-16 text-center">
-        <p className="text-muted-foreground">প্রোডাক্টটি লোড করা যায়নি।</p>
+        <p className="text-muted-foreground">Could not load the product.</p>
         <div className="flex justify-center gap-2">
           <Button variant="outline" asChild>
             <Link to="/admin/products"><ArrowLeft className="mr-1 h-4 w-4" /> Products</Link>

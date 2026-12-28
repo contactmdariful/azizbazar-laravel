@@ -66,9 +66,9 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['fraud-cache-rating', customer.phone] });
       queryClient.invalidateQueries({ queryKey: ['fraud-cache-ratings'] });
-      toast({ title: 'রেটিং আপডেট হয়েছে', description: `${data?.rating ?? 'N/A'}%` });
+      toast({ title: 'Rating updated', description: `${data?.rating ?? 'N/A'}%` });
     } catch {
-      toast({ title: 'রেটিং আপডেট ব্যর্থ', variant: 'destructive' });
+      toast({ title: 'Rating update failed', variant: 'destructive' });
     } finally {
       setRefreshingRating(false);
     }
@@ -230,7 +230,7 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
                             {refreshingRating ? <Loader2 className="h-3 w-3 animate-spin" /> : 'New'}
                           </Badge>
                         </TooltipTrigger>
-                        <TooltipContent><p>ক্লিক করে লাইভ রেটিং চেক করুন</p></TooltipContent>
+                        <TooltipContent><p>Click to check the live rating</p></TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
                   );
@@ -247,10 +247,10 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
                       </TooltipTrigger>
                       <TooltipContent>
                         <div className="text-xs space-y-1">
-                          <p>মোট: {fraudData.total_deliveries}টি</p>
-                          <p>সফল: {fraudData.successful_deliveries}টি</p>
-                          <p>ব্যর্থ: {fraudData.failed_deliveries}টি</p>
-                          <p className="text-muted-foreground pt-1">ক্লিক করে রিফ্রেশ করুন</p>
+                          <p>Total:  {fraudData.total_deliveries} </p>
+                          <p>Delivered:  {fraudData.successful_deliveries} </p>
+                          <p>Failed:  {fraudData.failed_deliveries} </p>
+                          <p className="text-muted-foreground pt-1">Click to refresh</p>
                         </div>
                       </TooltipContent>
                     </Tooltip>
@@ -264,16 +264,16 @@ const CustomerDetails = ({ customer, onBlock }: CustomerDetailsProps) => {
                     <TooltipTrigger asChild>
                       {fraudData.rating < threshold ? (
                         <Badge variant="destructive" className="text-[10px] px-1.5 py-0 gap-0.5">
-                          <ShieldAlert className="h-2.5 w-2.5" /> অ্যাডভান্স পেমেন্ট
+                          <ShieldAlert className="h-2.5 w-2.5" /> Advance payment
                         </Badge>
                       ) : (
                         <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-0.5 bg-green-100 text-green-800">
-                          <ShieldCheck className="h-2.5 w-2.5" /> সাধারণ অর্ডার
+                          <ShieldCheck className="h-2.5 w-2.5" /> Normal order
                         </Badge>
                       )}
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p className="text-xs">রেটিং {fraudData.rating}% | থ্রেশহোল্ড {threshold}%</p>
+                      <p className="text-xs">Rating  {fraudData.rating}% | Threshold {threshold}%</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>

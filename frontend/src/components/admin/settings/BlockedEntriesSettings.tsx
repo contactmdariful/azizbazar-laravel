@@ -34,9 +34,9 @@ interface BlockedEntry {
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  phone: 'ফোন নম্বর',
-  address: 'ঠিকানা',
-  device: 'ডিভাইস',
+  phone: 'Phone number',
+  address: 'Address',
+  device: 'Device',
 };
 
 /**
@@ -68,7 +68,7 @@ const BlockedEntriesSettings = () => {
   const addMutation = useMutation({
     mutationFn: async () => {
       const v = value.trim();
-      if (!v) throw new Error('একটা মান দিন (ফোন নম্বর / ঠিকানা / ডিভাইস আইডি)');
+      if (!v) throw new Error('Enter a value (phone number / address / device ID)');
       const { error } = await supabase
         .from('blocked_entries')
         .insert([{ type, value: v, reason: reason.trim() || null }]);
@@ -78,7 +78,7 @@ const BlockedEntriesSettings = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-blocked-entries'] });
       setValue('');
       setReason('');
-      toast({ title: 'ব্লক করা হয়েছে' });
+      toast({ title: 'Blocked' });
     },
     onError: (error: Error) => {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
@@ -92,7 +92,7 @@ const BlockedEntriesSettings = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-blocked-entries'] });
-      toast({ title: 'আনব্লক করা হয়েছে' });
+      toast({ title: 'Unblocked' });
       setDeleteId(null);
     },
     onError: (error: Error) => {
@@ -108,35 +108,35 @@ const BlockedEntriesSettings = () => {
           Blocked Entries
         </CardTitle>
         <CardDescription>
-          কোনো ফোন নম্বর, ঠিকানা বা ডিভাইস ম্যানুয়ালি ব্লক করুন — এরপর স্টোরফ্রন্ট, ল্যান্ডিং পেজ বা POS, যেকোনো
-          জায়গা থেকে চেকআউটের সময় স্বয়ংক্রিয়ভাবে প্রত্যাখ্যাত হবে। রিসেলার প্রোডাক্ট-প্রাইসিং বা প্রফিট হিসাবের
-          সাথে এর কোনো সম্পর্ক নেই।
+          Block a phone number, address or device by hand — checkout from the storefront, a landing page or
+          POS is then refused automatically. It has no effect on reseller product pricing or profit
+          calculations.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex flex-wrap items-end gap-3 rounded-lg border p-4">
           <div className="space-y-1.5">
-            <Label>ধরন</Label>
+            <Label>Type</Label>
             <Select value={type} onValueChange={setType}>
               <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="phone">ফোন নম্বর</SelectItem>
-                <SelectItem value="address">ঠিকানা</SelectItem>
-                <SelectItem value="device">ডিভাইস</SelectItem>
+                <SelectItem value="phone">Phone number</SelectItem>
+                <SelectItem value="address">Address</SelectItem>
+                <SelectItem value="device">Device</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5 min-w-[200px] flex-1">
-            <Label>মান</Label>
-            <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="যেমন: 01700000000" />
+            <Label>Value</Label>
+            <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. 01700000000" />
           </div>
           <div className="space-y-1.5 min-w-[220px] flex-1">
-            <Label>কারণ (ঐচ্ছিক)</Label>
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="কারণ লিখুন" />
+            <Label>Reason (optional)</Label>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Write the reason" />
           </div>
           <Button onClick={() => addMutation.mutate()} disabled={addMutation.isPending}>
             {addMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-            ব্লক করুন
+            Block
           </Button>
         </div>
 
@@ -144,18 +144,18 @@ const BlockedEntriesSettings = () => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>ধরন</TableHead>
-                <TableHead>মান</TableHead>
-                <TableHead>কারণ</TableHead>
-                <TableHead>তারিখ</TableHead>
-                <TableHead className="text-right">অ্যাকশন</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Value</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow><TableCell colSpan={5} className="text-center py-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>
               ) : entries.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">কোনো ব্লক করা এন্ট্রি নেই</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No blocked entries</TableCell></TableRow>
               ) : (
                 entries.map((entry) => (
                   <TableRow key={entry.id}>
@@ -185,10 +185,10 @@ const BlockedEntriesSettings = () => {
         </div>
         {deleteId && (
           <div className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-            <span className="text-sm">এই এন্ট্রিটা আনব্লক করতে চান?</span>
+            <span className="text-sm">Unblock this entry?</span>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setDeleteId(null)}>বাতিল</Button>
-              <Button variant="destructive" size="sm" onClick={() => deleteMutation.mutate(deleteId)}>আনব্লক করুন</Button>
+              <Button variant="outline" size="sm" onClick={() => setDeleteId(null)}>Cancel</Button>
+              <Button variant="destructive" size="sm" onClick={() => deleteMutation.mutate(deleteId)}>Unblock</Button>
             </div>
           </div>
         )}

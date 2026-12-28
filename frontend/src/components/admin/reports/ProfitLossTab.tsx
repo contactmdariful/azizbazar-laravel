@@ -100,8 +100,8 @@ const ProfitLossTab = ({ dateRange, onDateChange }: Props) => {
       />
 
       <p className="text-xs text-muted-foreground">
-        * লাভ শুধু Delivered অর্ডারে ({d.deliveredCount}টি)। কাস্টমারের ডেলিভারি চার্জ লাভ নয় — কুরিয়ার খরচ থেকে বাদ দিয়ে দেখানো হয়েছে।
-        {d.estimatedCount > 0 && ` ${d.estimatedCount}টি অর্ডারে কুরিয়ার চার্জ জানা নেই, আনুমানিক রেট (ঢাকা ৳${d.rates.inside_dhaka_delivery}, বাইরে ৳${d.rates.outside_dhaka_delivery}) ধরা হয়েছে।`}
+        * Profit counts Delivered orders only ({d.deliveredCount}). The delivery charge paid by customers is not profit — it is taken off the courier cost.
+        {d.estimatedCount > 0 && ` ${d.estimatedCount}orders have no known courier charge; estimated rates (Dhaka ৳${d.rates.inside_dhaka_delivery}, outside ৳${d.rates.outside_dhaka_delivery}) are used.`}
       </p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

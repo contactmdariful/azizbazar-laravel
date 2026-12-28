@@ -1,6 +1,5 @@
 import { useLocation, Link } from 'react-router-dom';
 import { ChevronRight, Home } from 'lucide-react';
-import { useLanguage } from '@/contexts/LanguageContext';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -89,10 +88,9 @@ const AdminBreadcrumb = () => {
   const location = useLocation();
   const pathname = location.pathname;
   const searchParams = new URLSearchParams(location.search);
-  const { language } = useLanguage();
   
-  // Helper to get label in current language
-  const getLabel = (labels: { en: string; bn: string }) => labels[language];
+  // The admin panel is in English.
+  const getLabel = (labels: { en: string; bn: string }) => labels.en;
   
   // Build breadcrumb items
   const getBreadcrumbItems = () => {

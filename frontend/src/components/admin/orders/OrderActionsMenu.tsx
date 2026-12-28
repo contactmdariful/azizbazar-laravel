@@ -24,30 +24,30 @@ export default function OrderActionsMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Order ${orderNumber} এর জন্য আরও অ্যাকশন`}>
+        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Order ${orderNumber} : more actions`}>
           <MoreVertical className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">অর্ডার #{orderNumber}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={onView}><Eye className="mr-2 h-4 w-4" />বিস্তারিত দেখুন</DropdownMenuItem>
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Order #{orderNumber}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={onView}><Eye className="mr-2 h-4 w-4" />View details</DropdownMenuItem>
         {phoneHref && (
-          <DropdownMenuItem asChild><a href={`tel:${phoneHref}`}><Phone className="mr-2 h-4 w-4" />কাস্টমারকে কল করুন</a></DropdownMenuItem>
+          <DropdownMenuItem asChild><a href={`tel:${phoneHref}`}><Phone className="mr-2 h-4 w-4" />Call customer</a></DropdownMenuItem>
         )}
         {waHref && (
           <DropdownMenuItem asChild>
-            <a href={waHref} target="_blank" rel="noreferrer"><MessageCircle className="mr-2 h-4 w-4 text-green-600" />হোয়াটসঅ্যাপে মেসেজ করুন</a>
+            <a href={waHref} target="_blank" rel="noreferrer"><MessageCircle className="mr-2 h-4 w-4 text-green-600" />Message on WhatsApp</a>
           </DropdownMenuItem>
         )}
         {customerPhone && (
           <DropdownMenuItem onSelect={() => { navigator.clipboard?.writeText(customerPhone); }}>
-            <Copy className="mr-2 h-4 w-4" />ফোন নম্বর কপি করুন
+            <Copy className="mr-2 h-4 w-4" />Copy phone number
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onPrintInvoice}><FileText className="mr-2 h-4 w-4" />ইনভয়েস প্রিন্ট করুন</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onPrintInvoice}><FileText className="mr-2 h-4 w-4" />Print invoice</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onDelete} className="text-red-600 focus:text-red-600"><Trash2 className="mr-2 h-4 w-4" />ট্র্যাশে সরান</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onDelete} className="text-red-600 focus:text-red-600"><Trash2 className="mr-2 h-4 w-4" />Move to trash</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

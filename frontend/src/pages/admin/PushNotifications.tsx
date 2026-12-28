@@ -15,7 +15,7 @@ import { Loader2, Send } from 'lucide-react';
 
 type Broadcast = { id: string; title: string; body: string; url: string | null; audience: string; sent_count: number; failed_count: number; created_at: string };
 
-const AUDIENCE_LABEL: Record<string, string> = { all: 'সবাই', customer: 'কাস্টমার', reseller: 'রিসেলার', staff: 'স্টাফ' };
+const AUDIENCE_LABEL: Record<string, string> = { all: 'Everyone', customer: 'Customers', reseller: 'Resellers', staff: 'Staff' };
 
 const PushNotifications = () => {
   const qc = useQueryClient();
@@ -40,7 +40,7 @@ const PushNotifications = () => {
       return data;
     },
     onSuccess: (data) => {
-      toast.success(`পাঠানো হয়েছে — ${data.sent}/${data.total} জনকে, ${data.failed} ব্যর্থ`);
+      toast.success(`Sent — to ${data.sent}/${data.total}, failed ${data.failed}`);
       setF({ title: '', body: '', url: '', audience: 'all' });
       qc.invalidateQueries({ queryKey: ['push-broadcast-history'] });
     },
@@ -51,47 +51,47 @@ const PushNotifications = () => {
 
   return (
     <AdminLayout>
-      <AdminPageHeader title="Push Notifications" description="সাইট ভিজিটর, রিসেলার ও স্টাফদের কাছে ব্রাউজার পুশ নোটিফিকেশন পাঠান।" />
+      <AdminPageHeader title="Push Notifications" description="Send browser push notifications to site visitors, resellers and staff." />
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
         <Card>
-          <CardHeader><CardTitle className="text-base">নতুন ব্রডকাস্ট পাঠান</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Send a new broadcast</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div>
-              <Label>টাইটেল *</Label>
-              <Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={150} placeholder="যেমন: নতুন অফার!" />
+              <Label>Title *</Label>
+              <Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={150} placeholder="e.g. New offer!" />
             </div>
             <div>
-              <Label>মেসেজ *</Label>
-              <Textarea value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} maxLength={500} rows={3} placeholder="যেমন: আজই ৩০% ছাড়ে কিনুন, সীমিত সময়ের জন্য!" />
+              <Label>Message *</Label>
+              <Textarea value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} maxLength={500} rows={3} placeholder="e.g. 30% off today, for a limited time!" />
             </div>
             <div>
-              <Label>লিংক (ঐচ্ছিক)</Label>
-              <Input value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="/shop অথবা /product/slug" />
+              <Label>Link (optional)</Label>
+              <Input value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="/shop or /product/slug" />
             </div>
             <div>
-              <Label>টার্গেট</Label>
+              <Label>Target</Label>
               <Select value={f.audience} onValueChange={(v) => setF({ ...f, audience: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">সবাই (কাস্টমার + রিসেলার + স্টাফ)</SelectItem>
-                  <SelectItem value="customer">শুধু কাস্টমার</SelectItem>
-                  <SelectItem value="reseller">শুধু রিসেলার</SelectItem>
-                  <SelectItem value="staff">শুধু স্টাফ</SelectItem>
+                  <SelectItem value="all">Everyone (customers + resellers + staff)</SelectItem>
+                  <SelectItem value="customer">Customers only</SelectItem>
+                  <SelectItem value="reseller">Resellers only</SelectItem>
+                  <SelectItem value="staff">Staff only</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <Button className="w-full" disabled={!valid || send.isPending} onClick={() => send.mutate()}>
               {send.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-              পাঠান
+              Send
             </Button>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-base">হিস্টরি</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">History</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             {isLoading && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
-            {!isLoading && !history?.length && <p className="text-sm text-muted-foreground">এখনো কোনো ব্রডকাস্ট পাঠানো হয়নি।</p>}
+            {!isLoading && !history?.length && <p className="text-sm text-muted-foreground">No broadcasts sent yet.</p>}
             {history?.map((b) => (
               <div key={b.id} className="rounded-md border p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -100,8 +100,8 @@ const PushNotifications = () => {
                 </div>
                 <p className="mt-1 text-muted-foreground">{b.body}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {new Date(b.created_at).toLocaleString()} · পাঠানো হয়েছে {b.sent_count}
-                  {b.failed_count > 0 && `, ব্যর্থ ${b.failed_count}`}
+                  {new Date(b.created_at).toLocaleString()} · sent {b.sent_count}
+                  {b.failed_count > 0 && `, failed ${b.failed_count}`}
                 </p>
               </div>
             ))}

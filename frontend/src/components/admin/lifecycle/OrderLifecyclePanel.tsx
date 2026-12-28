@@ -40,7 +40,7 @@ const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; r
   // Another staff member currently has this order locked (see OrderDetails/useOrderLock): block
   // every status-changing action here, same as the customer-edit/add-item/discount triggers do.
   const blockIfLocked = () => {
-    if (readOnly) { toast({ title: 'এই অর্ডারটি এখন অন্য কেউ এডিট করছেন', variant: 'destructive' }); return true; }
+    if (readOnly) { toast({ title: 'Someone else is editing this order now', variant: 'destructive' }); return true; }
     return false;
   };
 

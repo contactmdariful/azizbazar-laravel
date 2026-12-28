@@ -101,7 +101,7 @@ export default function AddReviewDialog() {
             </div>
             {SHOP_EXTRAS && <div className="space-y-1.5">
               <Label htmlFor="rv-district">District</Label>
-              <Input id="rv-district" maxLength={100} placeholder="যেমন: গাজীপুর" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })} />
+              <Input id="rv-district" maxLength={100} placeholder="e.g. Gazipur" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })} />
             </div>}
           </div>
           <div className="space-y-1.5">
@@ -114,7 +114,7 @@ export default function AddReviewDialog() {
           <div className="space-y-1.5">
             <Label htmlFor="rv-text">Review</Label>
             <Textarea id="rv-text" rows={3} maxLength={2000} value={form.review_text} onChange={(e) => setForm({ ...form, review_text: e.target.value })} />
-            <p className="text-xs text-muted-foreground font-bangla">ক্রেতা যা বলেছেন শুধু সেটাই লিখুন।</p>
+            <p className="text-xs text-muted-foreground font-bangla">Write only what the buyer said.</p>
           </div>
           {SHOP_EXTRAS && <div className="space-y-1.5">
             <Label>Photo from the buyer</Label>

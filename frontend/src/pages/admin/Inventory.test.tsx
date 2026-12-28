@@ -32,10 +32,10 @@ describe('Inventory page', () => {
     render(<QueryClientProvider client={new QueryClient()}><Inventory /></QueryClientProvider>);
     await waitFor(() => expect(screen.getAllByText('Shoe Organizer Rack').length).toBe(2)); // table row + phone card
     expect(screen.getAllByText('13').length).toBeGreaterThanOrEqual(2); // 12 free + 1 waiting to ship
-    expect(screen.getAllByText('ইন ট্রানজিট').length).toBe(2);
+    expect(screen.getAllByText('In transit').length).toBe(2);
     expect(screen.getAllByText('16').length).toBe(2);
-    expect(screen.getAllByText('নতুন অর্ডারের জন্য শেষ').length).toBe(2);
-    fireEvent.click(screen.getAllByText('ইন ট্রানজিট')[0]);
-    expect(await screen.findByText('ইন ট্রানজিট অর্ডার')).toBeTruthy();
+    expect(screen.getAllByText('None left for new orders').length).toBe(2);
+    fireEvent.click(screen.getAllByText('In transit')[0]);
+    expect(await screen.findByText('Orders in transit')).toBeTruthy();
   });
 });

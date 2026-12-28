@@ -21,6 +21,7 @@ import { MOCK_PRODUCT, ScaledPreview } from './TemplatePreview';
 export type PickExtra = { slug?: string; seo_title?: string; seo_description?: string };
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 140);
 const TONES = ['বন্ধুত্বপূর্ণ ও বিশ্বাসযোগ্য', 'প্রিমিয়াম ও মার্জিত', 'অফার ও তাড়াহুড়ো (urgency)', 'তথ্যভিত্তিক ও সংক্ষিপ্ত'];
+const TONE_LABELS = ['Friendly and trustworthy', 'Premium and elegant', 'Offer and urgency', 'Informative and brief'];
 
 export function TemplatePicker({ onPick, busy, initialTpl = 'classic', canUseAi = false }: { onPick: (content: PageContent, title: string, productId?: string, extra?: PickExtra) => void; busy?: boolean; initialTpl?: string; canUseAi?: boolean }) {
   const [tpl, setTpl] = useState(initialTpl);
@@ -93,7 +94,7 @@ export function TemplatePicker({ onPick, busy, initialTpl = 'classic', canUseAi 
             <p className="text-xs text-muted-foreground">The AI writes the Bengali copy from the product's details and your notes. The template below decides the look. Add real customer reviews yourself afterwards.</p>
             <Textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} placeholder="Offer, who it is for, what makes it special" />
             <Select value={tone} onValueChange={setTone}><SelectTrigger className="h-8 w-64 text-sm"><SelectValue /></SelectTrigger>
-              <SelectContent>{TONES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select>
+              <SelectContent>{TONES.map((t, i) => <SelectItem key={t} value={t}>{TONE_LABELS[i]}</SelectItem>)}</SelectContent></Select>
             {!productId && <p className="text-xs text-amber-600">Choose a product first.</p>}
           </>)}
         </div>

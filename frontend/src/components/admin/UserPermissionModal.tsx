@@ -62,7 +62,7 @@ const UserPermissionModal = ({ open, onOpenChange, userId, userRoles, displayNam
       setOriginalOverrides({ ...overrideMap });
     } catch (err) {
       console.error('Error loading permissions:', err);
-      toast.error('পারমিশন লোড করতে সমস্যা হয়েছে');
+      toast.error('Could not load permissions');
     } finally {
       setIsLoading(false);
     }
@@ -136,12 +136,12 @@ const UserPermissionModal = ({ open, onOpenChange, userId, userRoles, displayNam
         if (error) throw error;
       }
 
-      toast.success('পারমিশন আপডেট হয়েছে');
+      toast.success('Permissions updated');
       setOriginalOverrides({ ...overrides });
       onOpenChange(false);
     } catch (err) {
       console.error('Error saving permissions:', err);
-      toast.error('পারমিশন সেভ করতে সমস্যা হয়েছে');
+      toast.error('Could not save permissions');
     } finally {
       setIsSaving(false);
     }

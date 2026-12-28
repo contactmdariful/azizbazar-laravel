@@ -68,10 +68,10 @@ const ClaritySettings = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-clarity-config'] });
       queryClient.invalidateQueries({ queryKey: ['clarity-config'] });
-      toast({ title: config.enabled ? 'Clarity সেটিংস সেভ হয়েছে — চালু আছে' : 'Clarity সেটিংস সেভ হয়েছে — বন্ধ আছে' });
+      toast({ title: config.enabled ? 'Clarity settings saved — on' : 'Clarity settings saved — off' });
     },
     onError: (error: Error) => {
-      toast({ title: 'সেভ করা যায়নি', description: error.message, variant: 'destructive' });
+      toast({ title: 'Could not save', description: error.message, variant: 'destructive' });
     },
   });
 
@@ -80,7 +80,7 @@ const ClaritySettings = () => {
 
   const handleSave = () => {
     if (config.enabled && !isClarityId(id)) {
-      toast({ title: 'আগে Clarity Project ID দিন', description: 'ইংরেজি অক্ষর ও সংখ্যা, ৬-২০ ক্যারেক্টার (যেমন: ab12cd34ef)', variant: 'destructive' });
+      toast({ title: 'Enter the Clarity Project ID first', description: 'Letters and numbers, 6-20 characters (e.g. ab12cd34ef)', variant: 'destructive' });
       return;
     }
     saveMutation.mutate(config);
@@ -99,15 +99,15 @@ const ClaritySettings = () => {
       <CardHeader>
         <CardTitle>Microsoft Clarity</CardTitle>
         <CardDescription>
-          ভিজিটর রেকর্ডিং, হিটম্যাপ ও স্ক্রল-ডেপথ ট্র্যাকিংয়ের জন্য Clarity প্রজেক্ট আইডি কনফিগার করুন।
+          Set the Clarity project ID for visitor recordings, heatmaps and scroll-depth tracking.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex items-center justify-between rounded-lg border p-4">
           <div className="space-y-0.5">
-            <Label className="text-base">Clarity চালু রাখুন</Label>
+            <Label className="text-base">Keep Clarity on</Label>
             <p className="text-sm text-muted-foreground">
-              {config.enabled ? 'চালু আছে' : 'বন্ধ আছে'}
+              {config.enabled ? 'On' : 'Off'}
             </p>
           </div>
           <Switch
@@ -122,22 +122,22 @@ const ClaritySettings = () => {
           <Input
             id="clarity-id"
             value={config.project_id}
-            placeholder="যেমন: ab12cd34ef"
+            placeholder="e.g. ab12cd34ef"
             maxLength={20}
             onChange={(e) => setConfig({ ...config, project_id: e.target.value.trim() })}
             aria-invalid={!idOk}
           />
           <p className={idOk ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'}>
             {idOk
-              ? 'Clarity ড্যাশবোর্ডে: Settings → Overview → Project ID (ট্র্যাকিং স্ক্রিপ্টের শর্ট কোড)।'
-              : 'আইডিতে শুধু ইংরেজি অক্ষর ও সংখ্যা থাকবে, ৬-২০ ক্যারেক্টার।'}
+              ? 'In the Clarity dashboard: Settings → Overview → Project ID (the short code of the tracking script).'
+              : 'The ID has only letters and numbers, 6-20 characters.'}
           </p>
         </div>
 
         <div className="rounded-lg border border-yellow-500/50 bg-yellow-500/10 p-4">
-          <p className="text-foreground text-sm font-medium">নোট</p>
+          <p className="text-foreground text-sm font-medium">Note</p>
           <p className="text-muted-foreground text-sm mt-1">
-            এখানে শুধু কনফিগারেশন সেভ হবে। ওয়েবসাইটের পাতায় সত্যিকার Clarity স্ক্রিপ্ট বসানো (স্টোরফ্রন্টের কোড পরিবর্তন) একটা আলাদা, পরের ধাপের কাজ।
+            Only the configuration is saved here. Adding the real Clarity script to the website pages (a storefront code change) is a separate, later step.
           </p>
         </div>
 
@@ -148,7 +148,7 @@ const ClaritySettings = () => {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
           >
-            Clarity খুলুন <ExternalLink className="h-3.5 w-3.5" />
+            Open Clarity <ExternalLink className="h-3.5 w-3.5" />
           </a>
           <Button onClick={handleSave} disabled={saveMutation.isPending || !idOk}>
             {saveMutation.isPending ? (
@@ -156,7 +156,7 @@ const ClaritySettings = () => {
             ) : (
               <Save className="mr-2 h-4 w-4" />
             )}
-            সেভ করুন
+            Save
           </Button>
         </div>
       </CardContent>
