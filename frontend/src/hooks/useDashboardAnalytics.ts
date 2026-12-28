@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { CHANNEL_LABEL } from '@/lib/orderSource';
 import { supabase } from '@/integrations/supabase/client';
 import { eachDayOfInterval, endOfDay, format, startOfDay, subDays } from '@/lib/bdDate';
 import { isSaleStatus } from '@/lib/salesLogic';
@@ -35,11 +36,8 @@ interface OrderRow {
   status: string;
   total: number | string;
   created_at: string;
-  confirmed_at: string | null;
-  fb_click_id: string | null;
-  fbc: string | null;
-  fb_source: string | null;
-  meta_landing_url: string | null;
+  src_channel: string | null;
+  reseller_id: string | null;
 }
 
 export interface Kpi {
@@ -69,26 +67,11 @@ const pct = (curr: number, prev: number): number | null => (prev === 0 ? (curr =
 const dayKey = (iso: string | Date) => format(new Date(iso), 'yyyy-MM-dd');
 const hourKey = (iso: string | Date) => format(new Date(iso), 'yyyy-MM-dd HH');
 
-const SOURCE_LABELS: Record<string, string> = {
-  facebook: 'Facebook', instagram: 'Instagram', whatsapp: 'WhatsApp', manual: 'Manual (admin)', organic: 'Direct / Organic',
-};
-
-/** Where an order came from: ad click id first, then the saved source, then utm_source on the landing page. */
-export function orderSource(o: Pick<OrderRow, 'fb_click_id' | 'fbc' | 'fb_source' | 'meta_landing_url'>): string {
-  if (o.fb_click_id || o.fbc) return 'Facebook Ads';
-  let utm = '';
-  if (o.meta_landing_url) {
-    try { utm = new URL(o.meta_landing_url, 'https://x.invalid').searchParams.get('utm_source') || ''; } catch { /* ignore */ }
-  }
-  if (utm) {
-    const u = utm.toLowerCase();
-    if (u === 'fb' || u.includes('facebook')) return 'Facebook';
-    if (u.includes('google')) return 'Google';
-    if (u === 'ig' || u.includes('instagram')) return 'Instagram';
-    return utm.charAt(0).toUpperCase() + utm.slice(1);
-  }
-  if (o.fb_source && SOURCE_LABELS[o.fb_source]) return SOURCE_LABELS[o.fb_source];
-  return 'Direct / Organic';
+/** Where an order came from: the channel the server saved on the order (orders.src_channel). */
+export function orderSource(o: Pick<OrderRow, 'src_channel' | 'reseller_id'>): string {
+  if (o.reseller_id) return CHANNEL_LABEL.reseller;
+  if (o.src_channel) return CHANNEL_LABEL[o.src_channel] || CHANNEL_LABEL.other;
+  return CHANNEL_LABEL.direct;
 }
 
 /**
@@ -106,7 +89,7 @@ export function useDashboardAnalytics(range: DashboardRange, enabled = true) {
       const { start, end, prevStart, prevEnd } = dashboardPeriods(range);
       const [orders, customers] = await Promise.all([
         fetchAll<OrderRow>((from, to) => supabase.from('orders')
-          .select('id, status, total, created_at, confirmed_at, fb_click_id, fbc, fb_source, meta_landing_url')
+          .select('id, status, total, created_at, src_channel, reseller_id')
           .eq('is_deleted', false)
           .gte('created_at', prevStart.toISOString())
           .lte('created_at', end.toISOString())
@@ -183,7 +166,7 @@ export function useDashboardAnalytics(range: DashboardRange, enabled = true) {
       const funnel = [
         { key: 'checkout', label: 'Checkout started', value: curr.length },
         { key: 'placed', label: 'Order placed', value: orderCount },
-        { key: 'confirmed', label: 'Confirmed', value: curr.filter((o) => o.confirmed_at || confirmedStatuses.has(o.status)).length },
+        { key: 'confirmed', label: 'Confirmed', value: curr.filter((o) => confirmedStatuses.has(o.status)).length },
         { key: 'delivered', label: 'Delivered', value: curr.filter((o) => o.status === 'delivered' || o.status === 'partial_delivered').length },
       ];
 

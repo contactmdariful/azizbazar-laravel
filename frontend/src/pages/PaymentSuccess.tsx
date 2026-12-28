@@ -20,6 +20,7 @@ import {
 import AnimatedCheckmark from '@/components/common/AnimatedCheckmark';
 import Confetti from '@/components/common/Confetti';
 import { toast } from 'sonner';
+import { usePurchaseInfo } from '@/components/product/PurchaseInfo';
 
 const PaymentSuccess = () => {
   const navigate = useNavigate();
@@ -30,6 +31,7 @@ const PaymentSuccess = () => {
   const [showConfetti, setShowConfetti] = useState(false);
   const [copied, setCopied] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState<number | null>(null);
+  const { data: purchaseInfo } = usePurchaseInfo();
 
   const invoiceId = searchParams.get('invoice_id');
 
@@ -112,7 +114,9 @@ const PaymentSuccess = () => {
     );
   }
 
-  const estimatedDelivery = '2-4 days';
+  const savedDays = [purchaseInfo?.delivery_days_dhaka?.trim() && `ঢাকায় ${purchaseInfo.delivery_days_dhaka.trim()}`,
+    purchaseInfo?.delivery_days_outside?.trim() && `ঢাকার বাইরে ${purchaseInfo.delivery_days_outside.trim()}`].filter(Boolean).join(', ');
+  const estimatedDelivery = savedDays || '2-4 days';
 
   return (
     <Layout>

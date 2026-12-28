@@ -12,11 +12,8 @@ import { Loader2, Save } from 'lucide-react';
 import { Json } from '@/integrations/supabase/types';
 
 /**
- * Admin → Settings → Delivery & Guarantee: the delivery/return promises meant to be shown on
- * product pages (e.g. "Cash on delivery", expected delivery days, return policy). Ported from
- * Zabely's "Delivery & Guarantee" settings tab — this pass adds the admin-side config only;
- * wiring it into the storefront product page is deliberately left out here (storefront
- * customer-facing frontend is out of scope for this engagement).
+ * Admin → Settings → Delivery & Guarantee: the delivery/return promises shown on product pages
+ * (components/product/PurchaseInfo), once saved here.
  */
 interface PurchaseInfoConfig {
   cash_on_delivery: boolean;
@@ -102,7 +99,7 @@ const PurchaseInfoSettings = () => {
       <CardHeader>
         <CardTitle>Delivery & Guarantee</CardTitle>
         <CardDescription>
-          The delivery and return promises meant to be shown on product pages. Only write what is true.
+          The delivery and return promises shown on product pages after you save. Only write what is true.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5 font-bangla">

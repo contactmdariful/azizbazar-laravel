@@ -17,7 +17,7 @@ export const logActivity = async ({ action, entityType, entityId, details }: Log
       .from('team_profiles')
       .select('display_name')
       .eq('user_id', user.id)
-      .single();
+      .maybeSingle();
 
     await supabase.from('activity_logs' as any).insert({
       user_id: user.id,

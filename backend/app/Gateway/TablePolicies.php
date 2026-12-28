@@ -20,6 +20,7 @@ final class TablePolicies
     public const HIDDEN_SETTING_KEYS = [
         'steadfast_credentials', 'courier_credentials', 'api_credentials', 'sms_credentials', 'payment_credentials',
         'fraud_check_config', 'bdcourier_limit_state', 'courier_rating_config', 'courier_rating_state', 'tracking_secrets',
+        'vapid_keys', 'landing_ai', 'courier_cost_rates',
     ];
 
     /** @return array<string, list<array>> command => policies */
@@ -219,7 +220,9 @@ final class TablePolicies
         $map['product_reviews'] = [
             'select' => [self::p('public', fn (Access $a) => $a->isStaff() ? true : fn (Builder $q) => $q->where('is_approved', true))],
             'insert' => [self::p('public', null, fn (Access $a, array $r) => ! ($r['is_approved'] ?? false)
-                && (int) ($r['rating'] ?? 0) >= 1 && (int) ($r['rating'] ?? 0) <= 5)],
+                && (int) ($r['rating'] ?? 0) >= 1 && (int) ($r['rating'] ?? 0) <= 5),
+                // Staff add a buyer's review (from chat or phone) already approved: Admin → Reviews → Add review.
+                self::p('public', null, $staffRow)],
             'update' => [self::p('public', $staff, $staffRow)],
             'delete' => [self::p('public', $staff)],
         ];
@@ -252,6 +255,8 @@ final class TablePolicies
                 && (float) ($r['pending_balance'] ?? 0) == 0 && (float) ($r['total_withdrawn'] ?? 0) == 0)],
             'update' => [self::p('authenticated', $staff, $staffRow)], 'delete' => [],
         ];
+        // The shop's "has anything public changed?" number: everyone reads it, only the server writes it.
+        $map['storefront_revision'] = ['select' => [self::p('public', fn () => true)], 'insert' => [], 'update' => [], 'delete' => []];
         $map['site_settings'] = self::merge($allStaff, ['select' => [self::p('public',
             fn (Access $a) => fn (Builder $q) => $q->whereNotIn('key', self::HIDDEN_SETTING_KEYS))]]);
         $map['sms_logs'] = ['select' => [self::p('public', $staff)], 'insert' => [self::p('public', null, $staffRow)], 'update' => [], 'delete' => [self::p('public', $staff)]];

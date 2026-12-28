@@ -2,9 +2,12 @@
 
 namespace App\Providers;
 
+use App\Services\StorefrontRevision;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -28,6 +31,9 @@ class AppServiceProvider extends ServiceProvider
         // further call failed until the minute passed — screens showed nothing until a reload. Signed-in users
         // now get their own, larger budget; visitors stay limited per IP, with room for mobile networks where many
         // customers share one address.
+        DB::listen(fn (QueryExecuted $q) => StorefrontRevision::observe($q));
+        $this->app->terminating(fn () => StorefrontRevision::flush());
+
         RateLimiter::for('data', fn (Request $r) => self::budget($r, 1500, 1200));
         RateLimiter::for('functions', fn (Request $r) => self::budget($r, 600, 400));
     }

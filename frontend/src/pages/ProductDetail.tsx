@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { trackMetaEvent } from '@/lib/metaPixel';
 import DOMPurify from 'dompurify';
 import FreeDeliveryNotice from '@/components/product/FreeDeliveryNotice';
+import PurchaseInfo from '@/components/product/PurchaseInfo';
 // Description sits above the fold on desktop, so it ships with the page (no second download).
 import ProductTabs from '@/components/product/ProductTabs';
 
@@ -293,6 +294,7 @@ const ProductDetail = () => {
             <OfferTimer endsAt={(product as ProductExtraFields).offer_ends_at} />
             {product.free_delivery && <FreeDeliveryNotice />}
             <BogoOfferBox product={product as any} />
+            <PurchaseInfo />
             <QuantityOffer price={product.price} tiers={(product as ProductExtraFields).quantity_tiers} quantity={quantity}
               onPick={(q) => setQuantity(Math.max(1, Math.min(selectedStock || q, q)))} />
 

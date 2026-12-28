@@ -128,6 +128,13 @@ final class OrderNotifier
                 $r = SmsService::dispatch($phone, $msg, $sms['api_key'], $sms['sender_id']);
                 DB::table('sms_logs')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'order_number' => $o->order_number, 'phone' => $phone, 'phone_number' => $phone, 'message' => $msg,
                     'status' => $r['success'] ? 'sent' : 'failed', 'provider_response' => json_encode($r['response']), 'error_message' => $r['error'] ?? null, 'sent_at' => $r['success'] ? self::now() : null, 'type' => 'new_order']);
+                // A second warning for a customer whose courier delivery success is under 50%.
+                if ((float) ($o->risk_score ?? 0) > 50) {
+                    $warn = SmsText::risk((string) $o->order_number, (string) $o->customer_phone, max(0, (int) round(100 - (float) $o->risk_score)));
+                    $w = SmsService::dispatch($phone, $warn, $sms['api_key'], $sms['sender_id']);
+                    DB::table('sms_logs')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'order_number' => $o->order_number, 'phone' => $phone, 'phone_number' => $phone, 'message' => $warn,
+                        'status' => $w['success'] ? 'sent' : 'failed', 'provider_response' => json_encode($w['response']), 'error_message' => $w['error'] ?? null, 'sent_at' => $w['success'] ? self::now() : null, 'type' => 'risk_alert']);
+                }
             }
         } catch (\Throwable $e) { report($e); }
     }
@@ -142,7 +149,7 @@ final class OrderNotifier
         $publicNew = false;
         if ($status === 'pending' && ! empty($p['order_id']) && preg_match('/^[0-9a-f-]{36}$/i', (string) $p['order_id'])) {
             $o = DB::table('orders')->where('id', $p['order_id'])->first(['created_at']);
-            $cnt = DB::table('sms_logs')->where('order_id', $p['order_id'])->where('type', 'new_order')->count();
+            $cnt = DB::table('sms_logs')->where('order_id', $p['order_id'])->whereIn('type', ['new_order', 'new_order_customer', 'risk_alert'])->count();
             $publicNew = $o && time() - strtotime($o->created_at . ' UTC') < 900 && $cnt === 0;
             if ($o && ! $publicNew && $cnt > 0) { return ['status' => 200, 'body' => ['message' => 'Already notified']]; }
         }
@@ -187,7 +194,7 @@ final class OrderNotifier
             if (! $cfg) { return ['status' => 400, 'body' => ['error' => 'SMS not configured']]; }
             $siteInfo = self::json('site_settings', 'site_info') ?: [];
             if ($status === 'pending' && ! empty($cfg['api_key']) && ! empty($cfg['sender_id'])) {
-                $o = DB::table('orders')->where($orderId ? 'id' : 'order_number', $orderId ?: $orderNumber)->first(['id', 'order_number', 'customer_name', 'customer_phone', 'customer_address', 'total']);
+                $o = DB::table('orders')->where($orderId ? 'id' : 'order_number', $orderId ?: $orderNumber)->first(['id', 'order_number', 'customer_name', 'customer_phone', 'customer_address', 'total', 'risk_score']);
                 if ($o) { self::adminNotifications($o, $cfg, $siteInfo['name_en'] ?? 'Aziz Bazar'); }
             }
             if (empty($cfg['is_enabled'])) { return ['status' => 200, 'body' => ['message' => 'SMS notifications disabled']]; }

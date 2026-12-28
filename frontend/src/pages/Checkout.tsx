@@ -1,7 +1,6 @@
 import { fetchBogoOrderRows } from '@/lib/bogoOrder';
 import { orderSourceColumns } from '@/lib/orderSource';
 import { trackAd, cartAdItems } from '@/lib/trackingHub';
-import { riskOrderSms } from '@/lib/sms';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -714,25 +713,6 @@ const Checkout = () => {
           body: { order_id: orderId, new_status: 'pending' }
         }).catch(console.error);
 
-        if (rating && rating.rating < 50) {
-          (async () => {
-            try {
-              const { data: smsConf } = await supabase.from('site_settings').select('value').eq('key', 'sms_config').maybeSingle();
-              const adminPhone = (smsConf?.value as any)?.sender_id;
-              if (adminPhone) {
-                await supabase.functions.invoke('send-sms', {
-                  body: {
-                    phone: adminPhone,
-                    message: riskOrderSms(orderNumber, data.phone, rating.rating),
-                    order_id: orderId,
-                    order_number: orderNumber,
-                  }
-                });
-              }
-            } catch (e) { console.error('Admin alert SMS failed:', e); }
-          })();
-        }
-
         handleSuccessfulOrder(orderNumber, data, customerId, orderId);
       }
     } catch (error: any) {
@@ -1038,9 +1018,12 @@ const Checkout = () => {
                       <h3 className="font-medium text-sm line-clamp-1">
                         {item.productName}
                       </h3>
-                      <p className="text-xs text-muted-foreground">
-                        সাইজ: {item.size} বছর
-                      </p>
+                      {item.size && (
+                        <p className="text-xs text-muted-foreground">
+                          {/* Children's sizes are ages ("2-3"); other sizes are shown as they are. */}
+                          সাইজ: {item.size}{/^(1[0-6]|\d)(\s*-\s*(1[0-6]|\d))?$/.test(item.size.trim()) ? ' বছর' : ''}
+                        </p>
+                      )}
                       <p className="text-xs text-muted-foreground">
                         পরিমাণ: {item.quantity}
                       </p>

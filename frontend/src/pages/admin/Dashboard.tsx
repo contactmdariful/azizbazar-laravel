@@ -237,7 +237,7 @@ const Dashboard = () => {
       // Sequential inside one gate slot: three tiny counts, no connection burst.
       const totalResult = await supabase.from('order_limit_notifications').select('id', { count: 'exact', head: true });
       const pendingResult = await supabase.from('order_limit_notifications').select('id', { count: 'exact', head: true }).eq('is_sent', false);
-      const todayResult = await supabase.from('order_limit_notifications').select('id', { count: 'exact', head: true }).gte('notified_at', today.toISOString());
+      const todayResult = await supabase.from('order_limit_notifications').select('id', { count: 'exact', head: true }).gte('created_at', today.toISOString());
 
       return {
         total: totalResult.count || 0,
@@ -474,7 +474,7 @@ const Dashboard = () => {
                   {recentOrders.map((order) => (
                     <li key={order.id}>
                       <Link to={`/admin/orders?q=${encodeURIComponent(order.order_number)}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
-                        <span className="w-12 shrink-0 font-mono text-sm font-medium text-primary">#{order.order_number}</span>
+                        <span className="shrink-0 whitespace-nowrap font-mono text-sm font-medium text-primary">#{order.order_number}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm">{order.customer_name}</span>
                           <span className="block text-[11px] text-muted-foreground">{format(new Date(order.created_at), 'MMM dd, HH:mm')}</span>

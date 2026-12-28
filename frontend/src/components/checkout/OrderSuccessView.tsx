@@ -19,6 +19,7 @@ import AnimatedCheckmark from '@/components/common/AnimatedCheckmark';
 import Confetti from '@/components/common/Confetti';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { usePurchaseInfo } from '@/components/product/PurchaseInfo';
 
 interface OrderItem {
   productName: string;
@@ -54,7 +55,10 @@ const OrderSuccessView = ({
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
-  const estimatedDelivery = shippingZone === 'inside_dhaka' ? '১-২ দিন' : '২-৪ দিন';
+  const { data: purchaseInfo } = usePurchaseInfo();
+  const inside = shippingZone === 'inside_dhaka';
+  const estimatedDelivery = (inside ? purchaseInfo?.delivery_days_dhaka : purchaseInfo?.delivery_days_outside)?.trim()
+    || (inside ? '১-২ দিন' : '২-৪ দিন');
 
   const handleCopyOrderNumber = () => {
     navigator.clipboard.writeText(orderNumber);
@@ -134,7 +138,7 @@ const OrderSuccessView = ({
                       <div className="flex-1">
                         <p className="font-medium line-clamp-1">{item.productName}</p>
                         <p className="text-muted-foreground text-xs">
-                          সাইজ: {item.size} × {item.quantity}
+                          {item.size ? `সাইজ: ${item.size}` : 'পরিমাণ:'} × {item.quantity}
                         </p>
                       </div>
                       <p className="font-medium shrink-0">৳{(item.price * item.quantity).toLocaleString()}</p>

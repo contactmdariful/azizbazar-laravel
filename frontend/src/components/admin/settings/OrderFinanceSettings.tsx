@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Save } from 'lucide-react';
 import { Json } from '@/integrations/supabase/types';
+import { useAdminSetting } from '@/hooks/useAdminSetting';
+import { DEFAULT_COURIER_RATES, parseCourierRates, type CourierRates } from '@/lib/profitLoss';
 
 interface FinanceConfig {
   cod_fee_percent: number;
@@ -135,4 +137,61 @@ const OrderFinanceSettings = () => {
   );
 };
 
-export default OrderFinanceSettings;
+/** What the courier really charges per parcel: used by Reports → Profit & Loss when an order has no billed charge yet. */
+const CourierCostRates = () => {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data, save, isLoading } = useAdminSetting<CourierRates>('courier_cost_rates', DEFAULT_COURIER_RATES);
+  const [rates, setRates] = useState<CourierRates>(DEFAULT_COURIER_RATES);
+  useEffect(() => { if (data) setRates(parseCourierRates(data)); }, [data]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>কুরিয়ারের আসল খরচ (রিপোর্টের জন্য)</CardTitle>
+        <CardDescription>
+          প্রতি পার্সেলে কুরিয়ার আপনার কাছ থেকে কত নেয়। কুরিয়ারের বিল জানা না থাকলে Reports → Profit &amp; Loss এই হার ধরে হিসাব করে।
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {RATE_FIELDS.map(([key, label]) => (
+            <div key={key} className="space-y-2">
+              <Label htmlFor={key}>{label}</Label>
+              <Input id={key} type="number" min={0} value={rates[key]}
+                onChange={(e) => setRates({ ...rates, [key]: Math.max(0, Number(e.target.value) || 0) })} />
+            </div>
+          ))}
+        </div>
+        <div className="flex justify-end">
+          <Button
+            disabled={isLoading || save.isPending}
+            onClick={() => save.mutate(rates, {
+              onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['report-pnl'] }); toast({ title: 'সেভ হয়েছে' }); },
+              onError: (error: Error) => toast({ title: 'সেভ করা যায়নি', description: error.message, variant: 'destructive' }),
+            })}
+          >
+            {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+            সেভ করুন
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+const RATE_FIELDS: [keyof CourierRates, string][] = [
+  ['inside_dhaka_delivery', 'ঢাকার ভিতরে ডেলিভারি খরচ (৳)'],
+  ['outside_dhaka_delivery', 'ঢাকার বাইরে ডেলিভারি খরচ (৳)'],
+  ['inside_dhaka_return', 'ঢাকার ভিতরে রিটার্ন খরচ (৳)'],
+  ['outside_dhaka_return', 'ঢাকার বাইরে রিটার্ন খরচ (৳)'],
+];
+
+const FinanceSettings = () => (
+  <div className="space-y-6">
+    <OrderFinanceSettings />
+    <CourierCostRates />
+  </div>
+);
+
+export default FinanceSettings;
