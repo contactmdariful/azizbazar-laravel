@@ -1,4 +1,4 @@
-# Deploy report 2026-12-28T07:39:44Z commit 5566b7b
+# Deploy report 2026-12-28T08:17:28Z commit 2dd4e1a
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -22,9 +22,5 @@ CRON=installed (live)
 INSTALL_OK
 exit=0
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
-/api/health -> 200 application/json
-/ -> 200 text/html
-/sitemap.xml -> 200 application/xml
-/storage/v1/object/public/product-images/none.png -> 404 text/html; charset=utf-8
-/lp/smoketest-nonexistent-page -> 200 text/html; charset=UTF-8
+ssh: connect to host 161.248.188.172 port 41: Connection timed out
 {"ok":true,"app":"azizbazar","db":true}
