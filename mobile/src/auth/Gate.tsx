@@ -12,7 +12,6 @@ import { useAuth } from './AuthProvider';
 import { PinPad } from './PinPad';
 
 const logo = require('../../assets/logo.png');
-const mark = require('../../assets/mark.png');
 
 export function Gate() {
   const { stage } = useAuth();
@@ -20,7 +19,7 @@ export function Gate() {
   return (
     <LinearGradient colors={[C.blueDeep, C.blue]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill}>
       <SafeAreaView style={{ flex: 1 }}>
-        {stage === 'boot' && <View style={s.center}><Image source={mark} style={{ width: 200, height: 200 }} resizeMode="contain" /></View>}
+        {stage === 'boot' && <View style={s.center}><Image source={logo} style={s.logo} resizeMode="contain" /></View>}
         {stage === 'signedOut' && <SignIn />}
         {stage === 'needsPin' && <FirstPin />}
         {stage === 'locked' && <Locked />}
@@ -152,7 +151,7 @@ function Locked() {
 
   return (
     <View style={s.center}>
-      <Image source={mark} style={{ width: 110, height: 90 }} resizeMode="contain" />
+      <Image source={logo} style={{ width: 120, height: 120 }} resizeMode="contain" />
       <PinPad key={attempt} title={me?.business_name || 'Enter PIN'} subtitle="Enter your PIN" error={error} busy={busy}
         onDone={(pin) => run(() => unlock(pin))}
         extra={biometric ? { icon: 'finger-print', label: 'Unlock with fingerprint', onPress: () => run(unlockWithFingerprint) } : undefined} />
