@@ -1,0 +1,11 @@
+{
+  "name": "AB Reseller",
+  "short_name": "AB Reseller",
+  "description": "Aziz Bazar reseller panel",
+  "theme_color": "#0A55E0",
+  "background_color": "#ffffff",
+  "display": "standalone",
+  "start_url": "/reseller",
+  "id": "/reseller",
+  "icons": [{ "src": "/reseller-icon.png", "sizes": "512x512", "type": "image/png" }]
+}

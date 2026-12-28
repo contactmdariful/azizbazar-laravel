@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Loader2, Smartphone, X } from 'lucide-react';
+import { Apple, Download, Loader2, Smartphone, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
-export interface AppRelease { version: string; apk: string; size?: number }
+export interface AppRelease { version: string; apk: string; size?: number; ios?: string }
 
-/** The published Android app, or null while none is published (the manifest file does not exist). */
+/** The published phone app, or null while none is published (the manifest file does not exist). */
 export function useAppRelease() {
   return useQuery<AppRelease | null>({
     queryKey: ['ab-reseller-release'], staleTime: 10 * 60_000, retry: false,
@@ -24,7 +24,64 @@ export function useAppRelease() {
 
 const DISMISS_KEY = 'ab-reseller-app-prompt';
 const DISMISS_DAYS = 7;
-const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+/** While the iPhone steps are open, "Add to Home Screen" saves the reseller panel, not the shop. */
+function useResellerHomeScreen(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const changes: [string, string, string][] = [
+      ['link[rel="manifest"]', 'href', '/reseller.webmanifest'],
+      ['link[rel="apple-touch-icon"]', 'href', '/reseller-icon.png'],
+      ['meta[name="apple-mobile-web-app-title"]', 'content', 'AB Reseller'],
+    ];
+    const undo = changes.map(([selector, attr, value]) => {
+      const el = document.head.querySelector(selector);
+      const before = el?.getAttribute(attr);
+      el?.setAttribute(attr, value);
+      return () => { if (before) el?.setAttribute(attr, before); };
+    });
+    return () => undo.forEach((restore) => restore());
+  }, [active]);
+}
+
+/**
+ * One button per kind of phone. Android installs the APK. An iPhone app file cannot be installed
+ * from a website, so until there is an App Store link the reseller panel goes on the Home Screen.
+ */
+export function AppDownloadButtons({ release, onDownload }: { release: AppRelease; onDownload?: () => void }) {
+  const [steps, setSteps] = useState(false);
+  useResellerHomeScreen(steps);
+  const iosLink = release.ios?.startsWith('https://') ? release.ios : null;
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <Button asChild className="h-11 rounded-xl font-bold">
+          <a href={release.apk} download onClick={onDownload}><Download className="mr-1.5 h-4 w-4" />Android Download</a>
+        </Button>
+        {iosLink ? (
+          <Button asChild variant="outline" className="h-11 rounded-xl font-bold">
+            <a href={iosLink} target="_blank" rel="noreferrer" onClick={onDownload}><Apple className="mr-1.5 h-4 w-4" />iPhone Download</a>
+          </Button>
+        ) : (
+          <Button type="button" variant="outline" className="h-11 rounded-xl font-bold" aria-expanded={steps} onClick={() => setSteps((v) => !v)}>
+            <Apple className="mr-1.5 h-4 w-4" />iPhone
+          </Button>
+        )}
+      </div>
+      {steps && !iosLink && (
+        <div className="rounded-xl border bg-muted/40 p-3 text-left text-sm">
+          <p className="font-bold">iPhone-এ যোগ করার নিয়ম</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted-foreground">
+            <li>Safari ব্রাউজারে এই রিসেলার প্যানেল খুলুন</li>
+            <li>নিচের <b>Share</b> বোতামে চাপ দিন</li>
+            <li><b>Add to Home Screen</b> বেছে নিন, তারপর <b>Add</b></li>
+          </ol>
+          <p className="mt-1.5 text-xs text-muted-foreground">হোম স্ক্রিনে AB Reseller আইকন আসবে, অ্যাপের মতো খুলবে।</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Bottom pop-up on the reseller dashboard: "download the app". Closing it hides it for a week. */
 export function AppDownloadPrompt() {
@@ -32,14 +89,16 @@ export function AppDownloadPrompt() {
   const [hidden, setHidden] = useState(() => {
     try { return Date.now() - Number(localStorage.getItem(DISMISS_KEY) || 0) < DISMISS_DAYS * 86400_000; } catch { return false; }
   });
-  if (!release || hidden || isIos()) return null;
+  if (!release || hidden) return null;
   const close = () => { setHidden(true); try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch { /* private mode */ } };
   return (
-    <div role="dialog" aria-label="Download the AB Reseller app" className="fixed inset-x-3 bottom-24 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-[#E8EAF0] bg-white p-3 shadow-[0_14px_40px_rgba(15,23,42,0.22)] md:bottom-5 md:left-auto md:right-5">
-      <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0A55E0] text-white"><Smartphone className="h-6 w-6" /></span>
-      <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold">AB Reseller app</p><p className="text-xs text-slate-500">রিসেলার অ্যাপ ডাউনলোড করুন</p></div>
-      <Button asChild size="sm" className="rounded-full bg-orange-500 font-bold text-[#0B1120] hover:bg-orange-400"><a href={release.apk} download onClick={close}><Download className="mr-1 h-4 w-4" />Download</a></Button>
-      <button type="button" aria-label="Close" onClick={close} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+    <div role="dialog" aria-label="Download the AB Reseller app" className="fixed inset-x-3 bottom-24 z-40 mx-auto max-h-[70vh] max-w-md space-y-3 overflow-y-auto rounded-2xl border border-[#E8EAF0] bg-white p-3 shadow-[0_14px_40px_rgba(15,23,42,0.22)] md:bottom-5 md:left-auto md:right-5 md:w-96">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0A55E0] text-white"><Smartphone className="h-6 w-6" /></span>
+        <div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold">AB Reseller app</p><p className="text-xs text-slate-500">আপনার ফোন অনুযায়ী বেছে নিন</p></div>
+        <button type="button" aria-label="Close" onClick={close} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+      </div>
+      <AppDownloadButtons release={release} onDownload={close} />
     </div>
   );
 }
@@ -99,7 +158,7 @@ export function AppDevices({ resellerId }: { resellerId?: string }) {
             </div>
           </div>
         ))}
-        {!resellerId && release && <Button asChild variant="outline" className="w-full"><a href={release.apk} download><Download className="mr-2 h-4 w-4" />Download AB Reseller v{release.version} (Android)</a></Button>}
+        {!resellerId && release && <AppDownloadButtons release={release} />}
       </CardContent>
     </Card>
   );

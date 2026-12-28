@@ -35,6 +35,14 @@ describe('AB Reseller app on the web panel', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('gives Android and iPhone their own buttons', async () => {
+    release(true);
+    wrap(<AppDownloadPrompt />);
+    expect((await screen.findByRole('link', { name: /android/i })).getAttribute('href')).toBe('/downloads/ab-reseller.apk');
+    fireEvent.click(screen.getByRole('button', { name: /iphone/i }));
+    expect(screen.getByText('Add to Home Screen')).toBeTruthy();
+  });
+
   it('resets the PIN of a phone, and staff pass the reseller id', async () => {
     release(false);
     invoke.mockResolvedValueOnce({ data: { devices: [phone] } }).mockResolvedValueOnce({ data: { devices: [{ ...phone, has_pin: false }] } });
