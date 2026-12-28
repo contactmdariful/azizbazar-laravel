@@ -1,4 +1,4 @@
-# Deploy report 2026-12-28T06:45:38Z commit d66935f
+# Deploy report 2026-12-28T07:39:44Z commit 5566b7b
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
@@ -22,9 +22,9 @@ CRON=installed (live)
 INSTALL_OK
 exit=0
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
-/api/health -> 429 
-/ -> 429 
-/sitemap.xml -> 429 
-/storage/v1/object/public/product-images/none.png -> 429 
-/lp/smoketest-nonexistent-page -> 429 
-
+/api/health -> 200 application/json
+/ -> 200 text/html
+/sitemap.xml -> 200 application/xml
+/storage/v1/object/public/product-images/none.png -> 404 text/html; charset=utf-8
+/lp/smoketest-nonexistent-page -> 200 text/html; charset=UTF-8
+{"ok":true,"app":"azizbazar","db":true}
