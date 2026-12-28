@@ -101,8 +101,7 @@ class GatewayTest extends TestCase
 
     public function test_orders_visibility_rules(): void
     {
-        $this->assertCount(1, $this->gw(null, ['table' => 'orders', 'select' => 'id,order_number'])['data'], 'anon only via invoice share token');
-        $this->assertSame($this->orderShared, $this->gw(null, ['table' => 'orders', 'select' => 'id'])['data'][0]['id']);
+        $this->assertEmpty($this->gw(null, ['table' => 'orders', 'select' => 'id,order_number'])['data'], 'a share token on an order must not let a guest list it');
         $mine = $this->gw($this->resellerUserId, ['table' => 'orders', 'select' => 'order_number']);
         $this->assertSame(['A-3'], array_column($mine['data'], 'order_number'), 'reseller sees only own orders');
         $stranger = $this->gw($this->user('nobody@example.com'), ['table' => 'orders', 'select' => 'id']);
@@ -294,5 +293,12 @@ class GatewayTest extends TestCase
         $token = User::find($this->staffId)->createToken('t')->plainTextToken;
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->postJson('/api/db', ['table' => 'products', 'select' => 'id'])->assertOk()->assertJsonCount(2, 'data');
+    }
+
+    public function test_blank_settings_boxes_stay_blank_over_http(): void
+    {
+        $token = User::find($this->staffId)->createToken('t')->plainTextToken;
+        $this->withToken($token)->postJson('/api/db', ['table' => 'site_settings', 'action' => 'insert', 'values' => ['key' => 'purchase_info', 'value' => ['return_policy' => '']]])->assertOk();
+        $this->assertSame(['return_policy' => ''], json_decode((string) DB::table('site_settings')->where('key', 'purchase_info')->value('value'), true));
     }
 }

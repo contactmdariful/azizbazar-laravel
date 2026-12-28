@@ -188,7 +188,7 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
             product_name: item.product.name_en,
             product_price: item.product.price,
             quantity: item.quantity,
-            size: item.variant.size_name || null,
+            size: item.variant.size_name === 'N/A' ? null : item.variant.size_name,
             color: item.variant.color_name || null,
             total: item.product.price * item.quantity,
             cost_price: item.product.cost_price || null,
@@ -197,11 +197,6 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
 
         // Stock is taken by the server when the line is saved (App\Services\OrderStock).
       }
-
-      await supabase
-        .from('customers')
-        .update({ total_orders: (existingCustomer ? 1 : 0) + 1 })
-        .eq('id', customerId);
 
       return order;
     },
@@ -371,8 +366,8 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
                                   {v.color_hex && (
                                     <span className="w-3 h-3 rounded-full border" style={{ backgroundColor: v.color_hex }} />
                                   )}
-                                  {v.size_name}
-                                  {v.color_name && ` · ${v.color_name}`}
+                                  {v.size_name === 'N/A' ? (v.color_name ? '' : 'Standard') : v.size_name}
+                                  {v.color_name && (v.size_name === 'N/A' ? v.color_name : ` · ${v.color_name}`)}
                                   <span className="opacity-60">({v.stock})</span>
                                   <Plus className="h-3 w-3 ml-0.5" />
                                 </Button>
@@ -410,7 +405,7 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-sm truncate">{item.product.name_en}</p>
                           <p className="text-xs text-muted-foreground">
-                            {item.variant.size_name}{item.variant.color_name ? ` · ${item.variant.color_name}` : ''} | ৳{item.product.price}
+                            {[item.variant.size_name === 'N/A' ? null : item.variant.size_name, item.variant.color_name].filter(Boolean).join(' · ') || 'Standard'} | ৳{item.product.price}
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5">

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PNL_ORDER_SELECT, parseCourierRates, summarizePnl } from '@/lib/profitLoss';
 export { fetchCourierRates };
+import { statsFor, type CustomerStats } from '@/lib/customerList';
 
 export interface DateRange {
   from: string; // ISO date
@@ -130,7 +131,14 @@ export function useCustomerReport(range: DateRange) {
         .lte('created_at', range.to + 'T23:59:59')
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      // The counters stored on customers are not kept up to date; count the real orders.
+      const { data: counted } = await supabase.functions.invoke('customer-lookup', { body: { action: 'stats' } });
+      const stats = counted?.stats as Record<string, CustomerStats> | undefined;
+      if (!stats) return data ?? [];
+      return (data ?? []).map((c: any) => {
+        const s = statsFor(c, stats);
+        return { ...c, total_orders: s.orders, successful_orders: s.delivered, cancelled_orders: s.failed };
+      });
     },
   });
 }

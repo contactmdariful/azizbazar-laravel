@@ -3,9 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Eye, Ban, Trash2, AlertTriangle, CheckCircle } from 'lucide-react';
 import type { Customer } from '@/types/database';
+import { statsFor, type CustomerStats } from '@/lib/customerList';
 
 interface CustomerCardViewProps {
   customers: Customer[];
+  stats?: Record<string, CustomerStats>;
   onViewDetails: (customer: Customer) => void;
   onToggleBlock: (customer: Customer) => void;
   onDelete: (id: string) => void;
@@ -14,6 +16,7 @@ interface CustomerCardViewProps {
 
 const CustomerCardView = ({
   customers,
+  stats,
   onViewDetails,
   onToggleBlock,
   onDelete,
@@ -48,13 +51,13 @@ const CustomerCardView = ({
             <div className="flex items-center gap-3 text-xs">
               <div className="flex items-center gap-1">
                 <span className="text-muted-foreground">Orders:</span>
-                <span className="font-medium">{customer.total_orders}</span>
+                <span className="font-medium">{statsFor(customer, stats).orders}</span>
               </div>
               <div className="flex items-center gap-1 text-green-600">
-                <span>✓ {customer.successful_orders}</span>
+                <span>✓ {statsFor(customer, stats).delivered}</span>
               </div>
               <div className="flex items-center gap-1 text-red-600">
-                <span>✕ {customer.cancelled_orders}</span>
+                <span>✕ {statsFor(customer, stats).failed}</span>
               </div>
               <div className="ml-auto">{getRiskBadge(customer.risk_score)}</div>
             </div>

@@ -58,6 +58,7 @@ import {
 } from 'lucide-react';
 import { format } from '@/lib/bdDate';
 import InventoryAnalytics from '@/components/admin/InventoryAnalytics';
+import { mergeStockHistory, type StockMovement } from '@/lib/stockHistory';
 
 const LOW_STOCK_THRESHOLD = 5;
 const CRITICAL_STOCK_THRESHOLD = 2;
@@ -201,7 +202,17 @@ const Inventory = () => {
         .limit(50);
 
       if (error) throw error;
-      return data as StockAdjustment[];
+
+      // Orders and returns move stock too; those are recorded as inventory movements.
+      const { data: moves, error: movesError } = await supabase
+        .from('inventory_movements')
+        .select('id, quantity, action, stock_bucket, stock_before, stock_after, source_order_id, note, created_at')
+        .eq('variant_id', selectedVariant.id)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (movesError) throw movesError;
+
+      return mergeStockHistory(data as StockAdjustment[], (moves ?? []) as StockMovement[]);
     },
     enabled: !!selectedVariant && historyModalOpen,
   });

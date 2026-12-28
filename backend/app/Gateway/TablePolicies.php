@@ -79,8 +79,6 @@ final class TablePolicies
         $ofActiveProduct = fn (string $t) => ['select' => [self::p('public',
             fn (Access $a) => $a->isStaff() ? true : fn (Builder $q) => $q->whereExists(
                 fn ($s) => $s->selectRaw('1')->from('products')->whereColumn('products.id', "$t.product_id")->where('products.is_active', true)))]];
-        $orderOfSharedInvoice = fn (string $t) => fn (Access $a) => fn (Builder $q) => $q->whereExists(
-            fn ($s) => $s->selectRaw('1')->from('orders')->whereColumn('orders.id', "$t.order_id")->whereNotNull('orders.invoice_share_token'));
         $orderOfMyReseller = fn (string $t) => fn (Access $a) => $a->resellerId()
             ? fn (Builder $q) => $q->whereExists(fn ($s) => $s->selectRaw('1')->from('orders')->whereColumn('orders.id', "$t.order_id")
                 ->whereNotNull('orders.reseller_id')->where('orders.reseller_id', $a->resellerId()))
@@ -182,7 +180,7 @@ final class TablePolicies
             'update' => [], 'delete' => [self::p('public', $staff)],
         ];
         $map['order_advance_payments'] = [
-            'select' => [self::p('public', $staff), self::p('public', $orderOfSharedInvoice('order_advance_payments'))],
+            'select' => [self::p('public', $staff)],
             'insert' => [self::p('public', null, fn (Access $a, array $r) => ($r['verification_status'] ?? null) === 'submitted'
                 && ($r['admin_note'] ?? null) === null && ($r['rejection_reason'] ?? null) === null
                 && ($r['verified_at'] ?? null) === null && ($r['verified_by'] ?? null) === null)],
@@ -190,7 +188,7 @@ final class TablePolicies
             'delete' => [self::p('public', $staff)],
         ];
         $map['order_items'] = [
-            'select' => [self::p('public', $staff), self::p('anon', $orderOfSharedInvoice('order_items')), self::p('authenticated', $orderOfMyReseller('order_items'))],
+            'select' => [self::p('public', $staff), self::p('authenticated', $orderOfMyReseller('order_items'))],
             'insert' => [self::p('public', null, fn (Access $a, array $r) => (float) ($r['quantity'] ?? 0) > 0
                 && (float) ($r['product_price'] ?? -1) >= 0 && (float) ($r['total'] ?? -1) >= 0)],
             'update' => [self::p('public', $staff, $staffRow)],
@@ -199,7 +197,6 @@ final class TablePolicies
         $map['orders'] = [
             'select' => [
                 self::p('public', $staff),
-                self::p('anon', fn (Access $a) => fn (Builder $q) => $q->whereNotNull('invoice_share_token')),
                 self::p('authenticated', fn (Access $a) => $a->resellerId()
                     ? fn (Builder $q) => $q->whereNotNull('reseller_id')->where('reseller_id', $a->resellerId()) : false),
             ],

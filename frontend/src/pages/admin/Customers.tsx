@@ -502,6 +502,7 @@ const Customers = () => {
               <div className="p-3">
               <CustomerCardView
                 customers={shownCustomers}
+                stats={stats}
                 onViewDetails={handleViewDetails}
                 onToggleBlock={handleToggleBlock}
                 onDelete={(id) => setDeleteCustomerId(id)}
@@ -667,7 +668,7 @@ const Customers = () => {
                         <TableCell>{customer.phone}</TableCell>
                         <TableCell>
                           <div className="text-sm">
-                            <div>Total: {customer.total_orders}</div>
+                            <div>Total: {statsFor(customer, stats).orders}</div>
                           </div>
                         </TableCell>
                         <TableCell>

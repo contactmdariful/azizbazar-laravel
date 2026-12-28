@@ -13,7 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Settings are JSON documents: a box left blank is saved as "", not turned into null,
+        // which the settings screens do not expect (they trim what they loaded).
+        $middleware->convertEmptyStringsToNull(except: [
+            fn (Request $request) => $request->is('api/db') && $request->input('table') === 'site_settings',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

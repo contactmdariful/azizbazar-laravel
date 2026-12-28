@@ -50,7 +50,14 @@ const PurchaseInfoSettings = () => {
   });
 
   useEffect(() => {
-    if (saved) setForm({ ...DEFAULT_CONFIG, ...saved });
+    // Older saves stored a blank box as null.
+    if (saved) setForm({
+      ...DEFAULT_CONFIG,
+      ...saved,
+      delivery_days_dhaka: saved.delivery_days_dhaka ?? '',
+      delivery_days_outside: saved.delivery_days_outside ?? '',
+      return_policy: saved.return_policy ?? '',
+    });
   }, [saved]);
 
   const set = <K extends keyof PurchaseInfoConfig>(k: K, v: PurchaseInfoConfig[K]) =>

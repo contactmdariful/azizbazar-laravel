@@ -331,6 +331,16 @@ const storage = {
 // ---------------------------------------------------------------- "realtime" by polling
 type Handler = { filter: { event: string; table: string; schema?: string; filter?: string }; cb: (p: any) => void };
 
+// Tables without updated_at are watched by the time their rows arrive.
+export const STAMP_COLUMN: Record<string, string> = {
+  order_events: 'created_at',
+  order_courier_notes: 'created_at',
+  order_return_items: 'created_at',
+  order_items: 'created_at',
+  pickup_batch_items: 'created_at',
+  courier_tracking_events: 'received_at',
+};
+
 class Channel {
   private handlers: Handler[] = [];
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -342,19 +352,20 @@ class Channel {
     byTable.forEach((hs, table) => {
       let since = new Date().toISOString();
       const seen = new Map<string, string>();
+      const column = STAMP_COLUMN[table] || 'updated_at';
       const tick = async () => {
         if (document.visibilityState === 'hidden' || !current) return;
-        const { data, error } = await dbCall({ table, action: 'select', select: '*', filters: [{ col: 'updated_at', op: 'gt', val: since }], order: [{ col: 'updated_at', asc: true }], limit: 100 });
+        const { data, error } = await dbCall({ table, action: 'select', select: '*', filters: [{ col: column, op: 'gt', val: since }], order: [{ col: column, asc: true }], limit: 100 });
         if (error || !Array.isArray(data) || !data.length) return;
         for (const row of data) {
-          const stamp = String(row.updated_at);
+          const stamp = String(row[column]);
           if (seen.get(row.id) === stamp) continue;
           const isNew = !seen.has(row.id) && row.created_at && String(row.created_at) >= since;
           seen.set(row.id, stamp);
           const eventType = isNew ? 'INSERT' : 'UPDATE';
           hs.forEach((h) => { if (h.filter.event === '*' || h.filter.event === eventType) h.cb({ eventType, new: row, old: { id: row.id }, schema: 'public', table, errors: null }); });
         }
-        since = String(data[data.length - 1].updated_at);
+        since = String(data[data.length - 1][column]);
       };
       this.timers.push(setInterval(() => { void tick(); }, 10_000));
     });
