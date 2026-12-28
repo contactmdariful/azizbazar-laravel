@@ -25,6 +25,8 @@ import { CheckCircle, Package, AlertTriangle, Loader2, Bug, X, Info, ShieldAlert
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import AdvancePaymentModal from '@/components/checkout/AdvancePaymentModal';
 import { sizeLabel } from '@/lib/sizeLabel';
+import CouponBox from '@/components/checkout/CouponBox';
+import { useCoupon, couponColumns } from '@/hooks/useCoupon';
 import OrderSuccessView from '@/components/checkout/OrderSuccessView';
 import { useProductDelivery } from '@/hooks/useProductDelivery';
 import { deliveryCost } from '@/lib/product-delivery';
@@ -64,6 +66,7 @@ interface SuccessOrderData {
   subtotal: number;
   shippingCost: number;
   total: number;
+  discount?: number;
   shippingZone: 'inside_dhaka' | 'outside_dhaka';
 }
 
@@ -236,7 +239,8 @@ const Checkout = () => {
   // Calculate costs early for advance payment check
   const shippingCost = deliveryCost(shippingZone, shippingRates, freeDelivery);
   const subtotal = getCartTotal();
-  const total = subtotal + shippingCost;
+  const coupon = useCoupon(subtotal);
+  const total = subtotal + shippingCost - coupon.discount;
 
   // New customers remain exempt from rating-based advance payment.
   const isNewCustomer = rating && rating.totalDeliveries === 0;
@@ -360,6 +364,7 @@ const Checkout = () => {
           subtotal={orderSuccess.subtotal}
           shippingCost={orderSuccess.shippingCost}
           total={orderSuccess.total}
+          discount={orderSuccess.discount}
           shippingZone={orderSuccess.shippingZone}
         />
       </Layout>
@@ -518,6 +523,7 @@ const Checkout = () => {
         shipping_cost: shippingCost,
         subtotal: subtotal,
         total: total,
+        ...couponColumns(coupon.applied),
         customer_name: data.name,
         customer_phone: formattedPhone,
         customer_address: data.address,
@@ -602,6 +608,7 @@ const Checkout = () => {
       subtotal,
       shippingCost,
       total,
+      discount: coupon.discount,
       shippingZone: shippingZone!,
     });
     clearCart();
@@ -752,6 +759,10 @@ const Checkout = () => {
       return;
     }
     setShippingZoneError(false);
+    if (coupon.checking) {
+      toast.error('কুপন যাচাই হচ্ছে, এক মুহূর্ত পরে আবার চাপুন');
+      return;
+    }
 
     await proceedWithOrder(data);
   };
@@ -929,6 +940,8 @@ const Checkout = () => {
                     }} />
                 </div>
 
+                <CouponBox coupon={coupon} />
+
                 {/* Payment Method */}
                 <div className="border-t pt-5 space-y-4">
                   <h2 className="font-semibold">পেমেন্ট পদ্ধতি</h2>
@@ -1046,6 +1059,13 @@ const Checkout = () => {
                   <span className={freeDelivery ? 'font-semibold text-whatsapp' : ''}>{deliveryPending ? 'যাচাই হচ্ছে...' : freeDelivery ? 'ফ্রি ডেলিভারি · ৳০' : `${t('common.taka')}${shippingCost}`}</span>
                 </div>
               </div>
+
+              {coupon.discount > 0 && (
+                <div className="flex justify-between pb-3 text-sm font-medium text-primary">
+                  <span>কুপন ছাড়</span>
+                  <span>−{t('common.taka')}{coupon.discount}</span>
+                </div>
+              )}
 
               <div className="flex justify-between font-semibold text-lg pt-4 border-t">
                 <span>{t('checkout.total')}</span>

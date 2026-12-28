@@ -37,6 +37,7 @@ interface OrderSuccessViewProps {
   subtotal?: number;
   shippingCost?: number;
   total?: number;
+  discount?: number;
   shippingZone?: 'inside_dhaka' | 'outside_dhaka';
 }
 
@@ -49,6 +50,7 @@ const OrderSuccessView = ({
   subtotal = 0,
   shippingCost = 0,
   total = 0,
+  discount = 0,
   shippingZone = 'inside_dhaka'
 }: OrderSuccessViewProps) => {
   const navigate = useNavigate();
@@ -157,6 +159,12 @@ const OrderSuccessView = ({
                     <span>ডেলিভারি চার্জ</span>
                     <span>৳{shippingCost.toLocaleString()}</span>
                   </div>
+                  {discount > 0 && (
+                    <div className="flex justify-between text-sm font-medium text-primary">
+                      <span>কুপন ছাড়</span>
+                      <span>−৳{discount.toLocaleString()}</span>
+                    </div>
+                  )}
                   <Separator />
                   <div className="flex justify-between font-semibold text-base">
                     <span>মোট</span>

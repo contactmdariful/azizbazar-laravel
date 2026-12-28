@@ -2,6 +2,7 @@
 
 namespace App\Functions;
 
+use App\Domain\DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -12,9 +13,8 @@ use Illuminate\Support\Str;
  * Deliberately scoped to STOREFRONT-DIRECT orders only:
  *  - `validate` is called by the storefront checkout (frontend/src/pages/Checkout.tsx) before
  *    the direct `orders` table insert, to compute a discount for the entered code.
- *  - `apply` is called right after that insert succeeds, to atomically bump `used_count`
- *    (idempotent per order via a dedicated `order_id` passed in — see note on `applied_orders`
- *    below) so a refreshed page can't double-count.
+ *  - `redeem` runs on the server while the order row is saved (App\Domain\Hooks): it recomputes the
+ *    discount and total and counts the use. `apply` remains for older open pages and is a no-op then.
  *
  * Reseller orders (ManageResellers::placeOrder — used by POS and by the landing-page checkout)
  * never call into this class, so reseller profit/wallet accounting is completely unaffected:
@@ -141,23 +141,11 @@ final class Coupons
         if ($code === '') { return FunctionContext::fail('code is required'); }
 
         $row = DB::table('coupons')->where('code', $code)->first();
-        if (! $row || ! $row->is_active) {
-            return FunctionContext::fail('Invalid or inactive coupon code', 404);
+        $problem = self::problem($row, $subtotal);
+        if ($problem !== null) {
+            return FunctionContext::fail($problem, $row && $row->is_active ? 400 : 404);
         }
-        $now = now();
-        if ($row->starts_at && $now->lt($row->starts_at)) { return FunctionContext::fail('This coupon is not active yet'); }
-        if ($row->ends_at && $now->gt($row->ends_at)) { return FunctionContext::fail('This coupon has expired'); }
-        if ($row->usage_limit !== null && (int) $row->used_count >= (int) $row->usage_limit) {
-            return FunctionContext::fail('This coupon has reached its usage limit');
-        }
-        if ($row->min_subtotal !== null && $subtotal < (float) $row->min_subtotal) {
-            return FunctionContext::fail(sprintf('Minimum order ৳%s required for this coupon', number_format((float) $row->min_subtotal, 0)));
-        }
-
-        $discount = $row->discount_type === 'percent' ? $subtotal * ((float) $row->value / 100) : (float) $row->value;
-        if ($row->max_discount !== null) { $discount = min($discount, (float) $row->max_discount); }
-        $discount = min($discount, $subtotal);
-        $discount = round($discount, 2);
+        $discount = self::discount($row, $subtotal);
 
         return FunctionContext::ok([
             'coupon_id' => $row->id,
@@ -166,6 +154,51 @@ final class Coupons
             'value' => (float) $row->value,
             'discount' => $discount,
         ]);
+    }
+
+    /** Why this coupon cannot be used on this subtotal, in the shopper's words; null when it can. */
+    private static function problem(?object $row, float $subtotal): ?string
+    {
+        if (! $row || ! $row->is_active) { return 'কুপন কোডটি সঠিক নয়'; }
+        $now = now();
+        if ($row->starts_at && $now->lt($row->starts_at)) { return 'এই কুপনটি এখনো চালু হয়নি'; }
+        if ($row->ends_at && $now->gt($row->ends_at)) { return 'এই কুপনের মেয়াদ শেষ'; }
+        if ($row->usage_limit !== null && (int) $row->used_count >= (int) $row->usage_limit) { return 'এই কুপনের ব্যবহারের সীমা শেষ'; }
+        if ($row->min_subtotal !== null && $subtotal < (float) $row->min_subtotal) {
+            return sprintf('এই কুপনের জন্য অন্তত ৳%s টাকার পণ্য অর্ডার করতে হবে', number_format((float) $row->min_subtotal, 0));
+        }
+
+        return null;
+    }
+
+    private static function discount(object $row, float $subtotal): float
+    {
+        $discount = $row->discount_type === 'percent' ? $subtotal * ((float) $row->value / 100) : (float) $row->value;
+        if ($row->max_discount !== null) { $discount = min($discount, (float) $row->max_discount); }
+
+        return max(0.0, round(min($discount, $subtotal)));
+    }
+
+    /**
+     * A shop order placed with a coupon: the server, not the browser, decides the discount and total,
+     * and counts the use.
+     *
+     * @param  array<string,mixed>  $order  the order row about to be saved
+     */
+    public static function redeem(array &$order): void
+    {
+        $row = DB::table('coupons')->where('id', (string) $order['coupon_id'])->lockForUpdate()->first();
+        $subtotal = (float) ($order['subtotal'] ?? 0);
+        $problem = self::problem($row, $subtotal);
+        if ($problem !== null) {
+            throw new DomainException($problem);
+        }
+        $discount = self::discount($row, $subtotal);
+        $order['discount_amount'] = $discount;
+        $order['discount_note'] = 'Coupon '.$row->code;
+        $order['total'] = $subtotal + (float) ($order['shipping_cost'] ?? 0) - $discount;
+        $order['coupon_counted'] = 1;
+        DB::table('coupons')->where('id', $row->id)->increment('used_count');
     }
 
     /**

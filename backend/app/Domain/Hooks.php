@@ -94,6 +94,9 @@ final class Hooks
             $n = array_merge($n, \App\Services\OrderSource::fromOrderColumns($n));
         }
         if (! empty($n['reseller_id']) && ($n['src_channel'] ?? 'direct') === 'direct') { $n['src_channel'] = 'reseller'; }
+        if (! empty($n['coupon_id']) && empty($n['reseller_id']) && ! Ctx::access()->isStaff()) {
+            \App\Functions\Coupons::redeem($n);
+        }
         // trg_reseller_order_wallet_ins
         if (! empty($n['reseller_id'])) {
             $status = $n['status'] ?? 'pending';

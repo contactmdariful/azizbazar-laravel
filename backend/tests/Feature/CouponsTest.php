@@ -168,4 +168,30 @@ class CouponsTest extends TestCase
         $this->assertNull($order->discount_amount ?? null);
         $this->assertEquals(260.0, (float) $order->total, 'sale (200) + inside-Dhaka shipping (60), no discount applied');
     }
+
+    public function test_a_guest_order_with_a_coupon_is_priced_by_the_server(): void
+    {
+        $h = $this->admin();
+        $this->postJson('/api/functions/coupons', ['action' => 'create', 'code' => 'TEN', 'discount_type' => 'percent', 'value' => 10, 'usage_limit' => 1], $h)->assertOk();
+        $coupon = DB::table('coupons')->where('code', 'TEN')->value('id');
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $order = fn (string $no, array $extra) => $this->postJson('/api/db', ['table' => 'orders', 'action' => 'insert', 'values' => $extra + [
+            'order_number' => $no, 'customer_id' => $this->cust('8801700000001'.random_int(0, 9)), 'customer_name' => 'C', 'customer_phone' => '01700000000',
+            'customer_address' => 'Mirpur, Dhaka', 'shipping_zone' => 'inside_dhaka', 'shipping_cost' => 60, 'subtotal' => 1000, 'total' => 1060,
+            'status' => 'pending', 'payment_status' => 'pending',
+        ]]);
+
+        $order('CP-0', ['discount_amount' => 500]);
+        $this->assertDatabaseMissing('orders', ['order_number' => 'CP-0']);
+
+        $order('CP-1', ['coupon_id' => $coupon, 'discount_amount' => 999, 'total' => 61])->assertOk();
+        $saved = DB::table('orders')->where('order_number', 'CP-1')->first();
+        $this->assertEquals(100, (float) $saved->discount_amount);
+        $this->assertEquals(960, (float) $saved->total);
+        $this->assertEquals(1, DB::table('coupons')->where('id', $coupon)->value('used_count'));
+
+        $order('CP-2', ['coupon_id' => $coupon]);
+        $this->assertDatabaseMissing('orders', ['order_number' => 'CP-2']);
+    }
 }

@@ -39,6 +39,8 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import CouponBox from '@/components/checkout/CouponBox';
+import { useCoupon, couponColumns } from '@/hooks/useCoupon';
 
 const phoneRegex = /^(?:\+?880|0)?1[3-9]\d{8}$/;
 
@@ -180,7 +182,8 @@ const CheckoutModal = () => {
 
   const shippingCost = deliveryCost(shippingZone, shippingRates, freeDelivery);
   const subtotal = getCartTotal();
-  const total = subtotal + shippingCost;
+  const coupon = useCoupon(subtotal);
+  const total = subtotal + shippingCost - coupon.discount;
 
   // New customers remain exempt from rating-based advance payment.
   const isNewCustomer = rating && rating.totalDeliveries === 0;
@@ -281,7 +284,7 @@ const CheckoutModal = () => {
 
     const { error: orderError } = await supabase.from('orders').insert([{
       id: orderId, order_number: tempOrderNumber, customer_id: customerId,
-      shipping_zone: shippingZone, shipping_cost: shippingCost, subtotal, total,
+      shipping_zone: shippingZone, shipping_cost: shippingCost, subtotal, total, ...couponColumns(coupon.applied),
       customer_name: data.name, customer_phone: formattedPhone, customer_address: data.address,
       notes: null, requires_advance_payment: requiresPayment,
       advance_payment_amount: requiresPayment ? advancePaymentAmount : 0,
@@ -326,7 +329,7 @@ const CheckoutModal = () => {
     const successData = {
       orderNumber, customerName: data.name, customerPhone: data.phone, customerAddress: data.address,
       items: items.map((item) => ({ productName: item.productName, size: item.size, quantity: item.quantity, price: item.price })),
-      subtotal, shippingCost, total, shippingZone: shippingZone!,
+      subtotal, shippingCost, total, discount: coupon.discount, shippingZone: shippingZone!,
     };
     sessionStorage.setItem(`order_success_${orderNumber}`, JSON.stringify(successData));
     clearCart();
@@ -414,6 +417,10 @@ const CheckoutModal = () => {
       return;
     }
     setShippingZoneError(false);
+    if (coupon.checking) {
+      toast.error('কুপন যাচাই হচ্ছে, এক মুহূর্ত পরে আবার চাপুন');
+      return;
+    }
 
     await proceedWithOrder(data);
   };
@@ -530,6 +537,8 @@ const CheckoutModal = () => {
                       {deliveryError && <p className="text-sm text-destructive">ডেলিভারি তথ্য যাচাই করা যাচ্ছে না। পেজটি আবার খুলুন।</p>}
                       <DeliveryAreaPicker value={shippingZone} onChange={zone => { setShippingZone(zone); setShippingZoneError(false); }} rates={shippingRates} error={shippingZoneError} freeDelivery={freeDelivery} />
 
+                      <CouponBox coupon={coupon} />
+
                       {/* Order Summary + Total */}
                       <div className="rounded-xl border border-border bg-muted/30 px-3 py-2.5 space-y-1.5">
                         <h3 className="font-semibold text-sm">অর্ডার সারাংশ</h3>
@@ -548,6 +557,12 @@ const CheckoutModal = () => {
                             <span className="text-muted-foreground">ডেলিভারি চার্জ</span>
                             <span className={freeDelivery ? 'font-semibold text-whatsapp' : ''}>{deliveryPending ? 'যাচাই হচ্ছে...' : freeDelivery ? 'ফ্রি ডেলিভারি · ৳০' : `৳${shippingCost}`}</span>
                           </div>
+                          {coupon.discount > 0 && (
+                            <div className="flex justify-between text-sm font-medium text-primary">
+                              <span>কুপন ছাড়</span>
+                              <span>−৳{coupon.discount}</span>
+                            </div>
+                          )}
                           <div className="flex justify-between font-bold text-base pt-1 border-t">
                             <span>মোট</span>
                             <span className="text-primary">৳{total}</span>

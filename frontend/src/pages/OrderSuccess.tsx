@@ -13,6 +13,7 @@ interface OrderData {
   subtotal: number;
   shippingCost: number;
   total: number;
+  discount?: number;
   shippingZone: 'inside_dhaka' | 'outside_dhaka';
 }
 
@@ -64,6 +65,7 @@ const OrderSuccess = () => {
             subtotal: order.subtotal,
             shippingCost: order.shipping_cost,
             total: order.total,
+            discount: Number(order.discount_amount) || 0,
             shippingZone: order.shipping_zone as 'inside_dhaka' | 'outside_dhaka',
           });
         }
@@ -105,6 +107,7 @@ const OrderSuccess = () => {
         subtotal={orderData.subtotal}
         shippingCost={orderData.shippingCost}
         total={orderData.total}
+        discount={orderData.discount}
         shippingZone={orderData.shippingZone}
       />
     </Layout>

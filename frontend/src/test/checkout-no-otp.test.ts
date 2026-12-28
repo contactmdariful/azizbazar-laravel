@@ -19,7 +19,7 @@ function submissionHandler(file: string, overrides: Record<string, unknown> = {}
   const setShowOtpModal = vi.fn();
   const context = {
     deliveryPending: false, deliveryError: false, shippingZone: 'inside_dhaka',
-    isNewCustomer: true, otpVerified: false,
+    isNewCustomer: true, otpVerified: false, coupon: { checking: false },
     setShippingZoneError: vi.fn(), toast: { error: vi.fn() },
     setPendingFormData: vi.fn(), setShowOtpModal, proceedWithOrder,
     ...overrides,
@@ -49,6 +49,12 @@ describe.each(['src/pages/Checkout.tsx', 'src/components/checkout/CheckoutModal.
 
   it('still blocks submission while delivery information is unavailable', async () => {
     const { submit, proceedWithOrder } = submissionHandler(file, { deliveryError: true });
+    await submit(customer);
+    expect(proceedWithOrder).not.toHaveBeenCalled();
+  });
+
+  it('waits while a coupon is still being checked', async () => {
+    const { submit, proceedWithOrder } = submissionHandler(file, { coupon: { checking: true } });
     await submit(customer);
     expect(proceedWithOrder).not.toHaveBeenCalled();
   });

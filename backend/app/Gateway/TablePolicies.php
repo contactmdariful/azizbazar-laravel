@@ -282,6 +282,8 @@ final class TablePolicies
             if (($c === 'reseller_profit_state' && $v === 'none') || ($c === 'courier_source' && $v === 'aziz_bazar')) { continue; } // column defaults
             if ($v !== null && $v !== '' && ! (is_numeric($v) && (float) $v == 0.0)) { return false; }
         }
+        // A guest gets a discount only through a coupon, which the server works out itself.
+        if (empty($r['coupon_id']) && (float) ($r['discount_amount'] ?? 0) != 0.0) { return false; }
         return in_array($r['advance_payment_status'] ?? 'not_required', ['not_required', 'pending', null], true);
     }
 }

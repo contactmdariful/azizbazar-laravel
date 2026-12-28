@@ -196,7 +196,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <Row label="Title size (desktop / phone px)"><div className="flex gap-2"><NumField value={p.titleSize} onChange={(v) => setProp('titleSize', v)} min={12} max={48} placeholder="22" /><NumField value={p.mobTitleSize} onChange={(v) => setProp('mobTitleSize', v)} min={10} max={36} placeholder="18" /></div></Row>
       <p className="text-xs text-muted-foreground">Cards per row and photo shape: Style tab, per device.</p></>;
     case 'checkout': return <>
-      <p className="text-xs text-muted-foreground">The real order form (same fields, delivery rules and coupon as the shop). Fields are fixed; text and colours are yours.</p>
+      <p className="text-xs text-muted-foreground">The real order form (same fields and delivery rules as the shop). Fields are fixed; text and colours are yours.</p>
       <Row label="Title above the form (optional)"><Text v={p.title} on={(v) => setProp('title', v)} /></Row>
       <Row label="Order button text"><Text v={p.submitLabel} on={(v) => setProp('submitLabel', v)} ph="অর্ডার কনফার্ম করুন" /></Row>
       <div className="flex items-center justify-between"><span className="text-xs">Show product name and price</span><Switch checked={p.showProduct !== false} onCheckedChange={(v) => setProp('showProduct', v)} /></div>
