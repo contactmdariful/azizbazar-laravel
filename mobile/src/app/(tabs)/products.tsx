@@ -92,7 +92,7 @@ export default function Products() {
 
 const s = StyleSheet.create({
   sortButton: { width: 50, height: 50, borderRadius: R.md, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' },
-  card: { flex: 1, backgroundColor: C.white, borderRadius: R.lg, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
+  card: { flex: 1, maxWidth: '48.5%', backgroundColor: C.white, borderRadius: R.lg, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
   out: { position: 'absolute', left: 8, top: 8, backgroundColor: '#0E1530CC', borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 4 },
   add: { width: 32, height: 32, borderRadius: 11, backgroundColor: C.orange, alignItems: 'center', justifyContent: 'center' },
   option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: C.white, borderRadius: R.md, padding: 16 },
