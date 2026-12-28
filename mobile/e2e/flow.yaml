@@ -43,6 +43,8 @@ appId: com.azizbazar.reseller
 - tapOn: { id: "Full address" }
 - inputText: "House 1 Road 2 Mirpur Dhaka"
 - hideKeyboard
+- scrollUntilVisible: { element: "Inside Dhaka.*" }
+- tapOn: "Inside Dhaka.*"
 - scrollUntilVisible: { element: { id: "Your selling price.*" } }
 - tapOn: { id: "Your selling price.*" }
 - eraseText

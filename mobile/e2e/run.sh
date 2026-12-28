@@ -12,5 +12,9 @@ status=0
 (cd "$OUT" && maestro test --debug-output debug "$ROOT/mobile/e2e/flow.yaml") || status=$?
 adb exec-out screencap -p >"$OUT/99-last-screen.png" || true
 adb logcat -d >"$OUT/logcat.txt" || true
+# Gather every screenshot (Maestro keeps some in hidden folders), then stop what would keep the job open.
+find "$OUT" "$HOME/.maestro/tests" -name '*.png' -path '*' -exec cp -n {} "$OUT/" \; 2>/dev/null || true
+pkill -f "artisan serve" || true; pkill -f "php -S" || true
+killall -INT crashpad_handler 2>/dev/null || true
 grep -A25 "FATAL EXCEPTION\|ReactNativeJS: .*Error" "$OUT/logcat.txt" | head -60 || true
 exit $status
