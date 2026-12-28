@@ -1,10 +1,11 @@
 /** Pieces about products and orders used on several screens. */
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { imageUrl } from '@/lib/api';
 import { C, type ToneName } from './theme';
-import { Icon } from '@/ui';
+import { Icon, useUi } from '@/ui';
 
 export function Thumb({ uri, size = 56, radius = 12 }: { uri?: string | null; size?: number | '100%'; radius?: number }) {
   const [failed, setFailed] = useState(false);
@@ -15,6 +16,18 @@ export function Thumb({ uri, size = 56, radius = 12 }: { uri?: string | null; si
         ? <Image source={{ uri: src }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" transition={120} recyclingKey={src} onError={() => setFailed(true)} />
         : <Icon name="image-outline" color={C.faint} size={22} />}
     </View>
+  );
+}
+
+/** A small button beside an order ID that copies it. */
+export function CopyId({ value }: { value: string }) {
+  const { toast } = useUi();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Copy order ID ${value}`} hitSlop={10}
+      onPress={async () => { await Clipboard.setStringAsync(value); toast(`Copied ${value}`); }}
+      style={({ pressed }) => ({ width: 30, height: 30, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: pressed ? C.blueSoft : C.white, alignItems: 'center', justifyContent: 'center' })}>
+      <Icon name="copy-outline" size={15} color={C.blue} />
+    </Pressable>
   );
 }
 

@@ -1,3 +1,4 @@
+import CopyOrderId from '@/components/CopyOrderId';
 import { useAdminCourierRatings, courierRatingBadgeLabel } from '@/hooks/useAdminCourierRatings';
 import { courierPhoneKey } from '@/lib/courierRating';
 import type { TablesUpdate } from '@/integrations/supabase/types';
@@ -1146,7 +1147,7 @@ const Orders = () => {
                     </TableCell>
                     <TableCell className="align-top">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium">{order.order_number}</span>
+                        <span className="font-medium">{order.order_number}</span> <CopyOrderId value={order.order_number} />
                         <SourceBadges fromLanding={!!order.landing_page_id} fromFacebook={!(order as { src_channel?: string }).src_channel?.startsWith('facebook') && !!trackingMap.get(order.id)?.fbc} />
                         <SourceBadge order={order as SourceFields} />
                         {orderLocksMap.has(order.id) && <OrderLockBadge lock={orderLocksMap.get(order.id)!} />}

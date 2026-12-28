@@ -111,7 +111,7 @@ export default function WalletTab({ id }: { id: string }) {
             <Select value={f.reason} onValueChange={(v) => setF({ ...f, reason: v })}><SelectTrigger aria-label="Reason"><SelectValue /></SelectTrigger><SelectContent>{REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}<SelectItem value="other">Other reason…</SelectItem></SelectContent></Select>
             {f.reason === 'other' && <Input aria-label="Other reason" placeholder="Write the reason" value={f.other} onChange={(e) => setF({ ...f, other: e.target.value })} />}
           </div>
-          <div className="space-y-1.5"><Label htmlFor="adj-order">Related order (optional)</Label><Input id="adj-order" placeholder="e.g. RS-1018" value={f.order} onChange={(e) => setF({ ...f, order: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label htmlFor="adj-order">Related order (optional)</Label><Input id="adj-order" placeholder="e.g. RS-482913" value={f.order} onChange={(e) => setF({ ...f, order: e.target.value })} /></div>
           {amount > 0 && <div className={`rounded-lg p-2.5 text-sm ${after < 0 ? 'bg-red-50 text-red-800' : 'bg-muted/60'}`}>{after < 0 ? 'Cannot deduct more than the balance' : <>New balance will be <strong>{taka(after)}</strong></>}</div>}
           <Button disabled={adjust.isPending || amount <= 0 || after < 0 || reason.length < 3} onClick={() => adjust.mutate()}>{adjust.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Adjust</Button>
           <label className="flex items-center gap-2 text-sm"><Checkbox checked={f.notify} onCheckedChange={(v) => setF({ ...f, notify: v === true })} />Notify the reseller by SMS / WhatsApp</label>

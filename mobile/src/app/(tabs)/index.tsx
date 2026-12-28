@@ -7,7 +7,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { dhakaHour, pct, shortDate, tk } from '@/lib/format';
 import { C, R, type ToneName } from '@/ui/theme';
 import { Badge, Card, Failed, Icon, IconTile, Loading, Notice, Row, Screen, T, type IconName } from '@/ui';
-import { ORDER_STATUS } from '@/ui/parts';
+import { CopyId, ORDER_STATUS } from '@/ui/parts';
 
 const Money = ({ shown, value, size = 16 }: { shown: boolean; value: number; size?: number }) => <T size={size} weight="800" color={C.white}>{shown ? tk(value) : '৳ ••••'}</T>;
 
@@ -106,7 +106,7 @@ export default function HomeScreen() {
           <Row key={o.order_number} between style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 10 }}>
             <View style={{ flex: 1 }}>
               <T weight="700" lines={1}>{o.customer_name}</T>
-              <T size={12} color={C.muted}>{o.order_number} · {tk(o.sale)}</T>
+              <Row gap={8}><T size={12} color={C.muted}>{o.order_number} · {tk(o.sale)}</T><CopyId value={o.order_number} /></Row>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 4 }}>
               <Badge text={ORDER_STATUS[o.status]?.label ?? o.status} tone={ORDER_STATUS[o.status]?.tone ?? 'gray'} />

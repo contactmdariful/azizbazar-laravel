@@ -1,3 +1,4 @@
+import CopyOrderId from '@/components/CopyOrderId';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -138,7 +139,7 @@ const ResellerOverview = ({ go }: { go: Go }) => {
               {h.recent_orders.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-muted-foreground">No orders yet. <button type="button" className="font-semibold text-primary" onClick={() => go('new-order')}>Place your first order</button></td></tr>}
               {h.recent_orders.map((o) => (
                 <tr key={o.order_number} className="border-t">
-                  <td className="py-2.5 font-semibold">{o.order_number}</td><td className="py-2.5">{o.customer_name}</td><td className="py-2.5">{tk(o.sale)}</td>
+                  <td className="whitespace-nowrap py-2.5 font-semibold">{o.order_number} <CopyOrderId value={o.order_number} /></td><td className="py-2.5">{o.customer_name}</td><td className="py-2.5">{tk(o.sale)}</td>
                   <td className={`py-2.5 ${o.status === 'returned' || o.status === 'cancelled' ? 'text-red-700' : 'text-emerald-700'}`}>{o.status === 'returned' ? 'Reversed' : o.status === 'cancelled' ? '—' : tk(o.profit)}</td>
                   <td className="py-2.5 text-muted-foreground">{tk(o.reserved)}</td>
                   <td className="py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ORDER_TONE[o.status] ?? 'bg-muted'}`}>{ORDER_STATUS_LABEL[o.status] ?? o.status}</span></td>

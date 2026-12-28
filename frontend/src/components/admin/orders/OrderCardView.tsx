@@ -1,3 +1,4 @@
+import CopyOrderId from '@/components/CopyOrderId';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -116,6 +117,7 @@ export default function OrderCardView({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-semibold text-sm">{order.order_number}</span>
+                      <CopyOrderId value={order.order_number} />
                       {lock && <OrderLockBadge lock={lock} />}
                       {isPendingAdvancePayment && (
                         <Badge variant="destructive" className="text-[10px] animate-pulse gap-1">

@@ -44,7 +44,7 @@ export default function ResellerSupport() {
             <Select value={f.category} onValueChange={(v) => setF({ ...f, category: v })}><SelectTrigger aria-label="Topic"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(TICKET_CATEGORY).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>
           </div>
           <div className="space-y-1.5"><Label htmlFor="tk-subject">Problem in one line</Label><Input id="tk-subject" maxLength={200} placeholder="e.g. Withdrawal money not received" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label htmlFor="tk-order">Order number (if any)</Label><Input id="tk-order" placeholder="e.g. RS-20261227-1234" value={f.order} onChange={(e) => setF({ ...f, order: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label htmlFor="tk-order">Order number (if any)</Label><Input id="tk-order" placeholder="e.g. RS-482913" value={f.order} onChange={(e) => setF({ ...f, order: e.target.value })} /></div>
           <div className="space-y-1.5"><Label htmlFor="tk-body">Details</Label><Textarea id="tk-body" rows={5} maxLength={4000} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></div>
           <Button disabled={!f.subject.trim() || !f.body.trim() || create.isPending} onClick={() => create.mutate()}>{create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Send</Button>
         </CardContent>

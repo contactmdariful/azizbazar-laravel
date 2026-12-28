@@ -323,7 +323,7 @@ final class ManageResellers
                     DB::table('customers')->insert(['id' => $cid, 'name' => $name, 'phone' => $phone, 'address' => $addr]);
                     $cust = DB::table('customers')->where('id', $cid)->first();
                 }
-                $num = ($reseller ? 'RS-' : 'LP-') . gmdate('Ymd') . '-' . str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+                $num = $reseller ? self::resellerOrderNumber() : 'LP-' . gmdate('Ymd') . '-' . str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
                 Ctx::begin(new \App\Gateway\Access(null));
                 $row = ['order_number' => $num, 'customer_id' => $cust->id, 'customer_name' => $name, 'customer_phone' => $phone, 'customer_address' => $addr,
                     'shipping_zone' => $zone, 'shipping_cost' => $shipping, 'subtotal' => $sale, 'total' => $sale + $shipping, 'notes' => $notes ?: null, 'status' => 'pending',
@@ -685,5 +685,15 @@ final class ManageResellers
                 'completed_amount' => (float) ($withdrawalStats->completed_amount ?? 0),
             ],
         ]);
+    }
+
+    /** Short enough to read out on a phone call, e.g. RS-482913. */
+    private static function resellerOrderNumber(): string
+    {
+        do {
+            $number = 'RS-' . random_int(100000, 999999);
+        } while (DB::table('orders')->where('order_number', $number)->exists());
+
+        return $number;
     }
 }

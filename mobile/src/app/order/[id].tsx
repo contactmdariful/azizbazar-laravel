@@ -9,7 +9,7 @@ import { call, whatsapp } from '@/lib/share';
 import type { Orders } from '@/lib/types';
 import { C, R } from '@/ui/theme';
 import { Badge, Button, Card, Chip, Empty, Failed, Field, Line, Loading, Row, Screen, Sheet, T, useUi } from '@/ui';
-import { BUCKETS, ORDER_STATUS, Thumb, toneOf } from '@/ui/parts';
+import { BUCKETS, CopyId, ORDER_STATUS, Thumb, toneOf } from '@/ui/parts';
 
 const ZONE: Record<string, string> = { inside_dhaka: 'Inside Dhaka', outside_dhaka: 'Outside Dhaka', sub_dhaka: 'Dhaka suburbs' };
 
@@ -43,6 +43,7 @@ export default function OrderScreen() {
       <Card>
         <Row between><Badge text={bucket} tone={toneOf(o.next.tone)} /><T size={12} color={C.muted}>{shortDate(o.created_at, true)}</T></Row>
         <T weight="700" size={15}>{o.next.text}</T>
+        <Row between><T size={12} color={C.muted}>Order ID</T><Row gap={8}><T weight="800">{o.order_number}</T><CopyId value={o.order_number} /></Row></Row>
         {!!o.courier.name && <Line label="Courier" value={o.courier.name} />}
         {!!o.courier.consignment_id && <Line label="Consignment ID" value={o.courier.consignment_id} />}
         {!!o.courier.tracking_code && <Line label="Tracking" value={o.courier.tracking_code} />}

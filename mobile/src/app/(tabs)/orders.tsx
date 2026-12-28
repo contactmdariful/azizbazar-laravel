@@ -6,7 +6,7 @@ import { localPhone, shortDate, tk } from '@/lib/format';
 import { call } from '@/lib/share';
 import { C, R } from '@/ui/theme';
 import { Badge, Button, Chip, Chips, Empty, Failed, Field, Icon, Loading, Row, Screen, Sheet, T } from '@/ui';
-import { BUCKETS, ORDER_STATUS, Thumb, toneOf } from '@/ui/parts';
+import { BUCKETS, CopyId, ORDER_STATUS, Thumb, toneOf } from '@/ui/parts';
 
 export default function OrdersScreen() {
   const [filter, setFilter] = useState<OrderFilter>(noFilter);
@@ -47,7 +47,7 @@ export default function OrdersScreen() {
           renderItem={({ item: o }) => (
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/order/[id]', params: { id: o.id, number: o.order_number } })} style={s.card}>
               <Row between>
-                <View><T weight="800">{o.order_number}</T><T size={12} color={C.muted}>{shortDate(o.created_at, true)}</T></View>
+                <View><Row gap={8}><T weight="800">{o.order_number}</T><CopyId value={o.order_number} /></Row><T size={12} color={C.muted}>{shortDate(o.created_at, true)}</T></View>
                 <Badge text={BUCKETS.find((b) => b.id === o.next.bucket && b.id !== 'all')?.label ?? ORDER_STATUS[o.status]?.label ?? o.status} tone={toneOf(o.next.tone)} />
               </Row>
               <Row gap={10}>
