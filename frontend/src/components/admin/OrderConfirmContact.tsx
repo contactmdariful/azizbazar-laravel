@@ -1,5 +1,8 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import CancelReasonDialog from '@/components/admin/orders/CancelReasonDialog';
+import { logActivity } from '@/lib/activityLogger';
 import { useState } from 'react';
-import { Phone, MessageSquareText, Loader2, PhoneCall } from 'lucide-react';
+import { Phone, MessageSquareText, Loader2, PhoneCall, CheckCircle2, XCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,6 +21,26 @@ const OrderConfirmContact = ({ order }: Props) => {
   const { data: footer } = useFooterSettings();
   const { data: siteInfo } = useSiteInfo();
   const [sending, setSending] = useState(false);
+  const queryClient = useQueryClient();
+  const [askReason, setAskReason] = useState(false);
+  const decide = useMutation({
+    mutationFn: async ({ status, reason }: { status: 'confirmed' | 'cancelled'; reason?: string }) => {
+      const { error } = await supabase.from('orders').update({ status, ...(reason ? { cancel_reason: reason } : {}) }).eq('id', order.id);
+      if (error) throw error;
+      return status;
+    },
+    onSuccess: (status) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-order-stats'] });
+      toast({ title: status === 'confirmed' ? 'Order confirmed' : 'Order cancelled' });
+      logActivity({ action: 'status_change', entityType: 'order', entityId: order.id, details: { status } });
+      // The customer's confirmation message (and the Purchase event for ads), as from the orders list.
+      if (status === 'confirmed') {
+        supabase.functions.invoke('order-status-notification', { body: { order_id: order.id, new_status: status } }).catch(console.error);
+      }
+    },
+    onError: (e: Error) => toast({ title: 'Error', description: e.message, variant: 'destructive' }),
+  });
   const storeName = siteInfo?.name_en || 'Aziz Bazar';
   const storePhone = footer?.contact_phone || footer?.whatsapp_number || '';
   const waLink = whatsappConfirmLink(order, storeName);
@@ -54,6 +77,17 @@ const OrderConfirmContact = ({ order }: Props) => {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">This order is waiting for confirmation. Reach the customer, then confirm or cancel it.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button className="w-full" disabled={decide.isPending} onClick={() => decide.mutate({ status: 'confirmed' })}>
+            {decide.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+            Confirm order
+          </Button>
+          <Button variant="outline" className="w-full text-destructive hover:text-destructive" disabled={decide.isPending} onClick={() => setAskReason(true)}>
+            <XCircle className="mr-2 h-4 w-4" /> Cancel order
+          </Button>
+        </div>
+        <CancelReasonDialog open={askReason} busy={decide.isPending} onClose={() => setAskReason(false)}
+          onCancel={(reason) => { setAskReason(false); decide.mutate({ status: 'cancelled', reason }); }} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {waLink ? (
             <Button asChild variant="whatsapp" className="w-full">

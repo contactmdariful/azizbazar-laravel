@@ -24,6 +24,7 @@ import { getDeviceId } from '@/lib/deviceId';
 import { CheckCircle, Package, AlertTriangle, Loader2, Bug, X, Info, ShieldAlert, Phone } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import AdvancePaymentModal from '@/components/checkout/AdvancePaymentModal';
+import { sizeLabel } from '@/lib/sizeLabel';
 import OrderSuccessView from '@/components/checkout/OrderSuccessView';
 import { useProductDelivery } from '@/hooks/useProductDelivery';
 import { deliveryCost } from '@/lib/product-delivery';
@@ -1020,8 +1021,7 @@ const Checkout = () => {
                       </h3>
                       {item.size && (
                         <p className="text-xs text-muted-foreground">
-                          {/* Children's sizes are ages ("2-3"); other sizes are shown as they are. */}
-                          সাইজ: {item.size}{/^(1[0-6]|\d)(\s*-\s*(1[0-6]|\d))?$/.test(item.size.trim()) ? ' বছর' : ''}
+                          সাইজ: {sizeLabel(item.size, 'বছর')}
                         </p>
                       )}
                       <p className="text-xs text-muted-foreground">

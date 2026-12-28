@@ -1,6 +1,7 @@
 import { useAdminCourierRatings, courierRatingBadgeLabel } from '@/hooks/useAdminCourierRatings';
 import { courierPhoneKey } from '@/lib/courierRating';
 import OrderFinancePanel from '@/components/admin/finance/OrderFinancePanel';
+import { sizeLabel } from '@/lib/sizeLabel';
 import OrderConfirmContact from '@/components/admin/OrderConfirmContact';
 import OrderHoldControl from '@/components/admin/OrderHoldControl';
 import OrderAiReview from '@/components/admin/OrderAiReview';
@@ -265,26 +266,15 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
     refetchOrderItems();
   };
 
-  // Helper: find matching variant by product_id + size name + optional color
-  const findVariant = async (productId: string | null, sizeName: string, colorName?: string | null) => {
-    if (!productId) return null; // custom (off-catalog) item — no stock tracking
-    let query = supabase
-      .from('product_variants')
-      .select('id, stock, size:sizes(name), color:colors(name)')
-      .eq('product_id', productId);
-
-    const { data: variants } = await query;
-    if (!variants || variants.length === 0) return null;
-
-    // Match by size name and optionally color name
-    return (variants as any[]).find((v: any) => {
-      const sizeMatch = v.size?.name === sizeName;
-      if (colorName) return sizeMatch && v.color?.name === colorName;
-      return sizeMatch;
-    }) || null;
+  // The server changes the line, moves the stock and recalculates the bill in one step
+  // (the same functions as Quick edit), so the two can never disagree.
+  const changeItem = async (fn: string, args: Record<string, unknown>) => {
+    const { error } = await supabase.rpc(fn as never, { _order_id: order.id, ...args } as never);
+    if (error) throw error;
+    handleRefreshOrder();
   };
 
-  // Remove order item with stock restoration
+  // Remove order item (its stock goes back)
   const handleRemoveItem = async (item: OrderItemWithImage) => {
     if (!orderItems || orderItems.length <= 1) {
       toast({
@@ -296,133 +286,27 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
     }
 
     setRemovingItemId(item.id);
-
     try {
-      // 1. Restore stock in product_variants
-      const variant = await findVariant(item.product_id, item.size, (item as any).color);
-      if (variant) {
-        await supabase
-          .from('product_variants')
-          .update({ stock: variant.stock + item.quantity })
-          .eq('id', variant.id);
-      }
-
-      // 2. Delete the order item
-      const { error: deleteError } = await supabase
-        .from('order_items')
-        .delete()
-        .eq('id', item.id);
-
-      if (deleteError) throw deleteError;
-
-      // 3. Recalculate order totals
-      const remainingItems = orderItems.filter(i => i.id !== item.id);
-      const newSubtotal = remainingItems.reduce((sum, i) => sum + Number(i.total), 0);
-      const newTotal = newSubtotal + Number(order.shipping_cost) - Number(order.discount_amount || 0);
-
-      const { error: updateError } = await supabase
-        .from('orders')
-        .update({
-          subtotal: newSubtotal,
-          total: Math.max(0, newTotal),
-        })
-        .eq('id', order.id);
-
-      if (updateError) throw updateError;
-
-      toast({
-        title: 'Item removed',
-        description: 'Order item removed and stock restored.',
-      });
-
-      handleRefreshOrder();
+      await changeItem('admin_remove_order_item', { _item_id: item.id });
+      toast({ title: 'Item removed', description: 'Order item removed and stock restored.' });
     } catch (error) {
-      console.error('Error removing item:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to remove item. Please try again.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Could not remove the item', description: (error as Error).message, variant: 'destructive' });
     } finally {
       setRemovingItemId(null);
     }
   };
 
-  // Update item quantity with stock management
+  // Update item quantity (stock follows)
   const handleUpdateQuantity = async (item: OrderItemWithImage, newQuantity: number) => {
     if (newQuantity < 1) return;
     if (newQuantity === item.quantity) return;
 
     setUpdatingQuantityId(item.id);
-
     try {
-      const quantityDiff = newQuantity - item.quantity;
-      const variant = await findVariant(item.product_id, item.size, (item as any).color);
-
-      // Check stock availability if increasing quantity
-      if (quantityDiff > 0 && item.product_id) {
-        if (!variant || variant.stock < quantityDiff) {
-          toast({
-            title: 'Insufficient stock',
-            description: `Only ${variant?.stock || 0} items available in stock.`,
-            variant: 'destructive',
-          });
-          return;
-        }
-      }
-
-      // 1. Update stock in product_variants
-      if (variant) {
-        await supabase
-          .from('product_variants')
-          .update({ stock: Math.max(0, variant.stock - quantityDiff) })
-          .eq('id', variant.id);
-      }
-
-      // 2. Update order item
-      const newTotal = Number(item.product_price) * newQuantity;
-      const { error: itemError } = await supabase
-        .from('order_items')
-        .update({
-          quantity: newQuantity,
-          total: newTotal,
-        })
-        .eq('id', item.id);
-
-      if (itemError) throw itemError;
-
-      // 3. Recalculate order totals
-      const updatedItems = orderItems?.map(i => 
-        i.id === item.id 
-          ? { ...i, quantity: newQuantity, total: newTotal }
-          : i
-      ) || [];
-      const newSubtotal = updatedItems.reduce((sum, i) => sum + Number(i.total), 0);
-      const newOrderTotal = newSubtotal + Number(order.shipping_cost) - Number(order.discount_amount || 0);
-
-      const { error: orderError } = await supabase
-        .from('orders')
-        .update({
-          subtotal: newSubtotal,
-          total: Math.max(0, newOrderTotal),
-        })
-        .eq('id', order.id);
-
-      if (orderError) throw orderError;
-
-      toast({
-        title: 'Quantity updated',
-        description: `Changed from ${item.quantity} to ${newQuantity}.`,
-      });
-
-      handleRefreshOrder();
+      await changeItem('admin_update_order_item_quantity', { _item_key: item.id, _quantity: newQuantity });
+      toast({ title: 'Quantity updated', description: `Changed from ${item.quantity} to ${newQuantity}.` });
     } catch (error) {
-      console.error('Error updating quantity:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to update quantity. Please try again.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Could not change the quantity', description: (error as Error).message, variant: 'destructive' });
     } finally {
       setUpdatingQuantityId(null);
     }
@@ -1187,9 +1071,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{item.product_name}</div>
-                    <div className="text-sm text-muted-foreground">
-                      Size: {item.size} years
-                    </div>
+                    {item.size && <div className="text-sm text-muted-foreground">Size: {sizeLabel(item.size)}</div>}
                   </div>
                   {/* Quantity Controls */}
                   {['pending', 'confirmed'].includes(order.status) ? (
