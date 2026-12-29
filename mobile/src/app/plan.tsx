@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
+import { usePay } from '@/ui/PayScreen';
 import { useQuery } from '@tanstack/react-query';
 import { fn, rpc, SITE } from '@/lib/api';
 import { useAction } from '@/lib/useAction';
@@ -27,6 +27,7 @@ export default function PlanScreen() {
   const plans = useQuery({ queryKey: ['plans'], queryFn: async () => (await call<{ plans: Plan[] }>('manage-subscriptions', { action: 'plans' })).plans || [] });
   const mine = useQuery({ queryKey: ['subscription'], queryFn: () => call<{ subscription: Sub; plan: Plan | null; grace_days: number }>('manage-subscriptions', { action: 'my_subscription' }) });
   const money = useQuery({ queryKey: ['money'], queryFn: () => rpc<WalletMoney>('reseller_money_summary') });
+  const openPayment = usePay();
   const history = useQuery({ queryKey: ['plan-history'], queryFn: () => rpc<Hist[]>('reseller_plan_history') });
   const refresh = async () => { await Promise.all([plans.refetch(), mine.refetch(), money.refetch(), history.refetch()]); };
   if (!plans.data || !mine.data) return <Screen title="Plan & billing" back onRefresh={refresh}>{plans.error || mine.error ? <Failed error={plans.error || mine.error} retry={refresh} /> : <Loading />}</Screen>;
@@ -53,7 +54,7 @@ export default function PlanScreen() {
     const back = `${SITE}/reseller?section=subscription`;
     const d = await call<{ payment_url: string; invoice_id?: string }>('uddoktapay', { action: 'subscription_checkout_create', plan_id: pay.id, redirect_url: back, cancel_url: back });
     setPay(null);
-    await WebBrowser.openBrowserAsync(d.payment_url);
+    await openPayment(d.payment_url, back);
     if (d.invoice_id) {
       const v = await fn<{ success: boolean; message?: string }>('uddoktapay', { action: 'verify', invoice_id: d.invoice_id });
       toast(v.success ? 'Payment received — your plan is active' : v.message || 'Payment not confirmed yet', !v.success);

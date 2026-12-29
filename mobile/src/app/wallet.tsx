@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { usePay } from '@/ui/PayScreen';
 import { useQuery } from '@tanstack/react-query';
 import { db, fn, rpc, SITE } from '@/lib/api';
 import { useReseller } from '@/lib/data';
@@ -42,12 +42,13 @@ export default function Wallet() {
   const account = wd.account || list[0]?.id;
   const hasPending = (withdrawals.data ?? []).some((w) => w.status === 'pending');
 
+  const openPayment = usePay();
   const topup = () => run('topup', async () => {
     const back = `${SITE}/reseller?section=wallet`;
     const d = await fn<{ success: boolean; message?: string; payment_url: string; invoice_id?: string }>('uddoktapay', { action: 'reseller_topup_create', amount: top, redirect_url: back, cancel_url: back });
     if (!d.success) throw new Error(d.message || 'Could not start the payment');
     setSheet('');
-    await WebBrowser.openBrowserAsync(d.payment_url);
+    await openPayment(d.payment_url, back);
     // Back from the payment page: ask the gateway. The server also gets its own notice, so this only shows the result sooner.
     if (d.invoice_id) {
       const v = await fn<{ success: boolean; message?: string; amount?: number }>('uddoktapay', { action: 'verify', invoice_id: d.invoice_id });

@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { Gate } from '@/auth/Gate';
 import { CartProvider } from '@/lib/cart';
 import { UiProvider } from '@/ui';
+import { PayProvider } from '@/ui/PayScreen';
 import { UpdateNotice } from '@/ui/UpdateNotice';
 import { C } from '@/ui/theme';
 
@@ -23,7 +24,9 @@ export default function RootLayout() {
         <AuthProvider>
           <CartProvider>
             <UiProvider>
-              <App />
+              <PayProvider>
+                <App />
+              </PayProvider>
             </UiProvider>
           </CartProvider>
         </AuthProvider>
