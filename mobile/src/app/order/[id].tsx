@@ -85,7 +85,7 @@ export default function OrderScreen() {
         {o.money.packaging > 0 && <Line label="Packaging" value={tk(-o.money.packaging)} />}
         {(o.money.customer_paid ?? 0) > 0 && <><Line label="Customer paid you" value={tk(o.money.customer_paid)} /><Line label="Courier collects" value={tk(o.money.courier_collects)} strong /></>}
         <Line label="Your profit" value={o.status === 'cancelled' ? '—' : tk(o.money.profit)} strong color={reversed ? C.red : C.green} />
-        <T size={12} color={C.faint}>{o.status === 'cancelled' ? 'Order cancelled' : reversed ? 'Reversed — order returned' : o.money.profit_state === 'credited' ? 'Added to withdrawable' : 'Pending until delivered'}</T>
+        <T size={12} color={C.faint}>{o.status === 'cancelled' ? 'Order cancelled' : reversed ? 'Reversed — order returned' : o.money.profit_state === 'credited' ? 'Added to withdrawable' : o.money.profit_state === 'none' ? 'You collect this money yourself' : 'Pending until delivered'}</T>
         {o.money.held > 0 && <Line label="Held from prepaid" value={tk(o.money.held)} />}
       </Card>
 

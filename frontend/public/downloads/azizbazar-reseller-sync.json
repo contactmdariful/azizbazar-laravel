@@ -1,14 +1,21 @@
 {
   "name": "Aziz Bazar Reseller Sync",
   "slug": "azizbazar-reseller-sync",
-  "version": "1.3.1",
-  "download_url": "https://azizbazar.com/downloads/azizbazar-reseller-sync.zip?v=1.3.1",
+  "version": "1.4.0",
+  "download_url": "https://azizbazar.com/downloads/azizbazar-reseller-sync.zip?v=1.4.0",
   "homepage": "https://azizbazar.com/developers#wordpress",
   "requires": "6.0",
   "requires_php": "7.4",
   "tested": "6.7",
   "description": "<p>For Aziz Bazar resellers with a Premium plan.</p>",
   "changelog": [
+    {
+      "version": "1.4.0",
+      "changes": [
+        "Orders accepted by Aziz Bazar now get the order status \"Sent to Aziz Bazar\".",
+        "Already booked the parcel with your own courier? Enter the courier, parcel ID and tracking code in the review window. Product cost + packaging is taken from your balance, with no delivery charge."
+      ]
+    },
     {
       "version": "1.3.1",
       "changes": [
@@ -51,5 +58,5 @@
       ]
     }
   ],
-  "changelog_html": "<h4>1.3.1</h4><ul><li>Review window: &quot;change link&quot; on products you linked yourself, so a different size / colour can be chosen right from the order.</li><li>Choosing an Aziz Bazar product without sizes / colours clears an older size choice.</li><li>Linking products needs the &quot;edit products&quot; permission.</li></ul><h4>1.3.0</h4><ul><li>One click from the Orders list: &quot;Send&quot; in the Aziz Bazar column, bulk &quot;Send to Aziz Bazar&quot; (sent one by one in the background), and an &quot;Aziz Bazar: not sent / sent / problem&quot; filter.</li><li>Review window before sending: products with photos, customer delivery record (couriers + Aziz Bazar), editable name / mobile / address / delivery area, what the courier collects, profit, prepaid hold and balance, every problem with its fix (e.g. Top up).</li><li>Courier collects what your website charged by default; online and advance payments are taken off so customers never pay twice.</li><li>Link products you created yourself to an Aziz Bazar product once, right from the order.</li><li>Warns when an order is changed after sending (send the team a note), and &quot;Send again&quot; after Aziz Bazar cancels.</li><li>Orders are referenced as yoursite#order-number, so several websites never mix up their orders.</li><li>Optional: show the tracking number to your customer.</li><li>Automatic updates from Aziz Bazar.</li></ul><h4>1.2.0</h4><ul><li>Cancelling a sent order in WooCommerce cancels it at Aziz Bazar too (or sends a cancellation request if already confirmed).</li><li>Works next to other websites of the same reseller: the plugin creates and changes only its own webhook, and removes it when deactivated.</li><li>Use a named API key per website (Aziz Bazar panel → API &amp; integrations).</li></ul><h4>1.1.0</h4><ul><li>Instant product webhooks (stock, price, new, removed), automatic import of new products, live stock check at checkout, prices never left below the Aziz Bazar minimum, auto-drafted products re-published when offered again.</li></ul><h4>1.0.0</h4><ul><li>First release: import, sync, order sending, webhook status updates.</li></ul>"
+  "changelog_html": "<h4>1.4.0</h4><ul><li>Orders accepted by Aziz Bazar now get the order status &quot;Sent to Aziz Bazar&quot;.</li><li>Already booked the parcel with your own courier? Enter the courier, parcel ID and tracking code in the review window. Product cost + packaging is taken from your balance, with no delivery charge.</li></ul><h4>1.3.1</h4><ul><li>Review window: &quot;change link&quot; on products you linked yourself, so a different size / colour can be chosen right from the order.</li><li>Choosing an Aziz Bazar product without sizes / colours clears an older size choice.</li><li>Linking products needs the &quot;edit products&quot; permission.</li></ul><h4>1.3.0</h4><ul><li>One click from the Orders list: &quot;Send&quot; in the Aziz Bazar column, bulk &quot;Send to Aziz Bazar&quot; (sent one by one in the background), and an &quot;Aziz Bazar: not sent / sent / problem&quot; filter.</li><li>Review window before sending: products with photos, customer delivery record (couriers + Aziz Bazar), editable name / mobile / address / delivery area, what the courier collects, profit, prepaid hold and balance, every problem with its fix (e.g. Top up).</li><li>Courier collects what your website charged by default; online and advance payments are taken off so customers never pay twice.</li><li>Link products you created yourself to an Aziz Bazar product once, right from the order.</li><li>Warns when an order is changed after sending (send the team a note), and &quot;Send again&quot; after Aziz Bazar cancels.</li><li>Orders are referenced as yoursite#order-number, so several websites never mix up their orders.</li><li>Optional: show the tracking number to your customer.</li><li>Automatic updates from Aziz Bazar.</li></ul><h4>1.2.0</h4><ul><li>Cancelling a sent order in WooCommerce cancels it at Aziz Bazar too (or sends a cancellation request if already confirmed).</li><li>Works next to other websites of the same reseller: the plugin creates and changes only its own webhook, and removes it when deactivated.</li><li>Use a named API key per website (Aziz Bazar panel → API &amp; integrations).</li></ul><h4>1.1.0</h4><ul><li>Instant product webhooks (stock, price, new, removed), automatic import of new products, live stock check at checkout, prices never left below the Aziz Bazar minimum, auto-drafted products re-published when offered again.</li></ul><h4>1.0.0</h4><ul><li>First release: import, sync, order sending, webhook status updates.</li></ul>"
 }

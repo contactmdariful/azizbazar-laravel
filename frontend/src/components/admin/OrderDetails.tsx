@@ -783,7 +783,15 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {order.consignment_id ? (
+          {(order as any).courier_self_booked ? (
+            <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm dark:bg-amber-950/20">
+              <p className="font-semibold text-amber-800 dark:text-amber-400">Booked by the reseller — do not book a courier</p>
+              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Courier</span><span className="capitalize">{(order as any).external_courier}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Parcel ID</span><span className="font-mono">{order.consignment_id}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Tracking code</span><span className="font-mono">{order.tracking_code}</span></div>
+              <p className="text-xs text-muted-foreground">Confirm the order, pack it, print the label and hand it to that courier. Returns go to the reseller.</p>
+            </div>
+          ) : order.consignment_id ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Courier</span>
@@ -1223,7 +1231,7 @@ const OrderDetails = ({ order, onClose, autoOpenPrint }: OrderDetailsProps) => {
               <>
                 <span className="text-muted-foreground">Shipping</span>
                 <span className="text-right"><Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">White-label — reseller's own courier</Badge></span>
-                <span className="text-muted-foreground">Product cost prepaid</span><span className="text-right">৳{Number((order as any).reseller_product_prepaid).toFixed(0)}</span>
+                <span className="text-muted-foreground">Product + packaging prepaid</span><span className="text-right">৳{Number((order as any).reseller_product_prepaid).toFixed(0)}</span>
               </>
             ) : (
               <>

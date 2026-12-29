@@ -222,8 +222,8 @@ final class OrderRpc
             if (! in_array($o['status'], ['confirmed', 'shipped'], true) || $o['fulfillment_status'] !== 'label_created' || (($o['tracking_code'] ?? '') === '' && ($o['consignment_id'] ?? '') === '')) { self::fail('Book the parcel before confirming physical handover'); }
             if ($o['return_status'] !== 'none') { self::fail('Returning parcels cannot be handed for delivery'); }
             $cid = ($data['courier_id'] ?? '') !== '' ? $data['courier_id'] : null;
-            if ($o['courier_id'] === null && $cid === null) { self::fail('Select the courier who collected the parcel'); }
-            $upd(['status' => 'shipped', 'courier_id' => $o['courier_id'] ?? $cid, 'pickup_status' => 'picked_up', 'picked_up_at' => $now, 'pickup_source' => 'staff', 'pickup_requested_at' => $o['pickup_requested_at'] ?? $now]);
+            if ($o['courier_id'] === null && $cid === null && empty($o['courier_self_booked'])) { self::fail('Select the courier who collected the parcel'); }
+            $upd(['status' => 'shipped', 'courier_id' => empty($o['courier_self_booked']) ? ($o['courier_id'] ?? $cid) : null, 'pickup_status' => 'picked_up', 'picked_up_at' => $now, 'pickup_source' => 'staff', 'pickup_requested_at' => $o['pickup_requested_at'] ?? $now]);
         } else {
             self::fail("Unknown action $act");
         }
@@ -495,7 +495,8 @@ final class OrderRpc
             if (! $o || $o['is_deleted'] || ! in_array($o['status'], ['confirmed', 'shipped'], true) || $o['pickup_status'] === 'picked_up' || $o['return_status'] !== 'none' || $o['fulfillment_status'] !== 'label_created'
                 || (($o['tracking_code'] ?? '') === '' && ($o['consignment_id'] ?? '') === '')) { self::fail('Parcel is no longer eligible for handover'); }
             $cid = $o['courier_id'] ?? $b->courier_id;
-            if ($cid === null || ($o['courier_id'] !== null && $b->courier_id !== null && $o['courier_id'] !== $b->courier_id)) { self::fail('Parcel courier does not match the batch'); }
+            if (! empty($o['courier_self_booked'])) { $cid = null; }
+            elseif ($cid === null || ($o['courier_id'] !== null && $b->courier_id !== null && $o['courier_id'] !== $b->courier_id)) { self::fail('Parcel courier does not match the batch'); }
             Ctx::set('app.event_note', 'Physical handover in ' . $b->batch_number);
             Writer::update('orders', ['id' => $oid], ['status' => 'shipped', 'courier_id' => $cid, 'pickup_status' => 'picked_up', 'picked_up_at' => Dt::now(), 'pickup_source' => 'staff', 'pickup_requested_at' => $o['pickup_requested_at'] ?? Dt::now()]);
             DB::table('pickup_batch_items')->where('id', $i->id)->update(['handed_over' => 1, 'handed_over_at' => Dt::now()]);

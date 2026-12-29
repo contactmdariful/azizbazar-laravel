@@ -63,7 +63,7 @@ const ResellerRules = () => {
     { id: 'r6', title: 'Plans & own courier', items: [
       'Premium unlocks landing pages, your own courier and API access.',
       <>If a Premium payment is missed, you keep Premium for <V>{r.grace_days} days</V>; then landing pages go offline and new orders ship by Aziz Bazar courier. Nothing is deleted.</>,
-      'With your own courier, each order holds the full product cost; after pickup the product is yours and returns come back to you.'] },
+      'With your own courier, each order holds the product cost + packaging (no delivery charge); after we hand the parcel over, the product is yours and returns come back to you.'] },
     { id: 'r7', title: 'Not allowed', items: [
       'Fake or test orders, or orders to your own number to earn profit.',
       'False claims about products, prices or warranty.',

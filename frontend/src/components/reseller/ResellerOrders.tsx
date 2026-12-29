@@ -60,6 +60,7 @@ function rangeOf(f: DateFilterValue): { from?: string; to?: string } {
 const profitText = (o: ROrder) => {
   const s = o.money.profit_state;
   if (o.status === 'cancelled') return { text: '—', note: 'Order cancelled', cls: 'text-slate-500' };
+  if (s === 'none') return { text: tk(o.money.profit), note: 'You collect this money yourself', cls: 'text-emerald-700' };
   if (o.status === 'returned' || s === 'void') return { text: tk(o.money.profit), note: 'Reversed — order returned', cls: 'text-red-700 line-through' };
   if (s === 'credited') return { text: tk(o.money.profit), note: 'Added to withdrawable', cls: 'text-emerald-700' };
   return { text: tk(o.money.profit), note: 'Pending until delivered', cls: 'text-emerald-700' };

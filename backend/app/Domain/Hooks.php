@@ -100,7 +100,8 @@ final class Hooks
         // trg_reseller_order_wallet_ins
         if (! empty($n['reseller_id'])) {
             $status = $n['status'] ?? 'pending';
-            if (! in_array($status, ['cancelled', 'returned'], true)) {
+            // Own courier: the reseller collects the customer's money, so there is no profit to pay out.
+            if (! in_array($status, ['cancelled', 'returned'], true) && ($n['courier_source'] ?? null) !== 'reseller') {
                 self::adjustReseller($n['reseller_id'], ['pending_balance' => (float) ($n['reseller_profit'] ?? 0)], log: self::orderLog('order_pending', $n));
                 $n['reseller_profit_state'] = 'pending';
             }
@@ -111,6 +112,7 @@ final class Hooks
     private static function ordersBeforeUpdate(array $o, array &$n): void
     {
         self::lifecycleGuard($o, $n);
+        self::selfBookedLifecycle($o, $n);
         // orders_clear_hold
         if (($n['status'] ?? null) !== 'pending' && ! empty($n['is_on_hold'])) {
             $n['is_on_hold'] = 0; $n['hold_reason'] = null; $n['held_at'] = null; $n['held_by_name'] = null;
@@ -121,6 +123,26 @@ final class Hooks
         self::resellerProductPrepaidRefund($o, $n);
         self::resellerAdvancePrepaidRefund($o, $n);
         self::validateLifecycle($n);
+    }
+
+    /**
+     * A parcel the reseller booked with their own courier: once staff confirm it, it waits for handover (no booking
+     * by us), and a cancel or return never expects goods back here — the courier returns them to the reseller.
+     */
+    private static function selfBookedLifecycle(array $o, array &$n): void
+    {
+        if (empty($n['courier_self_booked'])) {
+            return;
+        }
+        if ($n['status'] === 'confirmed' && $o['status'] === 'pending' && ($n['fulfillment_status'] ?? 'none') === 'none') {
+            $n['fulfillment_status'] = 'label_created';
+            $n['label_created_at'] = $n['label_created_at'] ?? Ctx::now();
+            $n['pickup_status'] = 'requested';
+            $n['pickup_requested_at'] = $n['pickup_requested_at'] ?? Ctx::now();
+        }
+        if (in_array($n['status'], ['cancelled', 'returned'], true) && ($n['return_status'] ?? 'none') === 'expected') {
+            $n['return_status'] = 'none';
+        }
     }
 
     private static function lifecycleGuard(array $o, array &$n): void
@@ -171,6 +193,18 @@ final class Hooks
         $p = (float) ($n['reseller_profit'] ?? 0);
         $st = $n['status'];
         $old = $o['reseller_profit_state'] ?? null;
+        if (($n['courier_source'] ?? null) === 'reseller' && $old !== 'credited') {
+            // Orders placed before this rule may still hold a pending amount: release it without paying it.
+            if ($old === 'pending') {
+                if (in_array($st, ['delivered', 'cancelled', 'returned'], true)) {
+                    self::adjustReseller($n['reseller_id'], ['pending_balance' => -(float) ($o['reseller_profit'] ?? 0)], floorPending: true, log: self::orderLog('order_void', $n) + ['note' => 'Own courier: you collected this money yourself']);
+                    $n['reseller_profit_state'] = 'none';
+                } elseif ($p !== (float) ($o['reseller_profit'] ?? 0)) {
+                    self::adjustReseller($n['reseller_id'], ['pending_balance' => $p - (float) ($o['reseller_profit'] ?? 0)], floorPending: true, log: self::orderLog('order_change', $n));
+                }
+            }
+            return;
+        }
         if ($st === 'delivered' && $old === 'pending') {
             self::adjustReseller($n['reseller_id'], ['pending_balance' => -$p, 'wallet_balance' => $p], floorPending: true, log: self::orderLog('order_credit', $n));
             $n['reseller_profit_state'] = 'credited';
@@ -234,7 +268,9 @@ final class Hooks
             return;
         }
         $st = $n['status'];
-        $wasDispatched = in_array($o['pickup_status'] ?? 'none', ['requested', 'picked_up'], true);
+        // Self-booked parcels stay refundable until we actually hand them over.
+        $wasDispatched = empty($o['courier_self_booked']) ? in_array($o['pickup_status'] ?? 'none', ['requested', 'picked_up'], true)
+            : (($o['pickup_status'] ?? 'none') === 'picked_up' || in_array($o['status'], ['shipped', 'delivered', 'returned'], true));
         if (in_array($st, ['cancelled', 'returned'], true) && ! $wasDispatched) {
             self::adjustReseller($n['reseller_id'], ['prepaid_balance' => $amount], log: self::orderLog('prepaid_refund', $n));
             $n['reseller_product_prepaid_refunded_at'] = Ctx::now();

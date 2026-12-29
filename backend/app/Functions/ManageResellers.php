@@ -188,7 +188,7 @@ final class ManageResellers
      * profit, what would be reserved from prepaid, and whether it would be accepted right now.
      * @param list<array{product_id:string, variant_id:?string, quantity:int}> $items (already validated)
      */
-    public static function quote(object $reseller, string $zone, array $items, float $sale, float $paid = 0.0): array
+    public static function quote(object $reseller, string $zone, array $items, float $sale, float $paid = 0.0, bool $selfBooked = false): array
     {
         $ids = array_values(array_unique(array_column($items, 'product_id')));
         $prods = DB::table('products')->whereIn('id', $ids)->get()->keyBy('id');
@@ -207,15 +207,16 @@ final class ManageResellers
             }
         }
         $shipping = (float) ($rates[$zone] ?? ($zone === 'inside_dhaka' ? 60 : 120));
+        if ($selfBooked) { $shipping = 0.0; } // their own courier: no Aziz Bazar delivery charge
         $profit = $sale - $base - $packaging;
-        if ($profit < 0) { $problems[] = ['code' => 'price_too_low', 'message' => 'Selling price must be at least ৳' . ($base + $packaging)]; }
-        $own = (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
+        if ($profit < 0 && ! $selfBooked) { $problems[] = ['code' => 'price_too_low', 'message' => 'Selling price must be at least ৳' . ($base + $packaging)]; }
+        $own = $selfBooked || (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
             && DB::table('reseller_couriers')->where('reseller_id', $reseller->id)->where('is_active', true)->exists();
         $split = self::advanceSplit($profit, $paid, $own);
-        $reserve = ($own ? $base : $shipping + $packaging) + $split['advance_reserve'];
+        $reserve = ($own ? $base + $packaging : $shipping + $packaging) + $split['advance_reserve'];
         if ($paid > $sale + $shipping + 0.000001) { $problems[] = ['code' => 'paid_too_much', 'message' => 'The customer cannot have paid more than the order total of ৳' . ($sale + $shipping) . '.']; }
         $creditUsed = (float) ($reseller->credit_used ?? 0);
-        $creditFree = max(0, (float) ($reseller->credit_limit ?? 0) - $creditUsed);
+        $creditFree = $selfBooked ? 0 : max(0, (float) ($reseller->credit_limit ?? 0) - $creditUsed); // self-booked parcels need real balance
         if ($creditUsed > 0 && $reseller->credit_due_at && strtotime($reseller->credit_due_at) < time()) {
             $problems[] = ['code' => 'credit_overdue', 'message' => 'Your credit of ৳' . number_format($creditUsed, 2) . ' is overdue.'];
         } elseif ($reserve > (float) $reseller->prepaid_balance + $creditFree + 0.000001) {
@@ -238,6 +239,8 @@ final class ManageResellers
         $source = $extra['source'] ?? ($landingPageId ? 'landing' : ($externalId !== null ? 'api' : ($reseller ? 'panel' : null)));
         $sourceSite = $extra['source_site'] ?? null;
         $externalNumber = $extra['external_number'] ?? null;
+        // The reseller already booked this parcel with their own courier: ['provider', 'consignment_id', 'tracking_code'].
+        $self = $reseller ? ($extra['self_courier'] ?? null) : null;
         $ids = array_values(array_unique(array_map(fn ($i) => (string) ($i['product_id'] ?? ''), $items)));
         $prods = DB::table('products')->whereIn('id', $ids)->get()->keyBy('id');
         $rprices = DB::table('product_reseller_prices')->whereIn('product_id', $ids)->pluck('reseller_price', 'product_id');
@@ -263,22 +266,23 @@ final class ManageResellers
             $lines[] = compact('p', 'qty', 'rp', 'size', 'color', 'variant');
         }
         $shipping = (float) ($rates[$zone] ?? ($zone === 'inside_dhaka' ? 60 : 120));
+        if ($self) { $shipping = 0.0; }
         $profit = $reseller ? ($sale - $base - $packaging) : null;
-        if ($reseller && $profit < 0) { return FunctionContext::fail('Selling price must be at least ৳' . ($base + $packaging)); }
+        if ($reseller && ! $self && $profit < 0) { return FunctionContext::fail('Selling price must be at least ৳' . ($base + $packaging)); }
         $phone = '880' . substr($raw, 1);
         // Phase 8 (white-label courier): a premium reseller who has turned on "ship under your own
         // courier" prepays the FULL product cost upfront instead of the delivery charge — their own
         // courier handles collection and returns, so Aziz Bazar never fronts or collects that money.
         // Re-check premium here (not just the toggle) so a lapsed subscription quietly falls back to
         // the normal Aziz Bazar courier path rather than blocking order creation.
-        $useOwnCourier = $reseller && (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
+        $useOwnCourier = $self || $reseller && (bool) $reseller->use_own_courier && ManageSubscriptions::isPremiumActive($reseller->id)
             && DB::table('reseller_couriers')->where('reseller_id', $reseller->id)->where('is_active', true)->exists();
         if ($paid > $sale + $shipping + 0.000001) { return FunctionContext::fail('The customer cannot have paid more than the order total of ৳' . ($sale + $shipping)); }
         $split = $reseller ? self::advanceSplit((float) $profit, $paid, $useOwnCourier) : ['profit_paid' => $profit, 'advance_reserve' => 0.0];
         $advanceReserve = $split['advance_reserve'];
-        $toReserve = $reseller ? ($useOwnCourier ? $base : ($shipping + $packaging)) + $advanceReserve : 0.0;
+        $toReserve = $reseller ? ($useOwnCourier ? $base + $packaging : $shipping + $packaging) + $advanceReserve : 0.0;
         try {
-            return DB::transaction(function () use ($reseller, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $notes, $toReserve, $useOwnCourier, $landingPageId, $externalId, $paid, $split, $advanceReserve, $source, $sourceSite, $externalNumber) {
+            return DB::transaction(function () use ($reseller, $name, $addr, $phone, $zone, $shipping, $sale, $base, $packaging, $profit, $lines, $notes, $toReserve, $useOwnCourier, $landingPageId, $externalId, $paid, $split, $advanceReserve, $source, $sourceSite, $externalNumber, $self) {
                 $me = null;
                 if ($reseller) {
                     $me = DB::table('resellers')->where('id', $reseller->id)->lockForUpdate()->first();
@@ -287,11 +291,19 @@ final class ManageResellers
                         throw new DomainException('Your credit of ৳' . number_format($creditUsed, 2) . ' is overdue. Top up or move profit to prepaid to repay it, then place the order.');
                     }
                     $short = round(max(0, $toReserve - (float) $me->prepaid_balance), 6);
+                    if ($self) {
+                        // One parcel, one order: the same courier id cannot be sent twice.
+                        if (DB::table('orders')->where('courier_self_booked', true)->where('external_courier', $self['provider'])->where('consignment_id', $self['consignment_id'])
+                            ->where('status', '<>', 'cancelled')->where('is_deleted', 0)->exists()) {
+                            throw new DomainException("Parcel id {$self['consignment_id']} is already used by another order.");
+                        }
+                        if ($short > 0) { throw new DomainException('Insufficient prepaid balance for product cost and packaging. Please top up your wallet with at least ৳' . number_format($short, 2) . '. Credit cannot be used for parcels you booked yourself.'); }
+                    }
                     if ($short > 0 && $short > max(0, (float) ($me->credit_limit ?? 0) - $creditUsed) + 0.000001) {
-                        $what = $useOwnCourier ? 'product cost' : 'delivery charge';
+                        $what = $useOwnCourier ? 'product cost and packaging' : 'delivery charge';
                         throw new DomainException("Insufficient prepaid balance for $what. Please top up your wallet with at least ৳" . number_format($toReserve, 2) . '.');
                     }
-                    if ($toReserve - $short > 0) \App\Domain\Hooks::adjustReseller($me->id, ['prepaid_balance' => -($toReserve - $short)], log: ['type' => 'prepaid_reserve', 'note' => $useOwnCourier ? 'Product cost reserved for a new order' : 'Delivery charge reserved for a new order']);
+                    if ($toReserve - $short > 0) \App\Domain\Hooks::adjustReseller($me->id, ['prepaid_balance' => -($toReserve - $short)], log: ['type' => 'prepaid_reserve', 'note' => $useOwnCourier ? 'Product cost and packaging reserved for a new order' : 'Delivery charge reserved for a new order']);
                 }
                 // Overselling fix: the quantity check in the pre-transaction loop above is only a fast,
                 // non-authoritative pre-check (nice error message without opening a transaction for an
@@ -339,6 +351,10 @@ final class ManageResellers
                             . ($paid > 0 ? ' · customer already paid the reseller ৳' . number_format($paid, 2) . ', courier collects ৳' . number_format(max(0, $sale + $shipping - $paid), 2) : ''),
                         'reseller_external_id' => $externalId, 'order_source' => $source, 'source_site' => $sourceSite, 'external_number' => $externalNumber]
                     : ['courier_source' => 'aziz_bazar', 'admin_notes' => $landingPageId ? 'Landing page order' : null, 'order_source' => $landingPageId ? 'landing' : null];
+                if ($self) {
+                    $row = ['courier_self_booked' => true, 'external_courier' => $self['provider'], 'consignment_id' => $self['consignment_id'], 'tracking_code' => $self['tracking_code']] + $row;
+                    $row['admin_notes'] .= ' · SELF-BOOKED ' . $self['provider'] . ' parcel ' . $self['consignment_id'] . ': pack and hand over, do not book a courier';
+                }
                 $o = Writer::insert('orders', $row);
                 if ($reseller && ! empty($short)) { \App\Services\ResellerCredit::use($me->id, $short, $o['id'], $num); }
                 foreach ($lines as $l) {

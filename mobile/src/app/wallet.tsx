@@ -64,7 +64,7 @@ export default function Wallet() {
       <Card>
         <T size={13} weight="700" color={C.blue}>Prepaid · for new orders</T>
         <T size={30} weight="800">{tk(m.prepaid)}</T>
-        <T size={12} color={C.muted}>Each order holds delivery + packaging ({tk(m.delivery_inside + m.packaging)} Dhaka / {tk(m.delivery_outside + m.packaging)} outside){m.own_courier ? ', or the full product cost with your own courier' : ''}. Covers about {m.orders_covered} more orders.</T>
+        <T size={12} color={C.muted}>Each order holds delivery + packaging ({tk(m.delivery_inside + m.packaging)} Dhaka / {tk(m.delivery_outside + m.packaging)} outside){m.own_courier ? ', or the product cost + packaging with your own courier' : ''}. Covers about {m.orders_covered} more orders.</T>
         <Row><Button style={{ flex: 1 }} icon="arrow-down-circle-outline" title="Top up" onPress={() => setSheet('topup')} /><Button style={{ flex: 1 }} kind="outline" icon="notifications-outline" title="Low alert" onPress={() => { setAlertAmt(String(m.low_balance_alert ?? 300)); setSheet('alert'); }} /></Row>
       </Card>
       <Row gap={12} style={{ alignItems: 'stretch' }}>

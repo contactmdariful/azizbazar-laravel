@@ -285,7 +285,13 @@ final class ResellerSelfRpc
             ['delivered', 'Delivered', 'green'], ['delivery_pending', 'Courier could not deliver yet — will try again', 'amber'], ['in_transit', 'With the courier — on the way', 'violet'],
             ['pickup_pending', 'Packed — waiting for courier pickup', 'blue'], ['ready_to_ship', 'Confirmed — being packed', 'blue'], ['on_hold', 'On hold', 'rose'],
             ['pending_confirmation', 'Aziz Bazar will call to confirm', 'orange']] as [$b, $text, $tone]) {
-            if (self::orderBucket($o, $b)) { return ['bucket' => $b, 'text' => $text, 'tone' => $tone]; }
+            if (self::orderBucket($o, $b)) {
+                if (! empty($o['courier_self_booked'])) {
+                    $text = ['pending_confirmation' => 'Aziz Bazar will confirm and pack it', 'pickup_pending' => 'Packed — waiting to be handed to your courier',
+                        'in_transit' => 'Handed to your courier', 'returned' => 'Returned to you by your courier'][$b] ?? $text;
+                }
+                return ['bucket' => $b, 'text' => $text, 'tone' => $tone];
+            }
         }
         return match ($o['status']) {
             'confirmed', 'packaging' => ['bucket' => 'all', 'text' => 'Confirmed — being prepared', 'tone' => 'blue'],
@@ -375,7 +381,7 @@ final class ResellerSelfRpc
                     'profit_state' => $o['reseller_profit_state'] ?? null,
                     'held' => self::n((float) ($o['reseller_delivery_prepaid'] ?? 0) + (float) ($o['reseller_product_prepaid'] ?? 0) + (float) ($o['reseller_advance_prepaid'] ?? 0))],
                 'next' => self::nextStep($o),
-                'courier' => ['name' => $o['courier_source'] === 'reseller' ? ucfirst((string) ($rcouriers[$o['reseller_courier_id'] ?? ''] ?? 'Own courier')) . ' (your account)' : ($couriers[$o['courier_id'] ?? ''] ?? null),
+                'courier' => ['self_booked' => ! empty($o['courier_self_booked']), 'name' => ! empty($o['courier_self_booked']) ? ucfirst((string) $o['external_courier']) . ' (booked by you)' : ($o['courier_source'] === 'reseller' ? ucfirst((string) ($rcouriers[$o['reseller_courier_id'] ?? ''] ?? 'Own courier')) . ' (your account)' : ($couriers[$o['courier_id'] ?? ''] ?? null)),
                     'consignment_id' => $o['consignment_id'], 'tracking_code' => $o['tracking_code'], 'status' => $o['courier_status'] ?? null,
                     'updated_at' => $o['courier_status_at'] ?? $o['courier_last_sync_at'] ?? null, 'rider_note' => $rider->note ?? null],
                 'return_reason' => DB::table('order_returns')->where('order_id', $o['id'])->value('reason'),

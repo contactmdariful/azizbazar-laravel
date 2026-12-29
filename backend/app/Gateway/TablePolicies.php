@@ -276,11 +276,11 @@ final class TablePolicies
     public static function plainShopOrder(array $r): bool
     {
         foreach (['reseller_id', 'reseller_profit', 'reseller_profit_state', 'reseller_base_amount', 'reseller_sale_amount', 'reseller_packaging_cost',
-            'reseller_external_id', 'reseller_customer_paid', 'reseller_advance_prepaid', 'reseller_advance_refunded_at', 'courier_source',
+            'reseller_external_id', 'reseller_customer_paid', 'reseller_advance_prepaid', 'reseller_advance_refunded_at', 'courier_source', 'courier_self_booked', 'external_courier',
             'order_source', 'source_site', 'external_number', 'landing_page_id'] as $c) {
             $v = $r[$c] ?? null;
             if (($c === 'reseller_profit_state' && $v === 'none') || ($c === 'courier_source' && $v === 'aziz_bazar')) { continue; } // column defaults
-            if ($v !== null && $v !== '' && ! (is_numeric($v) && (float) $v == 0.0)) { return false; }
+            if ($v !== null && $v !== '' && $v !== false && ! (is_numeric($v) && (float) $v == 0.0)) { return false; }
         }
         // A guest gets a discount only through a coupon, which the server works out itself.
         if (empty($r['coupon_id']) && (float) ($r['discount_amount'] ?? 0) != 0.0) { return false; }

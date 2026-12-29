@@ -23,9 +23,11 @@ const NAV: { id: string; label: string; sub?: { id: string; label: string }[] }[
   { id: 'ref', label: 'API reference', sub: [
     { id: 'get-me', label: 'GET /me' }, { id: 'get-shipping', label: 'GET /shipping' }, { id: 'get-products', label: 'GET /products' }, { id: 'get-product', label: 'GET /products/{id}' },
     { id: 'get-inventory', label: 'GET /inventory' }, { id: 'get-categories', label: 'GET /categories' }, { id: 'post-orders', label: 'POST /orders' }, { id: 'post-preview', label: 'POST /orders/preview' }, { id: 'get-orders', label: 'GET /orders' },
-    { id: 'get-risk', label: 'GET /customers/risk' }, { id: 'get-order', label: 'GET /orders/{ref}' }, { id: 'post-note', label: 'POST /orders/{ref}/notes' }, { id: 'post-cancel', label: 'POST /orders/{ref}/cancel' }, { id: 'export', label: 'GET /export/{format}' },
+    { id: 'get-risk', label: 'GET /customers/risk' }, { id: 'get-order', label: 'GET /orders/{ref}' }, { id: 'post-note', label: 'POST /orders/{ref}/notes' }, { id: 'post-cancel', label: 'POST /orders/{ref}/cancel' }, { id: 'post-courier', label: 'POST /orders/{ref}/courier-status' }, { id: 'export', label: 'GET /export/{format}' },
   ] },
   { id: 'send-orders', label: 'Send to Aziz Bazar button' },
+  { id: 'self-booked', label: 'Parcels you booked yourself' },
+  { id: 'upgrade', label: 'Update an existing integration' },
   { id: 'money', label: 'How order money works' },
   { id: 'stages', label: 'Order stages' },
   { id: 'webhooks', label: 'Webhooks' },
@@ -496,6 +498,7 @@ const DeveloperDocs = () => {
               ['customer_total', 'number', <>Instead of <C>sale_amount</C>: everything your customer was charged for these items <strong>including</strong> delivery (your website's order total). <C>sale_amount = customer_total − Aziz Bazar delivery</C>, so the courier collects exactly what your customer was told.</>],
               ['customer_paid', 'number', <>What the customer already paid <strong>you</strong> (advance or online). The courier collects only the rest. Default 0.</>],
               ['notes', 'string', 'Delivery instructions (max 1000).'],
+              ['courier', 'object', <>Only when <strong>you already booked</strong> the parcel with your own courier: <C>{'{ provider, consignment_id, tracking_code }'}</C>. See <a className="underline" href="#self-booked">Parcels you booked yourself</a>.</>],
             ]} />
             <Params title="Headers" rows={[['Idempotency-Key', 'string', 'Optional unique string per order attempt (max 120). Safe retries even without external_id.']]} />
             <Tabs items={[{ label: 'cURL', code: createOrder.curl }, { label: 'PHP', code: createOrder.php }, { label: 'Node.js', code: createOrder.js }]} />
@@ -550,6 +553,10 @@ const DeveloperDocs = () => {
             </ul>
           </Endpoint>
 
+          <Endpoint id="post-courier" m="POST" path="/orders/{ref}/courier-status" title="Report your own courier's status">
+            <P>Only for parcels <a className="underline" href="#self-booked">you booked yourself</a>, after Aziz Bazar has handed them to your courier. Body: <C>{'{ "status": "…" }'}</C> — <C>in_transit</C>, <C>out_for_delivery</C>, <C>hold</C>, <C>delivered</C>, <C>return_in_transit</C> or <C>returned</C>. Returns the order. Errors: <C>not_self_booked</C>, <C>not_handed_over</C>. It never moves money.</P>
+          </Endpoint>
+
           <Endpoint id="export" m="GET" path="/export/{format}" title="Catalogue as an import file">
             <P><C>format</C> = <C>shopify</C> or <C>woocommerce</C>. Returns a CSV (UTF-8) ready for the platform's product importer. <C>pricing</C> = <C>suggested</C> | <C>retail</C> | <C>markup_percent</C> | <C>markup_fixed</C> with <C>value</C> for markups. Prices are never set below cost + packaging.</P>
           </Endpoint>
@@ -564,6 +571,38 @@ const DeveloperDocs = () => {
           </ol>
           <Note>No code needed: WordPress/WooCommerce resellers get this button from our plugin; Shopify resellers connect their store in the reseller panel → <strong>Website orders</strong>; any other website can upload an order CSV there.</Note>
 
+          <H2 id="self-booked">Parcels you booked yourself</H2>
+          <P>There are two ways to send an order:</P>
+          <div className="my-4 overflow-x-auto"><table className="w-full min-w-[480px] text-sm"><tbody>
+            {[['', 'Aziz Bazar books the courier', 'You already booked your courier'], ['What you send', 'No courier field', 'courier { provider, consignment_id, tracking_code }'], ['Taken from prepaid', 'Delivery charge + packaging', 'Your product cost + packaging'], ['Who collects the cash', 'Aziz Bazar; your profit is paid to you', 'Your courier pays you directly'], ['Tracking', 'Automatic, by webhook or GET', 'From your courier (you may report it to us)'], ['Returns', 'Come back to Aziz Bazar', 'Go to you']].map(([a, b, c], i) =>
+              <tr key={i} className="border-b border-slate-100 align-top"><th scope="row" className="py-2 pr-4 text-left font-semibold text-slate-700">{a}</th><td className={`py-2 pr-4 ${i ? '' : 'font-semibold'}`}>{b}</td><td className={`py-2 ${i ? '' : 'font-semibold'}`}>{c}</td></tr>)}
+          </tbody></table></div>
+          <Code lang="json">{`{
+  "external_id": "myshop.com#1234",
+  "customer": { "name": "Karim", "phone": "01712345678", "address": "House 5, Mirpur, Dhaka" },
+  "shipping_zone": "inside_dhaka",
+  "items": [ { "product_id": "…", "variant_id": "…", "quantity": 2 } ],
+  "customer_total": 1600,
+  "courier": { "provider": "steadfast", "consignment_id": "123456789", "tracking_code": "ABC123" }
+}`}</Code>
+          <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li>You need the full amount (your_cost × quantity + packaging) as real prepaid balance. Credit is not used. There is no delivery charge, and <C>customer_total</C> / <C>sale_amount</C> is what your courier collects for you.</li>
+            <li>Aziz Bazar confirms, packs and hands the parcel to your courier. Make sure your courier will pick it up from Aziz Bazar.</li>
+            <li>Cancelled before we hand it over: the money returns to prepaid. After handover it is not returned, even if the parcel comes back to you.</li>
+            <li>One <C>consignment_id</C> can be used on one order only (<C>duplicate_parcel</C>).</li>
+            <li>Aziz Bazar cannot see your courier account. After handover you may report progress with <C>POST /orders/{'{ref}'}/courier-status</C> and <C>{'{ "status": "delivered" }'}</C> (<C>in_transit</C>, <C>out_for_delivery</C>, <C>hold</C>, <C>delivered</C>, <C>return_in_transit</C>, <C>returned</C>). It never moves money.</li>
+          </ul>
+
+          <H2 id="upgrade">Update an existing integration (v1.4)</H2>
+          <P>Nothing breaks: orders sent without <C>courier</C> work as before. To add the new features:</P>
+          <ol className="my-3 list-decimal space-y-2 pl-6 text-slate-700">
+            <li>When an order is accepted, set your own order status to <strong>Sent to Aziz Bazar</strong> and store the returned <C>id</C>.</li>
+            <li>Keep statuses current from <C>order.updated</C> webhooks or <C>GET /orders?updated_since=…</C>: show <C>stage</C>, <C>courier.tracking_code</C> and <C>notes</C>.</li>
+            <li>If your staff book their own courier, add fields for courier name, parcel ID and tracking code to your send screen and pass them as <C>courier</C>. Call <C>/orders/preview</C> first to show the amount that will be taken.</li>
+            <li>For those orders, update the status from your courier's own API, and optionally report it with <C>courier-status</C>.</li>
+            <li>WordPress users only need to update the plugin to 1.4.</li>
+          </ol>
+
           <H2 id="money">How order money works</H2>
           <P>Example: you sell 2 shirts (your_cost 500 each) for 1,500, delivery inside Dhaka 60, packaging 10.</P>
           <div className="my-4 overflow-x-auto"><table className="w-full min-w-[420px] text-sm"><tbody>
@@ -572,7 +611,7 @@ const DeveloperDocs = () => {
           </tbody></table></div>
           <H3>When the customer already paid you</H3>
           <P>Same order, the customer paid you 500 by bKash (<C>customer_paid: 500</C>): the courier collects 1,560 − 500 = <strong>1,060</strong>. Your profit is still 490, but you already hold 500, so on delivery Aziz Bazar credits 490 − 500 = 0 to you, and the extra 10 is held from prepaid with the delivery reservation (60 + 10 + 10 = 80). If the order is cancelled or returned the 10 comes back to prepaid — you refund your customer. Paid in full online (<C>customer_paid: 1560</C>): the courier collects 0 and 1,560 − 490 = 1,070 is held from prepaid on top of the usual 70 (it covers your cost, packaging and delivery that the courier no longer collects).</P>
-          <P>Profit is <C>pending</C> until the customer receives the parcel, then becomes withdrawable (<C>credited</C>). If the order is returned, the profit is <C>void</C>. Resellers shipping with their own courier account reserve the full product cost instead. Top up prepaid in the reseller panel.</P>
+          <P>Profit is <C>pending</C> until the customer receives the parcel, then becomes withdrawable (<C>credited</C>). If the order is returned, the profit is <C>void</C>. With your own courier (your courier account, or a parcel you booked yourself) the product cost plus packaging is reserved instead, and no profit is paid out because you collect the money. Top up prepaid in the reseller panel.</P>
 
           <H2 id="stages">Order stages</H2>
           <Params title="stage" rows={[
@@ -661,6 +700,7 @@ X-AzizBazar-Signature: t=1766903000,v1=6b1f0c…
 
           <H2 id="changelog">Changelog</H2>
           <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700">
+            <li><strong>v1.4 — 29 Dec 2026:</strong> send parcels you booked with your own courier (<C>courier</C> on <C>POST /orders</C>), <C>POST /orders/{'{ref}'}/courier-status</C>, <C>courier.booked_by</C>. Own-courier orders now reserve product cost plus packaging. WordPress plugin 1.4 (own-courier fields, “Sent to Aziz Bazar” order status).</li>
             <li><strong>v1.3 — 28 Dec 2026:</strong> “Send to Aziz Bazar” from your own admin: <C>customer_total</C> (courier collects what your website charged), <C>customer_paid</C> (advance / online payment taken off), <C>source_site</C> and <C>external_number</C>, <C>GET /customers/risk</C>; orders show <C>source</C>, <C>courier_collects</C> and <C>paid_to_you_on_delivery</C>. WordPress plugin 1.3 (Send button in the orders list, bulk send, review window, automatic updates). Shopify store connection and order CSV upload in the reseller panel. PHP and Node.js libraries.</li>
             <li><strong>v1.2 — 28 Dec 2026:</strong> up to 5 named API keys and 5 webhooks per reseller (one per website), <C>POST /orders/preview</C>, <C>POST /orders/{'{ref}'}/cancel</C>, <C>GET /webhooks</C>, <C>DELETE /webhook</C>, daily usage per key in the panel. WordPress plugin 1.2 (cancelling a WooCommerce order cancels it here; the plugin manages only its own webhook).</li>
             <li><strong>v1.1 — 28 Dec 2026:</strong> product webhooks (<C>inventory.updated</C>, <C>product.created</C>, <C>product.updated</C>, <C>product.removed</C>); webhook payloads always carry the current state; <C>updated_since</C> now also covers stock changes and removed products. WordPress plugin 1.1.</li>

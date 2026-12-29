@@ -144,15 +144,17 @@ class WhiteLabelCourierTest extends TestCase
 
         // Base cost is 200*2=400 (own-courier path reserves the full product cost, not shipping+packaging=70).
         $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertStatus(400)
-            ->assertJsonFragment(['error' => 'Insufficient prepaid balance for product cost. Please top up your wallet with at least ৳400.00.']);
+            ->assertJsonFragment(['error' => 'Insufficient prepaid balance for product cost and packaging. Please top up your wallet with at least ৳410.00.']);
 
         DB::table('resellers')->where('id', $rid)->update(['prepaid_balance' => 1000]);
         $o = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
         $order = DB::table('orders')->where('order_number', $o->json('order_number'))->first();
         $this->assertSame('reseller', $order->courier_source);
-        $this->assertEquals(400, $order->reseller_product_prepaid);
+        $this->assertEquals(410, $order->reseller_product_prepaid);
         $this->assertEquals(0, $order->reseller_delivery_prepaid);
-        $this->assertEquals(600, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // 1000 - 400
+        $this->assertEquals(590, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // 1000 - 400 - 10 packaging
+        // The reseller's own courier collects the money: nothing is owed to them by Aziz Bazar.
+        $this->assertEquals(0, DB::table('resellers')->where('id', $rid)->value('pending_balance'));
     }
 
     public function test_lapsed_premium_falls_back_to_aziz_bazar_courier_path(): void
@@ -194,7 +196,7 @@ class WhiteLabelCourierTest extends TestCase
         // Order 1: cancelled before dispatch -> refunded.
         $o1 = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
         $o1Id = DB::table('orders')->where('order_number', $o1->json('order_number'))->value('id');
-        $this->assertEquals(800, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // 1000 - 200
+        $this->assertEquals(790, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // 1000 - 200 - 10 packaging
         $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'cancelled'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o1Id]]], $ah)->assertOk();
         $this->assertEquals(1000, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
         $this->assertNotNull(DB::table('orders')->where('id', $o1Id)->value('reseller_product_prepaid_refunded_at'));
@@ -202,11 +204,11 @@ class WhiteLabelCourierTest extends TestCase
         // Order 2: dispatched (picked_up) before cancellation -> NOT refunded (reseller's own courier already has it).
         $o2 = $this->postJson('/api/functions/manage-resellers', $body, $rh)->assertOk();
         $o2Id = DB::table('orders')->where('order_number', $o2->json('order_number'))->value('id');
-        $this->assertEquals(800, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
+        $this->assertEquals(790, DB::table('resellers')->where('id', $rid)->value('prepaid_balance'));
         $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'confirmed'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o2Id]]], $ah)->assertOk();
         $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'shipped', 'pickup_status' => 'picked_up', 'pickup_source' => 'staff'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o2Id]]], $ah)->assertOk();
         $this->postJson('/api/db', ['table' => 'orders', 'action' => 'update', 'values' => ['status' => 'cancelled'], 'filters' => [['col' => 'id', 'op' => 'eq', 'val' => $o2Id]]], $ah)->assertOk();
-        $this->assertEquals(800, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // still 800 -- not refunded
+        $this->assertEquals(790, DB::table('resellers')->where('id', $rid)->value('prepaid_balance')); // still 790 -- not refunded
         $this->assertNull(DB::table('orders')->where('id', $o2Id)->value('reseller_product_prepaid_refunded_at'));
     }
 

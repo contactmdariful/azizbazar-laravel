@@ -82,7 +82,7 @@ const ResellerCourierSetup = () => {
               </label>
               <label className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-4 text-sm ${mode === 'own' ? 'border-2 border-primary bg-primary/5' : ''}`}>
                 <span className="flex items-center gap-2 text-base font-bold"><input type="radio" name="mode" checked={mode === 'own'} onChange={() => setMode('own')} /> My own courier</span>
-                <span className="text-muted-foreground">Parcels go out with your courier account and your cash collection. Each order holds the full product cost from prepaid.</span>
+                <span className="text-muted-foreground">Parcels go out with your courier account and your cash collection. Each order holds the product cost + packaging from prepaid.</span>
                 <span className="font-semibold text-orange-800">Premium plan{st.premium ? ' · you have it' : ''}</span>
               </label>
             </div>

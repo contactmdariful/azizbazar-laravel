@@ -6,7 +6,7 @@ Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
 WC tested up to: 9.5
-Stable tag: 1.3.1
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,10 @@ Yes. By default the plugin only updates stock and prices; turn on "Also update t
 Settings and schedules are removed. Your products, photos and orders stay.
 
 == Changelog ==
+
+= 1.4.0 =
+* Orders accepted by Aziz Bazar now get the order status "Sent to Aziz Bazar".
+* Already booked the parcel with your own courier? Enter the courier, parcel ID and tracking code in the review window. Product cost + packaging is taken from your balance, with no delivery charge.
 
 = 1.3.1 =
 * Review window: "change link" on products you linked yourself, so a different size / colour can be chosen right from the order.

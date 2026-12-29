@@ -334,7 +334,7 @@ const OrderLifecyclePanel = ({ orderId, readOnly = false }: { orderId: string; r
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            {(action?.kind === 'record_label' || action?.kind === 'confirm_pickup') && (
+            {(action?.kind === 'record_label' || (action?.kind === 'confirm_pickup' && !(order as any)?.courier_self_booked)) && (
               <div className="space-y-1">
                 <Label>Courier</Label>
                 <Select value={form.courier || ''} onValueChange={(v) => set('courier', v)}>

@@ -121,7 +121,7 @@ const ResellerWallet = ({ reseller }: { reseller: any; go?: Go }) => {
           <div className="flex items-center justify-between gap-2"><IconTile icon={Wallet} tone="blue" /><span className="text-xs font-semibold text-slate-500">for new orders</span></div>
           <p className="mt-3 text-sm font-bold text-blue-800">Prepaid</p>
           <p className="mt-0.5 text-3xl font-extrabold tabular-nums"><Masked shown={shown} value={tk(m.prepaid)} /></p>
-          <p className="mt-1 text-[13px] text-muted-foreground">Each order holds delivery + packaging ({tk(m.delivery_inside + m.packaging)} Dhaka / {tk(m.delivery_outside + m.packaging)} outside){m.own_courier ? ', or the full product cost with your own courier' : ''}. Given back if cancelled before pickup.</p>
+          <p className="mt-1 text-[13px] text-muted-foreground">Each order holds delivery + packaging ({tk(m.delivery_inside + m.packaging)} Dhaka / {tk(m.delivery_outside + m.packaging)} outside){m.own_courier ? ', or the product cost + packaging with your own courier' : ''}. Given back if cancelled before pickup.</p>
           <div className="mt-3 h-2 rounded-full bg-blue-100"><div className="h-2 rounded-full bg-blue-600" style={{ width: `${prepaidPct}%` }} /></div>
           <p className={`mt-1.5 text-xs font-semibold ${m.orders_covered <= 3 ? 'text-amber-700' : 'text-muted-foreground'}`}>Covers about {plural(m.orders_covered, 'more order')}</p>
         </section>

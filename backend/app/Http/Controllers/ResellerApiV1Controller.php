@@ -149,7 +149,8 @@ class ResellerApiV1Controller extends Controller
             'packaging_cost' => Catalog::packaging(),
             'delivery_charges' => ['inside_dhaka' => $rates['inside_dhaka'], 'outside_dhaka' => $rates['outside_dhaka']],
             'min_selling_price' => 'For each order, sale_amount must be at least the sum of your_cost × quantity plus packaging_cost.',
-            'prepaid' => 'Each order reserves the delivery charge plus packaging from your prepaid balance (or the full product cost if you ship with your own courier). It is given back if the order is cancelled before pickup.',
+            'prepaid' => 'Each order reserves the delivery charge plus packaging from your prepaid balance (or the product cost plus packaging if you ship with your own courier). It is given back if the order is cancelled before pickup.',
+            'self_booked' => 'Booked the parcel with your own courier? Send courier {provider, consignment_id, tracking_code}: your_cost plus packaging_cost is taken from your prepaid balance (no delivery charge, no credit). It is given back only if the order is cancelled before we hand the parcel to your courier.',
         ];
     }
 
@@ -320,6 +321,7 @@ class ResellerApiV1Controller extends Controller
                 if ($ext !== null && ($o = $this->findOrder('ext:' . $ext))) { return $this->json(['data' => Orders::present([$o])[0], 'meta' => ['duplicate' => true]], 200); }
                 $code = match (true) {
                     str_contains($msg, 'Insufficient prepaid') => 'insufficient_balance',
+                    str_contains($msg, 'already used by another order') => 'duplicate_parcel',
                     str_contains($msg, 'overdue') => 'credit_overdue',
                     str_contains($msg, 'stock') => 'out_of_stock',
                     str_contains($msg, 'Selling price') => 'price_too_low',
@@ -346,9 +348,9 @@ class ResellerApiV1Controller extends Controller
     public function previewOrder(Request $r): Response
     {
         return $this->guard($r, function () use ($r) {
-            [$errors, , , , $zone, $clean, $sale, $paid] = $this->parseOrder($r->json()->all());
+            [$errors, , , , $zone, $clean, $sale, $paid, $src] = $this->parseOrder($r->json()->all());
             if ($errors) { return $this->error(422, 'validation_failed', 'Some fields are missing or invalid.', $errors); }
-            return $this->json(['data' => ManageResellers::quote($this->reseller, $zone, $clean, (float) $sale, $paid)]);
+            return $this->json(['data' => ManageResellers::quote($this->reseller, $zone, $clean, (float) $sale, $paid, isset($src['self_courier']))]);
         });
     }
 
@@ -366,6 +368,28 @@ class ResellerApiV1Controller extends Controller
     }
 
     /**
+     * Tell us what your courier reports for a parcel you booked yourself (we cannot track your courier account).
+     * Only after Aziz Bazar has handed it over. It never moves money.
+     */
+    public function courierStatus(Request $r, string $ref): Response
+    {
+        return $this->guard($r, function () use ($r, $ref) {
+            $o = $this->findOrder($ref);
+            if (! $o) { return $this->error(404, 'not_found', 'Order not found.'); }
+            if (empty($o['courier_self_booked'])) { return $this->error(422, 'not_self_booked', 'Aziz Bazar tracks this parcel itself; you only report parcels you booked with your own courier.'); }
+            $map = ['in_transit' => 'in_transit', 'out_for_delivery' => 'out_for_delivery', 'hold' => 'hold', 'delivered' => 'delivered', 'return_in_transit' => 'return_in_transit', 'returned' => 'returned_to_merchant'];
+            $s = (string) $r->input('status', '');
+            if (! isset($map[$s])) { return $this->error(422, 'validation_failed', 'Unknown status.', ['status' => array_keys($map)]); }
+            if (($o['courier_status'] ?? null) === $map[$s]) { return $this->json(['data' => Orders::present([$o])[0]]); }
+            if ($o['status'] !== 'shipped') { return $this->error(422, 'not_handed_over', in_array($o['status'], ['delivered', 'returned', 'cancelled'], true) ? 'This order is already ' . $o['status'] . '.' : 'We have not handed this parcel to your courier yet.'); }
+            \App\Domain\Ctx::begin(new \App\Gateway\Access(null));
+            DB::transaction(fn () => \App\Domain\Writer::update('orders', ['id' => $o['id']], ['courier_status' => $map[$s], 'courier_status_at' => \App\Domain\Dt::now()]
+                + (in_array($s, ['delivered', 'returned'], true) ? ['status' => $s] : [])));
+            return $this->json(['data' => Orders::present([$this->findOrder($o['id'])])[0]]);
+        });
+    }
+
+    /**
      * Cancel an order. Before Aziz Bazar has confirmed it, it is cancelled at once (prepaid reservation and
      * stock are given back). After that, a cancellation request goes to the Aziz Bazar team.
      */
@@ -378,11 +402,11 @@ class ResellerApiV1Controller extends Controller
             if ($o['status'] === 'cancelled') { return $this->json(['data' => Orders::present([$o])[0], 'meta' => ['result' => 'already_cancelled']]); }
             $user = DB::table('users')->where('id', $this->reseller->user_id)->first();
             \App\Domain\Ctx::begin(new \App\Gateway\Access($user->id ?? null));
-            $direct = $o['status'] === 'pending' && empty($o['consignment_id']) && empty($o['is_on_hold']);
+            $direct = $o['status'] === 'pending' && (empty($o['consignment_id']) || ! empty($o['courier_self_booked'])) && empty($o['is_on_hold']);
             if ($direct) {
                 $done = DB::transaction(function () use ($o, $reason) {
                     $cur = DB::table('orders')->where('id', $o['id'])->lockForUpdate()->first();
-                    if ($cur->status !== 'pending' || ! empty($cur->consignment_id)) { return false; } // confirmed meanwhile: ask the team instead
+                    if ($cur->status !== 'pending' || (! empty($cur->consignment_id) && empty($cur->courier_self_booked))) { return false; } // confirmed meanwhile: ask the team instead
                     \App\Domain\Ctx::begin(new \App\Gateway\Access(null)); // system write (the reseller may not edit order status directly)
                     \App\Domain\Writer::update('orders', ['id' => $o['id']], ['status' => 'cancelled', 'cancel_reason' => mb_substr('Cancelled by reseller (website)' . ($reason !== '' ? ': ' . $reason : ''), 0, 500)]);
                     \App\Domain\Ctx::begin(new \App\Gateway\Access($this->reseller->user_id));

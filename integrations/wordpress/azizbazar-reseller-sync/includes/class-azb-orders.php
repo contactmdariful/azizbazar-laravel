@@ -21,7 +21,38 @@ class AZB_Orders {
 		'cancelled'            => 'Cancelled',
 	);
 
+	/** WooCommerce status an order gets once Aziz Bazar has accepted it (shown as "Sent to Aziz Bazar"). */
+	const SENT_STATUS = 'azb-sent';
+
+	public static function register_status() {
+		register_post_status(
+			'wc-' . self::SENT_STATUS,
+			array(
+				'label'                     => 'Sent to Aziz Bazar',
+				'public'                    => true,
+				'show_in_admin_all_list'    => true,
+				'show_in_admin_status_list' => true,
+				/* translators: %s: number of orders */
+				'label_count'               => _n_noop( 'Sent to Aziz Bazar <span class="count">(%s)</span>', 'Sent to Aziz Bazar <span class="count">(%s)</span>', 'azizbazar-reseller-sync' ),
+			)
+		);
+	}
+
+	public static function add_status( $statuses ) {
+		$statuses[ 'wc-' . self::SENT_STATUS ] = 'Sent to Aziz Bazar';
+		return $statuses;
+	}
+
+	/** A sent order was confirmed by the shop, so it still counts like a processing order. */
+	public static function paid_statuses( $statuses ) {
+		$statuses[] = self::SENT_STATUS;
+		return $statuses;
+	}
+
 	public static function init() {
+		add_action( 'init', array( __CLASS__, 'register_status' ) );
+		add_filter( 'wc_order_statuses', array( __CLASS__, 'add_status' ) );
+		add_filter( 'woocommerce_order_is_paid_statuses', array( __CLASS__, 'paid_statuses' ) );
 		add_action( 'woocommerce_order_status_changed', array( __CLASS__, 'maybe_auto_send' ), 20, 3 );
 		add_action( 'woocommerce_order_status_cancelled', array( __CLASS__, 'cancel_remote' ), 20, 1 );
 		add_action( 'add_meta_boxes', array( __CLASS__, 'meta_box' ) );
@@ -245,7 +276,13 @@ class AZB_Orders {
 		if ( $own > 0 || $total <= self::delivery_charge( $zone ) ) {
 			$mode = 'items';
 		}
-		$parcel = 'site' === $mode ? $total : $items + self::delivery_charge( $zone );
+		// Already booked with the reseller's own courier: no Aziz Bazar delivery charge, we only pack and hand over.
+		$courier = array();
+		foreach ( array( 'provider' => 'courier_provider', 'consignment_id' => 'courier_cid', 'tracking_code' => 'courier_tracking' ) as $k => $from ) {
+			$courier[ $k ] = isset( $o[ $from ] ) ? trim( (string) $o[ $from ] ) : '';
+		}
+		$self = '' !== $courier['consignment_id'];
+		$parcel = 'site' === $mode ? $total : $items + ( $self ? 0 : self::delivery_charge( $zone ) );
 		$paid   = isset( $o['customer_paid'] ) && '' !== $o['customer_paid'] ? max( 0, (float) $o['customer_paid'] ) : ( self::paid_online( $order ) ? $parcel : 0.0 );
 		$note   = isset( $o['note'] ) ? (string) $o['note'] : (string) $order->get_customer_note();
 		$payload = array(
@@ -275,6 +312,9 @@ class AZB_Orders {
 			$payload['customer_total'] = $total;
 		} else {
 			$payload['sale_amount'] = $items;
+		}
+		if ( $self ) {
+			$payload['courier'] = $courier;
 		}
 		return array(
 			'payload'       => $payload,
@@ -343,6 +383,7 @@ class AZB_Orders {
 			'zone'     => $d['payload']['shipping_zone'],
 			'price_mode'    => $d['price_mode'],
 			'customer_paid' => $d['customer_paid'],
+			'courier'  => isset( $d['payload']['courier'] ) ? $d['payload']['courier'] : null,
 			'note'     => $d['payload']['notes'],
 			'quote'    => $quote,
 			'problems' => $problems,
@@ -400,7 +441,13 @@ class AZB_Orders {
 		$order->update_meta_data( '_azb_sent_at', time() );
 		$m = $r['money'];
 		$order->add_order_note(
-			sprintf(
+			isset( $d['payload']['courier'] ) ? sprintf(
+				/* translators: 1 order number 2 courier 3 parcel id */
+				__( 'Sent to Aziz Bazar as %1$s for your own %2$s parcel %3$s. Aziz Bazar packs it and hands it to your courier.', 'azizbazar-reseller-sync' ),
+				$r['order_number'],
+				$d['payload']['courier']['provider'],
+				$d['payload']['courier']['consignment_id']
+			) : sprintf(
 				/* translators: 1 order number 2 courier collects 3 profit */
 				__( 'Sent to Aziz Bazar as %1$s. Courier collects ৳%2$s from the customer. Your profit: ৳%3$s (pending until delivery).', 'azizbazar-reseller-sync' ),
 				$r['order_number'],
@@ -408,6 +455,9 @@ class AZB_Orders {
 				number_format_i18n( $m['your_profit'], 2 )
 			)
 		);
+		if ( ! $order->has_status( array( 'completed', 'cancelled', 'refunded', 'failed', self::SENT_STATUS ) ) ) {
+			$order->update_status( self::SENT_STATUS );
+		}
 		self::apply( $order, $r, false );
 		AZB_Log::info( sprintf( 'Order #%d sent as %s.', $order->get_id(), $r['order_number'] ) );
 		return $r;
@@ -596,7 +646,7 @@ class AZB_Orders {
 	/** Review-window values from the request. */
 	private static function posted_options() {
 		$o = array();
-		foreach ( array( 'name', 'phone', 'address', 'zone', 'price_mode', 'customer_paid' ) as $k ) {
+		foreach ( array( 'name', 'phone', 'address', 'zone', 'price_mode', 'customer_paid', 'courier_provider', 'courier_cid', 'courier_tracking' ) as $k ) {
 			if ( isset( $_POST[ $k ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 				$o[ $k ] = sanitize_text_field( wp_unslash( $_POST[ $k ] ) ); // phpcs:ignore WordPress.Security.NonceVerification
 			}

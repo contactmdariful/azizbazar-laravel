@@ -150,14 +150,20 @@
 			'<p><label><input type="radio" class="azb-f" name="price_mode" value="site"' + (p.price_mode === 'site' ? ' checked' : '') + (siteOk ? '' : ' disabled') + '> Courier collects what my website charged: <strong>' + money(p.order.site_total) + '</strong></label><br>' +
 			'<label><input type="radio" class="azb-f" name="price_mode" value="items"' + (p.price_mode === 'items' ? ' checked' : '') + '> Item prices (' + money(p.order.items_total) + ') + Aziz Bazar delivery charge</label></p>' +
 			'<p><label>Customer already paid you (advance / online)' + (p.order.paid_online ? ' — paid by ' + esc(p.order.payment) : '') + '<br><input type="number" min="0" step="1" class="azb-f" name="customer_paid" value="' + esc(p.customer_paid) + '"></label></p>' +
+			'<details' + (p.courier ? ' open' : '') + '><summary>I already booked this parcel with my own courier</summary>' +
+			'<p><label>Courier<br><select class="azb-f" name="courier_provider">' + ['steadfast', 'pathao', 'redx', 'other'].map(function (k) { return '<option value="' + k + '"' + (p.courier && p.courier.provider === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></label></p>' +
+			'<p><label>Parcel / consignment ID<br><input type="text" class="azb-f" name="courier_cid" value="' + esc(p.courier ? p.courier.consignment_id : '') + '"></label></p>' +
+			'<p><label>Tracking code<br><input type="text" class="azb-f" name="courier_tracking" value="' + esc(p.courier ? p.courier.tracking_code : '') + '"></label></p>' +
+			'<p><small>Product cost + packaging is taken from your prepaid balance. No delivery charge. We pack it and hand it to your courier; you track it with your courier.</small></p></details>' +
 			'<div class="azb-dyn-money">' + (m ? '<table class="azb-money"><tbody>' +
 				'<tr><th>Courier collects from customer</th><td><strong>' + money(m.courier_collects) + '</strong></td></tr>' +
 				'<tr><th>Items (selling price)</th><td>' + money(m.items) + '</td></tr>' +
 				'<tr><th>Aziz Bazar delivery</th><td>' + money(m.delivery) + '</td></tr>' +
 				'<tr><th>Your cost</th><td>−' + money(m.your_cost) + '</td></tr>' +
 				'<tr><th>Packaging</th><td>−' + money(m.packaging) + '</td></tr>' +
+				(p.courier ? '<tr><th>Taken from your balance</th><td><strong>' + money(m.prepaid_reserved) + '</strong> <small>(product cost + packaging)</small></td></tr>' : '') +
 				'<tr class="azb-profit"><th>Your profit</th><td>' + money(m.your_profit) + '</td></tr>' +
-				(m.customer_paid > 0 ? '<tr><th>Paid to you on delivery</th><td>' + money(m.paid_to_you_on_delivery) + ' <small>(the rest is the advance you already have)</small></td></tr>' : '') +
+				(m.customer_paid > 0 && !p.courier ? '<tr><th>Paid to you on delivery</th><td>' + money(m.paid_to_you_on_delivery) + ' <small>(the rest is the advance you already have)</small></td></tr>' : '') +
 				'<tr><th>Held from prepaid now</th><td>' + money(m.prepaid_reserved) + ' <small>(balance ' + money(m.prepaid_balance) + (m.credit_available > 0 ? ', credit ' + money(m.credit_available) : '') + ')</small></td></tr>' +
 				'</tbody></table>' : '') + '</div></section>' +
 			'<section><h3>Note for the rider / team</h3><textarea class="azb-f" name="note" rows="2" maxlength="1000">' + esc(p.note) + '</textarea></section>' +

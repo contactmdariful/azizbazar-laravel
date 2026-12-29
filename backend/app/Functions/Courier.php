@@ -99,7 +99,7 @@ final class Courier
     {
         $code = strtolower((string) ($b['courier_code'] ?? ''));
         $oid = (string) ($b['order_id'] ?? '');
-        $o = DB::table('orders')->where('id', $oid)->where('is_deleted', 0)->first(['notes', 'order_number', 'reseller_id', 'courier_source', 'total', 'advance_payment_status', 'advance_payment_amount', 'reseller_customer_paid']);
+        $o = DB::table('orders')->where('id', $oid)->where('is_deleted', 0)->first(['notes', 'order_number', 'reseller_id', 'courier_source', 'courier_self_booked', 'external_courier', 'consignment_id', 'total', 'advance_payment_status', 'advance_payment_amount', 'reseller_customer_paid']);
         if (! $o) { return FunctionContext::fail('Order not found', 404); }
         // The courier collects what the customer still owes: the order total minus an advance paid to Aziz Bazar
         // (shop checkout) or to the reseller (website orders). Worked out here so every screen books the same amount.
@@ -113,6 +113,7 @@ final class Courier
         // (courier_source = 'reseller') ships with THEIR connected courier credentials, not Aziz
         // Bazar's global ones — the parcel and any return go to the reseller's own account.
         $updates = [];
+        if ($o->courier_self_booked) { return FunctionContext::fail("The reseller already booked this parcel with {$o->external_courier} (id {$o->consignment_id}). Pack it and hand it over; do not book a courier.", 422); }
         if ($o->courier_source === 'reseller' && $o->reseller_id) {
             $rc = DB::table('reseller_couriers')->where('reseller_id', $o->reseller_id)->where('code', $code)->where('is_active', 1)->first();
             if (! $rc) { return FunctionContext::fail("This reseller has not connected a $code account", 404); }

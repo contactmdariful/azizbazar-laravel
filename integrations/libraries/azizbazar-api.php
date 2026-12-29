@@ -42,6 +42,8 @@ class AzizBazarApi
     public function products(array $query = array()) { return $this->request('GET', '/products', $query); }
     public function product($id) { return $this->get('/products/' . rawurlencode($id)); }
     public function inventory(array $ids) { return $this->get('/inventory', array('ids' => implode(',', $ids))); }
+    /** For parcels you booked with your own courier: in_transit, out_for_delivery, hold, delivered, return_in_transit, returned. */
+    public function courierStatus($ref, $status) { return $this->request('POST', '/orders/' . rawurlencode($ref) . '/courier-status', array(), array('status' => $status)); }
     public function previewOrder(array $body) { return $this->request('POST', '/orders/preview', array(), $body); }
     public function customerRisk($phone) { return $this->get('/customers/risk', array('phone' => $phone)); }
     public function order($ref) { return $this->get('/orders/' . rawurlencode($ref)); }

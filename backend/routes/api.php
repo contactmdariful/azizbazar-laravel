@@ -71,6 +71,7 @@ Route::prefix('reseller/v1')->controller(\App\Http\Controllers\ResellerApiV1Cont
     Route::get('/orders/{ref}', 'order')->where('ref', '[^/]+');
     Route::post('/orders/{ref}/notes', 'addNote')->where('ref', '[^/]+');
     Route::post('/orders/{ref}/cancel', 'cancelOrder')->where('ref', '[^/]+');
+    Route::post('/orders/{ref}/courier-status', 'courierStatus')->where('ref', '[^/]+');
     Route::get('/webhook', 'webhook');
     Route::get('/webhooks', 'webhook');
     Route::delete('/webhook', 'deleteWebhook');

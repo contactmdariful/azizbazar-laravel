@@ -19,6 +19,8 @@ export class AzizBazarApi {
   products(query = {}) { return this.request('GET', '/products', { query }); }
   product(id) { return this.request('GET', `/products/${encodeURIComponent(id)}`); }
   inventory(ids) { return this.request('GET', '/inventory', { query: { ids: ids.join(',') } }); }
+  /** For parcels you booked with your own courier: in_transit, out_for_delivery, hold, delivered, return_in_transit, returned. */
+  courierStatus(ref, status) { return this.request('POST', `/orders/${encodeURIComponent(ref)}/courier-status`, { body: { status } }); }
   previewOrder(body) { return this.request('POST', '/orders/preview', { body }); }
   customerRisk(phone) { return this.request('GET', '/customers/risk', { query: { phone } }); }
   order(ref) { return this.request('GET', `/orders/${encodeURIComponent(ref)}`); }

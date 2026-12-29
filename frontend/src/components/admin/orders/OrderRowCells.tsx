@@ -82,7 +82,7 @@ export interface CustomerCellProps {
     status: string; customer_name: string; customer_phone: string; customer_address?: string | null; shipping_zone: string;
     reseller_id?: string | null; reseller_business_name?: string | null; reseller_phone?: string | null; reseller_profit?: number | string | null;
     order_source?: string | null; source_site?: string | null; external_number?: string | null; reseller_customer_paid?: number | string | null; total?: number | string | null;
-    courier_source?: string | null; customer_history?: CustomerCounts | null;
+    courier_source?: string | null; courier_self_booked?: boolean | number | null; external_courier?: string | null; consignment_id?: string | null; customer_history?: CustomerCounts | null;
   };
   rating?: RatingRow;
   ratingLabel: string;
@@ -133,7 +133,9 @@ export function ResellerInfo({ order }: { order: CustomerCellProps['order'] }) {
       {Number(order.reseller_customer_paid) > 0 && (
         <p className="font-medium text-emerald-800 dark:text-emerald-300">Customer paid the reseller  {formatMoneyTk(Number(order.reseller_customer_paid))} · courier collects {formatMoneyTk(Math.max(0, Number(order.total || 0) - Number(order.reseller_customer_paid)))}</p>
       )}
-      {order.courier_source === 'reseller' && (
+      {order.courier_self_booked ? (
+        <p className="font-medium text-amber-700 dark:text-amber-400">Booked by reseller · <span className="capitalize">{order.external_courier}</span> <span className="font-mono">{order.consignment_id}</span> · hand over, do not book</p>
+      ) : order.courier_source === 'reseller' && (
         <p className="font-medium text-amber-700 dark:text-amber-400" title="This order ships under the reseller's own courier account, not Aziz Bazar's — do not create an Aziz Bazar consignment for it.">White-label courier</p>
       )}
     </div>

@@ -41,7 +41,7 @@ export default function Courier() {
     await test(pick);
   });
   const toggle = async (on: boolean) => {
-    if (on && !(await confirm({ title: 'Turn on your own courier?', text: 'Each order holds the full product cost from prepaid, your courier collects the cash, and after pickup returns come back to you.', yes: 'Turn on' }))) return;
+    if (on && !(await confirm({ title: 'Turn on your own courier?', text: 'Each order holds the product cost and packaging from prepaid, your courier collects the cash, and after pickup returns come back to you.', yes: 'Turn on' }))) return;
     await run('toggle', () => call({ action: 'toggle_own_courier', on }), on ? 'Own courier is on for new orders' : 'New orders ship by Aziz Bazar courier');
   };
 
@@ -49,7 +49,7 @@ export default function Courier() {
     <Screen title="Courier setup" back onRefresh={q.refetch}>
       <T size={13} color={C.muted}>Choose who delivers your orders. It applies to new orders.</T>
       {[{ on: false, title: 'Aziz Bazar courier', text: `We pack, ship and collect cash. Each order holds delivery + packaging (${tk(m.delivery_inside + m.packaging)} Dhaka / ${tk(m.delivery_outside + m.packaging)} outside).`, tag: 'No setup' },
-        { on: true, title: 'My own courier', text: 'Your courier account and your cash collection. Each order holds the full product cost.', tag: 'Premium' }].map((o) => (
+        { on: true, title: 'My own courier', text: 'Your courier account and your cash collection. Each order holds the product cost + packaging.', tag: 'Premium' }].map((o) => (
         <Pressable key={o.title} accessibilityRole="radio" accessibilityState={{ checked: st.use_own_courier === o.on }} onPress={() => {
           if (st.use_own_courier === o.on) return;
           if (o.on && !st.premium) { router.push('/plan'); return; }

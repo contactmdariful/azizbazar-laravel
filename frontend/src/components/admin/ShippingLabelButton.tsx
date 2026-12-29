@@ -45,7 +45,7 @@ const ShippingLabelButton = ({ order, compact }: Props) => {
       advancePaid: (order.advance_payment_status === 'paid' ? Number(order.advance_payment_amount || 0) : 0) + Number((order as any).reseller_customer_paid || 0),
       consignmentId: order.consignment_id,
       trackingCode: order.tracking_code,
-      courierName: data.courierName,
+      courierName: data.courierName ?? (order as any).external_courier ?? undefined,
       storeName: si.name_en || 'Aziz Bazar',
       storePhone: si.phone,
       logoUrl: si.header_logo_url || si.logo_url || null,

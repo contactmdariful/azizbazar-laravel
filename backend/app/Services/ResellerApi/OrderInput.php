@@ -30,13 +30,25 @@ final class OrderInput
         $items = is_array($b['items'] ?? null) ? array_values($b['items']) : [];
         if (! $items) { $errors['items'] = 'Add at least one item'; }
         if (count($items) > 50) { $errors['items'] = 'At most 50 items per order'; }
+        // Already booked with the reseller's own courier? Then Aziz Bazar only packs and hands over the parcel.
+        $self = null;
+        if (isset($b['courier']) && $b['courier'] !== '' && $b['courier'] !== []) {
+            $cr = is_array($b['courier']) ? $b['courier'] : [];
+            $provider = strtolower(trim((string) ($cr['provider'] ?? '')));
+            $cid = trim((string) ($cr['consignment_id'] ?? ''));
+            $tc = trim((string) ($cr['tracking_code'] ?? ''));
+            if (! preg_match('/^[a-z0-9][a-z0-9 ._-]{1,59}$/', $provider)) { $errors['courier.provider'] = 'Courier name, e.g. steadfast, pathao or redx'; }
+            if (! preg_match('/^[A-Za-z0-9_-]{3,100}$/', $cid)) { $errors['courier.consignment_id'] = 'The parcel / consignment id your courier gave you (letters, numbers, - or _)'; }
+            if ($tc !== '' && ! preg_match('/^[A-Za-z0-9_-]{3,100}$/', $tc)) { $errors['courier.tracking_code'] = 'The tracking code your courier gave you (letters, numbers, - or _)'; }
+            $self = ['provider' => $provider, 'consignment_id' => $cid, 'tracking_code' => $tc !== '' ? $tc : $cid];
+        }
         $sale = $b['sale_amount'] ?? null;
         $total = $b['customer_total'] ?? null;
         if (($sale === null || $sale === '') && $total !== null && $total !== '') {
             if (! is_numeric($total) || $total <= 0 || $total > 10000000) { $errors['customer_total'] = 'What your customer pays in total for these items including delivery, in BDT'; }
             elseif (isset($errors['shipping_zone'])) { $sale = null; }
             else {
-                $sale = round((float) $total - ManageResellers::deliveryCharge($zone), 2);
+                $sale = round((float) $total - ($self ? 0 : ManageResellers::deliveryCharge($zone)), 2);
                 if ($sale <= 0) { $errors['customer_total'] = 'Must be more than the Aziz Bazar delivery charge of ৳' . ManageResellers::deliveryCharge($zone); }
             }
         } elseif (! is_numeric($sale) || $sale <= 0 || $sale > 10000000) { $errors['sale_amount'] = 'The amount your customer pays for the items (without delivery), in BDT. Or send customer_total instead.'; }
@@ -48,6 +60,7 @@ final class OrderInput
         if ($site !== '' && ! preg_match('/^[a-z0-9.-]+(:\d+)?(\/[\w.\/-]*)?$/', $site)) { $errors['source_site'] = 'Your website domain, e.g. myshop.com'; $site = ''; }
         $num = isset($b['external_number']) ? trim(mb_substr((string) $b['external_number'], 0, 100)) : '';
         $src = ['source_site' => $site ?: null, 'external_number' => $num !== '' ? $num : null];
+        if ($self) { $src['self_courier'] = $self; }
         if (isset($b['source']) && in_array($b['source'], ['api', 'shopify', 'csv'], true)) { $src['source'] = $b['source']; }
 
         // Each item must be a reseller product; products with sizes/colours need variant_id.

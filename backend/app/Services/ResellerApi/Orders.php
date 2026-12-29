@@ -85,7 +85,8 @@ final class Orders
                     'prepaid_reserved' => self::n((float) ($o['reseller_delivery_prepaid'] ?? 0) + (float) ($o['reseller_product_prepaid'] ?? 0) + (float) ($o['reseller_advance_prepaid'] ?? 0)),
                 ],
                 'courier' => [
-                    'name' => ($o['courier_source'] ?? '') === 'reseller' ? 'Your courier account' : ($couriers[$o['courier_id'] ?? ''] ?? null),
+                    'booked_by' => ! empty($o['courier_self_booked']) ? 'you' : 'aziz_bazar',
+                    'name' => ! empty($o['courier_self_booked']) ? $o['external_courier'] : (($o['courier_source'] ?? '') === 'reseller' ? 'Your courier account' : ($couriers[$o['courier_id'] ?? ''] ?? null)),
                     'consignment_id' => $o['consignment_id'] ?? null,
                     'tracking_code' => $o['tracking_code'] ?? null,
                     'status' => $o['courier_status'] ?? null,

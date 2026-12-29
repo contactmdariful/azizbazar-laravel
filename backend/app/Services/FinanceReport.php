@@ -42,6 +42,20 @@ final class FinanceReport
     }
 
     /** Money rows for orders matching $scope (a query callback on `orders as o`). */
+    /** Orders that count as sold between two times ($start null = up to $end). Self-booked parcels count from handover. */
+    private static function sold($q, $start, $end)
+    {
+        $when = fn ($w, string $col) => $start === null ? $w->whereRaw("$col <= ?", [$end]) : $w->whereRaw("$col between ? and ?", [$start, $end]);
+        return $q->where(fn ($x) => $x
+            ->where(fn ($a) => $when($a->where('o.courier_self_booked', false)->whereIn('o.status', ['delivered', 'partial_delivered']), 'coalesce(o.delivered_at, o.updated_at)'))
+            ->orWhere(fn ($b) => $when($b->where('o.courier_self_booked', true)->whereNotNull('o.picked_up_at')->whereIn('o.status', ['shipped', 'delivered', 'returned']), 'o.picked_up_at')));
+    }
+
+    private static function cameBack($q)
+    {
+        return $q->where('o.status', 'returned')->where('o.courier_self_booked', false);
+    }
+
     public static function rows(callable $scope): array
     {
         $cfg = self::config();
@@ -55,7 +69,7 @@ final class FinanceReport
         $list = $q->get(['o.id', 'o.order_number', 'o.status', 'o.total', 'o.shipping_cost', 'o.shipping_zone', 'o.created_at', 'o.delivered_at',
             'o.courier_delivery_charge', 'o.courier_return_charge', 'o.cod_charge', 'o.cod_collected', 'o.courier_charge_source', 'o.consignment_id',
             'o.advance_payment_amount', 'o.advance_payment_status', 'o.updated_at', 'o.ad_id', 'o.campaign_id',
-            'o.reseller_id', 'o.reseller_profit', 'o.reseller_base_amount', 'o.reseller_packaging_cost', 'o.courier_source',
+            'o.reseller_id', 'o.reseller_profit', 'o.reseller_base_amount', 'o.reseller_packaging_cost', 'o.courier_source', 'o.courier_self_booked', 'o.picked_up_at',
             'o.reseller_customer_paid', 'o.reseller_advance_prepaid', 'o.reseller_advance_refunded_at',
             'i.goods', 'i.extra', 'i.missing_cost']);
 
@@ -66,6 +80,11 @@ final class FinanceReport
     {
         $r = fn ($v) => round((float) $v, 2);
         $status = $o['status'];
+        // A parcel the reseller booked themselves: our sale is done when we hand it over, whatever happens later.
+        if (! empty($o['courier_self_booked']) && ! empty($o['picked_up_at']) && in_array($status, ['shipped', 'delivered', 'returned'], true)) {
+            $status = 'delivered';
+            $o['delivered_at'] = $o['picked_up_at'];
+        }
         $ship = (float) ($o['shipping_cost'] ?? 0);
         $total = (float) ($o['total'] ?? 0);
         $outside = ($o['shipping_zone'] ?? '') !== 'inside_dhaka';
@@ -143,11 +162,10 @@ final class FinanceReport
         $end = \Carbon\CarbonImmutable::parse("$to 23:59:59.999999", 'Asia/Dhaka')->utc()->format('Y-m-d H:i:s.u');
 
         // Delivery day; an order that somehow has no delivered_at (e.g. copied in by an import) falls back to its last update.
-        $earned = self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])
-            ->whereRaw('coalesce(o.delivered_at, o.updated_at) between ? and ?', [$start, $end]));
+        $earned = self::rows(fn ($q) => self::sold($q, $start, $end));
         // Returns are counted on the day they were last updated (when the parcel came back).
-        $returned = self::rows(fn ($q) => $q->where('o.status', 'returned')->whereBetween('o.updated_at', [$start, $end]));
-        $pipeline = self::rows(fn ($q) => $q->whereIn('o.status', ['confirmed', 'shipped']));
+        $returned = self::rows(fn ($q) => self::cameBack($q)->whereBetween('o.updated_at', [$start, $end]));
+        $pipeline = self::rows(fn ($q) => $q->whereIn('o.status', ['confirmed', 'shipped'])->where(fn ($w) => $w->where('o.courier_self_booked', false)->orWhereNull('o.picked_up_at')));
 
         $sum = fn (array $rows, string $k) => round(array_sum(array_map(fn ($r) => (float) ($r[$k] ?? 0), $rows)), 2);
         $goodsSold = $sum($earned, 'goods_cost');
@@ -281,7 +299,7 @@ final class FinanceReport
             }
         };
 
-        $earned = self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])->whereRaw('coalesce(o.delivered_at, o.updated_at) between ? and ?', [$start, $end]));
+        $earned = self::rows(fn ($q) => self::sold($q, $start, $end));
         foreach ($earned as $r) {
             $day = self::dhakaDay($r['delivered_at'] ?? $r['updated_at']);
             $put($day, 'delivered', 1);
@@ -293,7 +311,7 @@ final class FinanceReport
             $put($day, 'delivery_gap', (float) $r['delivery_gap']);
             $put($day, 'order_profit', (float) $r['profit']);
         }
-        $returned = self::rows(fn ($q) => $q->where('o.status', 'returned')->whereBetween('o.updated_at', [$start, $end]));
+        $returned = self::rows(fn ($q) => self::cameBack($q)->whereBetween('o.updated_at', [$start, $end]));
         foreach ($returned as $r) {
             $day = self::dhakaDay($r['updated_at']);
             $put($day, 'returned', 1);
@@ -355,10 +373,10 @@ final class FinanceReport
         $base = fn () => DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->leftJoinSub(self::restocked(), 'ri', 'ri.order_item_id', '=', 'oi.id')->where('o.is_deleted', false);
         $kept = self::KEPT;
-        $sold = $base()->whereIn('o.status', ['delivered', 'partial_delivered'])->whereRaw('coalesce(o.delivered_at, o.updated_at) between ? and ?', [$start, $end])
+        $sold = self::sold($base(), $start, $end)
             ->groupBy('oi.product_id')->selectRaw("oi.product_id, max(oi.product_name) name, sum($kept) units, sum($kept * oi.product_price) sales,
                 sum($kept * coalesce(oi.cost_price,0)) cost, sum($kept * coalesce(oi.extra_cost,0)) extra, sum(case when oi.cost_price is null then 1 else 0 end) missing_cost, count(distinct o.id) orders")->get();
-        $back = $base()->where('o.status', 'returned')->whereBetween('o.updated_at', [$start, $end])
+        $back = self::cameBack($base())->whereBetween('o.updated_at', [$start, $end])
             ->groupBy('oi.product_id')->selectRaw('oi.product_id, max(oi.product_name) name, sum(oi.quantity) units')->get()->keyBy('product_id');
         $rows = [];
         foreach ($sold as $r) {
@@ -408,14 +426,14 @@ final class FinanceReport
             $out[$key($r->ad_id)] ??= $blank($key($r->ad_id));
             $out[$key($r->ad_id)]['placed'] += (int) $r->n;
         }
-        foreach (self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])->whereRaw('coalesce(o.delivered_at, o.updated_at) between ? and ?', [$start, $end])) as $o) {
+        foreach (self::rows(fn ($q) => self::sold($q, $start, $end)) as $o) {
             $k = $key($o['ad_id']);
             $out[$k] ??= $blank($k);
             $out[$k]['delivered']++;
             $out[$k]['revenue'] += $o['sales'] + $o['customer_shipping'];
             $out[$k]['order_profit'] += (float) $o['profit'];
         }
-        foreach (self::rows(fn ($q) => $q->where('o.status', 'returned')->whereBetween('o.updated_at', [$start, $end])) as $o) {
+        foreach (self::rows(fn ($q) => self::cameBack($q)->whereBetween('o.updated_at', [$start, $end])) as $o) {
             $k = $key($o['ad_id']);
             $out[$k] ??= $blank($k);
             $out[$k]['returned']++;
@@ -441,8 +459,8 @@ final class FinanceReport
     public static function courier(string $from, string $to): array
     {
         [$start, $end] = self::window($from, $to);
-        $earned = self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])->whereRaw('coalesce(o.delivered_at, o.updated_at) between ? and ?', [$start, $end]));
-        $returned = self::rows(fn ($q) => $q->where('o.status', 'returned')->whereBetween('o.updated_at', [$start, $end]));
+        $earned = self::rows(fn ($q) => self::sold($q, $start, $end));
+        $returned = self::rows(fn ($q) => self::cameBack($q)->whereBetween('o.updated_at', [$start, $end]));
         $zones = [];
         $z = fn ($r) => ($r['shipping_zone'] ?? '') === 'inside_dhaka' ? 'inside_dhaka' : 'outside_dhaka';
         $blank = ['delivered' => 0, 'returned' => 0, 'courier_charge' => 0.0, 'cod_charge' => 0.0, 'customer_paid' => 0.0, 'estimated' => 0];
@@ -471,7 +489,7 @@ final class FinanceReport
         }
 
         $owed = 0.0;
-        foreach (self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])->whereRaw('coalesce(o.delivered_at, o.updated_at) <= ?', [$end])) as $r) {
+        foreach (self::rows(fn ($q) => self::sold($q, null, $end)) as $r) {
             $owed += (float) $r['cash_collected'] - (float) $r['courier_charge'] - (float) $r['cod_charge'];
         }
         $pay = DB::table('courier_payments')->where('status', 'paid');
