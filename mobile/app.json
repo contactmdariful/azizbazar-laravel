@@ -2,14 +2,14 @@
   "expo": {
     "name": "AB Reseller",
     "slug": "ab-reseller",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "scheme": "abreseller",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.azizbazar.reseller",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png"
