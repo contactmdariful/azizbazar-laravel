@@ -76,8 +76,20 @@ appId: com.azizbazar.reseller
 - tapOn: "Low alert"
 - extendedWaitUntil: { visible: "Low balance alert", timeout: 10000 }
 - takeScreenshot: 11b-popup-form
-- tapOn: "Close"
+- back
 - waitForAnimationToEnd: { timeout: 8000 }
+# Top up against a stand-in gateway: the payment page opens inside the app and closes itself on return.
+- tapOn: "Top up"
+- extendedWaitUntil: { visible: "Top up .* online", timeout: 10000 }
+- takeScreenshot: 11c-popup-topup
+- tapOn: "Top up .* online"
+- extendedWaitUntil: { visible: "Finish test payment", timeout: 60000 }
+- assertVisible: "Secure payment"
+- takeScreenshot: 11d-pay-inside-app
+- tapOn: "Finish test payment"
+- extendedWaitUntil: { notVisible: "Secure payment", timeout: 30000 }
+- extendedWaitUntil: { visible: "Top up of .* added", timeout: 30000 }
+- takeScreenshot: 11e-topped-up
 - back
 - extendedWaitUntil: { visible: "More", timeout: 15000 }
 - scrollUntilVisible: { element: "Payout accounts", direction: DOWN, centerElement: true }

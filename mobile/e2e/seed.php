@@ -19,4 +19,6 @@ foreach ([['Boys Kurta Set', 650, 390, 750], ['Glass Water Bottle', 350, 220, 40
     DB::table('product_variants')->insert(['id' => (string) Str::uuid(), 'product_id' => $id, 'stock' => 20]);
     DB::table('product_reseller_prices')->insert(['product_id' => $id, 'reseller_price' => $cost, 'suggested_selling_price' => $suggested]);
 }
+DB::table('site_settings')->where('key', 'payment_gateway')->delete();
+DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'payment_gateway', 'value' => json_encode(['is_enabled' => true, 'uddoktapay_api_key' => 'e2e-fake-key', 'uddoktapay_api_url' => 'http://127.0.0.1:8001/api'])]);
 echo "seeded\n";

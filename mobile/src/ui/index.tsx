@@ -153,7 +153,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <Modal visible={open && stage === 'ready'} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={[s.popupArea, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-        <Pressable accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: '#0E153066' }]} onPress={onClose} />
+        <Pressable accessibilityLabel="Close popup background" style={[StyleSheet.absoluteFill, { backgroundColor: '#0E153066' }]} onPress={onClose} />
         <View style={s.sheet}>
           <Row between style={s.popupHead}>
             <T size={17} weight="800" style={{ flex: 1 }}>{title}</T>

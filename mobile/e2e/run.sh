@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT=$(pwd)
 OUT="$ROOT/e2e-out"; mkdir -p "$OUT"
 (cd backend && nohup php artisan serve --host=0.0.0.0 --port=8000 --no-reload >"$OUT/server.log" 2>&1 &)
+(nohup php -S 0.0.0.0:8001 mobile/e2e/fake-gateway.php >"$OUT/gateway.log" 2>&1 &)
 curl -fsSL "https://get.maestro.mobile.dev" | bash
 export PATH="$PATH:$HOME/.maestro/bin" MAESTRO_CLI_NO_ANALYTICS=1
 adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
