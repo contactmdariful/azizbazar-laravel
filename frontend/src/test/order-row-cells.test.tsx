@@ -27,6 +27,13 @@ describe('order list cells', () => {
     expect(screen.getByText('Awaiting courier delivery update')).toBeTruthy();
   });
 
+  it('highlights the latest note under the customer address', () => {
+    render(<CustomerCell order={{ ...base, latest_courier_note: 'Send it fast', latest_courier_note_source: 'reseller' }} ratingLabel="x" onRating={vi.fn()} onOpen={vi.fn()} />);
+    const note = screen.getByTestId('order-note');
+    expect(note.textContent).toContain('Reseller note');
+    expect(note.textContent).toContain('Send it fast');
+  });
+
   it('lists products and the profit split', () => {
     render(<><ProductCell items={[{ id: 'a', product_name: 'Rack', quantity: 2 }, { id: 'b', product_name: 'Mug', quantity: 1 }]} />
       <MoneyCell order={{ total: 500, advance_payment_status: 'paid', advance_payment_amount: 100 }} money={{ items: 450, delivery: 50, cost: 200, courier: 60, courier_estimated: true, cod_fee: 5, profit: 185, expected: true }} /></>);

@@ -317,7 +317,9 @@ final class OrderRpc
             $its = $items[$r['id']] ?? collect();
             $out = $gw->castOut('orders', $r);
             $out['pickup_verified'] = OrderService::pickupEvidence($r);
-            $out['latest_courier_note'] = ($notes[$r['id']] ?? collect())->first()->note ?? null;
+            $latest = ($notes[$r['id']] ?? collect())->first();
+            $out['latest_courier_note'] = $latest->note ?? null;
+            $out['latest_courier_note_source'] = $latest->source ?? null;
             $out['courier_message'] = ($messages[$r['id']] ?? collect())->first(fn ($m) => $m->consignment_id === $r['consignment_id'])->message ?? null;
             $out['item_summary'] = $its->isEmpty() ? null : $its->map(fn ($i) => $i->product_name . ' ×' . $i->quantity)->implode(', ');
             $out['item_quantity'] = (int) $its->sum('quantity');

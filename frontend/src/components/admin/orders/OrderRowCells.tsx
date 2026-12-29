@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, ChevronDown, Copy, Facebook, LayoutTemplate, MessageCircle, Package, Phone, Repeat, Send, Store, Truck, UserCheck } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, ChevronDown, Copy, Facebook, LayoutTemplate, MessageCircle, Package, Phone, Repeat, Send, Store, Truck, UserCheck, StickyNote } from 'lucide-react';
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -83,6 +83,7 @@ export interface CustomerCellProps {
     reseller_id?: string | null; reseller_business_name?: string | null; reseller_phone?: string | null; reseller_profit?: number | string | null;
     order_source?: string | null; source_site?: string | null; external_number?: string | null; reseller_customer_paid?: number | string | null; total?: number | string | null;
     courier_source?: string | null; courier_self_booked?: boolean | number | null; external_courier?: string | null; consignment_id?: string | null; customer_history?: CustomerCounts | null;
+    latest_courier_note?: string | null; latest_courier_note_source?: string | null; courier_message?: string | null;
   };
   rating?: RatingRow;
   ratingLabel: string;
@@ -116,6 +117,15 @@ export function CustomerCell({ order, rating, ratingLabel, onRating, onOpen }: C
         </span>
       )}
       {order.customer_address && <p className="truncate text-xs text-muted-foreground" title={order.customer_address}>{order.customer_address}</p>}
+      {/* The rider's own message is already shown with the status, so it is not repeated here. */}
+      {order.latest_courier_note && order.latest_courier_note !== order.courier_message && (
+        <div data-testid="order-note" className="rounded-md border border-amber-300 border-l-4 border-l-amber-500 bg-amber-50 px-2 py-1.5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+            <StickyNote className="h-3 w-3 shrink-0" />{order.latest_courier_note_source?.startsWith('reseller') ? 'Reseller note' : 'Note'}
+          </p>
+          <p className="line-clamp-4 break-words text-sm font-medium leading-snug" title={order.latest_courier_note}>{order.latest_courier_note}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -277,9 +287,6 @@ export function StatusCell({ order, labels, colors, onChange }: {
       )}
       {order.courier_message && ['confirmed', 'shipped'].includes(order.status) && (
         <p className="flex items-start gap-1 text-xs" data-testid="rider-note"><MessageCircle className="mt-0.5 h-3 w-3 shrink-0" /><span className="break-words">{order.courier_message}</span></p>
-      )}
-      {order.latest_courier_note && order.latest_courier_note !== order.courier_message && (
-        <p className="line-clamp-2 text-xs text-muted-foreground" title={order.latest_courier_note}>Note: {order.latest_courier_note}</p>
       )}
       {hint && (
         <span className={cn('flex items-center gap-1 text-[11px] leading-tight', hint.who === 'courier' ? 'text-muted-foreground' : 'text-primary')}>
