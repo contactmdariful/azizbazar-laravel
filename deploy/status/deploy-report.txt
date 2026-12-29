@@ -1,11 +1,13 @@
-# Deploy report 2026-12-28T08:17:28Z commit 2dd4e1a
+# Deploy report 2026-12-29T17:47:46Z commit d2b043d
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
+
+  2026_12_29_000018_self_booked_parcels ......................... 21.01ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -17,10 +19,14 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
    INFO  Events cached successfully.  
 
 FAVICON: saved favicon (100407 bytes)
-MIGRATIONS: 129 ran
+MIGRATIONS: 130 ran
 CRON=installed (live)
 INSTALL_OK
 exit=0
 --- smoke (served by this server for azizbazar.com, DNS not required) ---
-ssh: connect to host 161.248.188.172 port 41: Connection timed out
+/api/health -> 200 application/json
+/ -> 200 text/html
+/sitemap.xml -> 200 application/xml
+/storage/v1/object/public/product-images/none.png -> 404 text/html; charset=utf-8
+/lp/smoketest-nonexistent-page -> 200 text/html; charset=UTF-8
 {"ok":true,"app":"azizbazar","db":true}
