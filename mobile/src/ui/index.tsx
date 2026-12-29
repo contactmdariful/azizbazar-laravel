@@ -144,22 +144,22 @@ export function Screen({ title, back, right, children, onRefresh, footer, scroll
   );
 }
 
-/** Bottom sheet. */
+/** Popup: a rounded card in the middle of the screen, with the app still visible around it. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { toastView } = useContext(Ui);
   // A sheet is its own window on Android: it must disappear while the app is locked.
   const { stage } = useAuth();
   return (
-    <Modal visible={open && stage === 'ready'} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
+    <Modal visible={open && stage === 'ready'} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView behavior="padding" style={[s.popupArea, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
         <Pressable accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: '#0E153066' }]} onPress={onClose} />
-        <View style={[s.sheet, { paddingBottom: 16 + insets.bottom }]}>
-          <Row between>
+        <View style={s.sheet}>
+          <Row between style={s.popupHead}>
             <T size={17} weight="800" style={{ flex: 1 }}>{title}</T>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose}><Icon name="close" size={24} color={C.muted} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={s.popupClose}><Icon name="close" size={20} color={C.muted} /></Pressable>
           </Row>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingTop: 12 }}>{children}</ScrollView>
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, padding: 16 }}>{children}</ScrollView>
         </View>
         {toastView}
       </KeyboardAvoidingView>
@@ -202,9 +202,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
           <View style={s.dialog}>
             <T size={17} weight="800">{ask?.title}</T>
             {ask?.text && <T color={C.muted}>{ask.text}</T>}
-            <Row style={{ justifyContent: 'flex-end', marginTop: 6 }}>
-              <Button small kind="outline" title="Cancel" onPress={() => answer(false)} />
-              <Button small kind={ask?.danger ? 'danger' : 'blue'} title={ask?.yes ?? 'OK'} onPress={() => answer(true)} />
+            <Row style={{ marginTop: 8, gap: 10 }}>
+              <Button style={{ flex: 1 }} kind="outline" title="Cancel" onPress={() => answer(false)} />
+              <Button style={{ flex: 1 }} kind={ask?.danger ? 'danger' : 'blue'} title={ask?.yes ?? 'OK'} onPress={() => answer(true)} />
             </Row>
           </View>
         </View>
@@ -224,8 +224,11 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, minHeight: 56 },
   barBack: { marginLeft: -6, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line },
-  sheet: { backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, maxHeight: '88%' },
+  popupArea: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
+  sheet: { width: '100%', maxWidth: 420, maxHeight: '100%', backgroundColor: C.bg, borderRadius: 24, overflow: 'hidden', elevation: 12 },
+  popupHead: { backgroundColor: C.white, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
+  popupClose: { width: 32, height: 32, borderRadius: R.pill, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
   toast: { position: 'absolute', left: 16, right: 16, borderRadius: R.md, padding: 14, flexDirection: 'row', gap: 10, alignItems: 'center', zIndex: 100, elevation: 8 },
   dialogBack: { flex: 1, backgroundColor: '#0E153080', justifyContent: 'center', padding: 24 },
-  dialog: { backgroundColor: C.white, borderRadius: R.lg, padding: 20, gap: 10 },
+  dialog: { backgroundColor: C.white, borderRadius: 24, padding: 20, gap: 10, width: '100%', maxWidth: 380, alignSelf: 'center' },
 });

@@ -27,6 +27,11 @@ appId: com.azizbazar.reseller
 - tapOn: "Products"
 - extendedWaitUntil: { visible: "Boys Kurta Set", timeout: 30000 }
 - takeScreenshot: 05-products
+- tapOn: "Sort and filter"
+- extendedWaitUntil: { visible: "Sort & filter", timeout: 10000 }
+- takeScreenshot: 05b-popup-filter
+- back
+- extendedWaitUntil: { visible: "Boys Kurta Set", timeout: 10000 }
 - tapOn: "Boys Kurta Set"
 - extendedWaitUntil: { visible: "Order now", timeout: 30000 }
 - takeScreenshot: 06-product
@@ -53,6 +58,7 @@ appId: com.azizbazar.reseller
 - takeScreenshot: 07-new-order
 - tapOn: "Submit order"
 - extendedWaitUntil: { visible: "Place order", timeout: 20000 }
+- takeScreenshot: 07b-popup-confirm
 - tapOn: "Place order"
 - extendedWaitUntil: { visible: "Emulator Customer", timeout: 60000 }
 - takeScreenshot: 08-orders
@@ -67,6 +73,11 @@ appId: com.azizbazar.reseller
 - tapOn: "Balance & top up"
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: 11-wallet
+- tapOn: "Low alert"
+- extendedWaitUntil: { visible: "Low balance alert", timeout: 10000 }
+- takeScreenshot: 11b-popup-form
+- tapOn: "Close"
+- waitForAnimationToEnd: { timeout: 8000 }
 - back
 - extendedWaitUntil: { visible: "More", timeout: 15000 }
 - scrollUntilVisible: { element: "Payout accounts", direction: DOWN, centerElement: true }

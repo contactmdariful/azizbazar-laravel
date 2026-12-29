@@ -85,6 +85,8 @@ const ResellerDashboard = () => (
 );
 
 const ResellerDashboardInner = () => {
+  // Lets index.css style this panel's popups on phones.
+  useEffect(() => { document.body.classList.add('reseller-area'); return () => document.body.classList.remove('reseller-area'); }, []);
   const { user, isLoading, signOut } = useAuth();
   const cart = useResellerCart();
   const qc = useQueryClient();

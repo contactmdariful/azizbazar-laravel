@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Linking } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { APP_VERSION, SITE } from '@/lib/api';
 import { isNewer } from '@/lib/version';
-import { Button, Sheet, T } from '@/ui';
+import { Button, IconTile, Sheet, T } from '@/ui';
 import { C } from './theme';
 
 /** Tells the reseller when a newer app is published on the website. */
@@ -18,8 +18,10 @@ export function UpdateNotice() {
   if (!data || closed || !isNewer(data.version, APP_VERSION) || !data.apk?.startsWith('/downloads/')) return null;
   return (
     <Sheet open onClose={() => setClosed(true)} title="New version available">
-      <T color={C.muted}>{`AB Reseller ${data.version} পাওয়া যাচ্ছে। ডাউনলোড করে ইনস্টল করুন — আপনার লগইন থেকে যাবে।`}</T>
+      <View style={{ alignSelf: 'center' }}><IconTile name="rocket-outline" tone="orange" size={64} /></View>
+      <T center color={C.muted}>{`AB Reseller ${data.version} পাওয়া যাচ্ছে। ডাউনলোড করে ইনস্টল করুন — আপনার লগইন থেকে যাবে।`}</T>
       <Button title="Download update" icon="download-outline" onPress={() => Linking.openURL(`${SITE}${data.apk}`)} />
+      <Button title="Later" kind="plain" onPress={() => setClosed(true)} />
     </Sheet>
   );
 }

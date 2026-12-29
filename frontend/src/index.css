@@ -646,7 +646,7 @@ body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(input, textarea, 
 body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(table) { min-width: revert; }
 body.admin-area [role="dialog"] .overflow-x-auto { max-width: 100%; }
 @media (max-width: 639px) {
-  body.admin-area :is([role="dialog"], [role="alertdialog"]):not([data-side]) { padding: 1rem; width: calc(100vw - 1rem); }
+  body.admin-area :is([role="dialog"], [role="alertdialog"]):not([data-side]) { padding: 1rem; width: calc(100vw - 2rem); max-height: 82dvh; border-radius: 1.25rem; }
 }
 
 /* Hard guarantee against the recurring "sidebar freezes" bug: Radix (Dialog/AlertDialog/
@@ -669,4 +669,16 @@ body.admin-area [role="dialog"] .overflow-x-auto { max-width: 100%; }
 body.admin-area [data-sidebar],
 body.admin-area header {
   pointer-events: auto;
+}
+
+/* Phone popups in the admin and reseller panels: a rounded card with space on every side instead of
+   covering the whole screen. The shop (customer pages) is not affected. */
+@media (max-width: 640px) {
+  :where(body.admin-area, body.reseller-area) .ui-popup { overflow-y: auto; }
+  body.admin-area .ui-popup,
+  body.reseller-area .ui-popup {
+    width: calc(100% - 2rem);
+    max-height: 82dvh;
+    border-radius: 1.25rem;
+  }
 }
