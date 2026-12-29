@@ -69,7 +69,7 @@ import ShippingConfirmModal from '@/components/admin/ShippingConfirmModal';
 import ShippingLabelButton from '@/components/admin/ShippingLabelButton';
 import SourceBadge, { type SourceFields } from '@/components/admin/orders/SourceBadge';
 import OrderQuickEdit from '@/components/admin/orders/OrderQuickEdit';
-import { ConsignmentLine, CustomerCell, MoneyCell, ProductCell, PurchaseLine, SourceBadges, StatusCell } from '@/components/admin/orders/OrderRowCells';
+import { ConsignmentLine, CustomerCell, MoneyCell, ProductCell, PurchaseLine, ResellerInfo, SourceBadges, StatusCell } from '@/components/admin/orders/OrderRowCells';
 import LifecycleSummaryCards from '@/components/admin/lifecycle/LifecycleSummaryCards';
 import { allowedNextStatuses, BUCKETS, BucketKey, operationalStage } from '@/lib/orderLifecycle';
 import { Link } from 'react-router-dom';
@@ -1162,6 +1162,7 @@ const Orders = () => {
                       </div>
                       <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'dd MMM yy')}</div>
                       <div className="whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'hh:mm a')}</div>
+                      {(order as { reseller_id?: string | null }).reseller_id && <div className="mt-2 min-w-[180px] max-w-[230px]"><ResellerInfo order={order as never} /></div>}
                     </TableCell>
                     <TableCell className="align-top"><ProductCell items={order.items} /></TableCell>
                     <TableCell className="align-top">

@@ -90,7 +90,7 @@ export interface CustomerCellProps {
   onOpen: () => void;
 }
 
-/** Customer details; when a reseller placed the order, the reseller is shown underneath. */
+/** Customer details. The reseller of an order is shown in the Order column (ResellerInfo). */
 export function CustomerCell({ order, rating, ratingLabel, onRating, onOpen }: CustomerCellProps) {
   const history = order.customer_history;
   const earlier = history ? history.orders - 1 : 0;
@@ -116,7 +116,6 @@ export function CustomerCell({ order, rating, ratingLabel, onRating, onOpen }: C
         </span>
       )}
       {order.customer_address && <p className="truncate text-xs text-muted-foreground" title={order.customer_address}>{order.customer_address}</p>}
-      {order.reseller_id && <ResellerInfo order={order} />}
     </div>
   );
 }

@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { CustomerCell, MoneyCell, ProductCell, StatusCell, nextStep } from '@/components/admin/orders/OrderRowCells';
+import { CustomerCell, MoneyCell, ProductCell, ResellerInfo, StatusCell, nextStep } from '@/components/admin/orders/OrderRowCells';
 
 const base = { status: 'pending', customer_name: 'Test Buyer', customer_phone: '01700000000', customer_address: 'House 1', shipping_zone: 'outside_dhaka' };
 const labels = { pending: 'Pending', confirmed: 'Confirmed', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned', abandoned: 'Incomplete' };
 
 describe('order list cells', () => {
-  it('shows the reseller under the customer only for reseller orders', () => {
+  it('keeps the reseller box out of the customer cell and shows it on its own', () => {
     const { rerender } = render(<CustomerCell order={base} ratingLabel="Rating unavailable" onRating={vi.fn()} onOpen={vi.fn()} />);
     expect(screen.queryByTestId('order-reseller')).toBeNull();
     rerender(<CustomerCell order={{ ...base, reseller_id: 'r1', reseller_business_name: 'Test Shop', reseller_phone: '01800000000', reseller_profit: 120, courier_source: 'reseller', customer_history: { orders: 3, delivered: 2, failed: 0 } }} ratingLabel="Rating unavailable" onRating={vi.fn()} onOpen={vi.fn()} />);
+    expect(screen.queryByTestId('order-reseller')).toBeNull();
+    render(<ResellerInfo order={{ ...base, reseller_id: 'r1', reseller_business_name: 'Test Shop', reseller_phone: '01800000000', reseller_profit: 120, courier_source: 'reseller' }} />);
     const box = screen.getByTestId('order-reseller');
     expect(box.textContent).toContain('Test Shop');
     expect(box.textContent).toContain('৳120');
