@@ -67,8 +67,8 @@ class ResellerProductsApiController extends Controller
             $vs = ($variants[$p->id] ?? collect())->map(fn ($v) => ['id' => $v->id, 'stock' => (int) $v->stock, 'size' => $v->size, 'color' => $v->color])->values();
             return [
                 'id' => $p->id,
-                'name' => $p->name_en,
-                'description' => $p->description_en,
+                'name' => \App\Support\DescriptionCleaner::cleanName((string) $p->name_en),
+                'description' => \App\Support\DescriptionCleaner::clean($p->description_en),
                 'retail_price' => (float) $p->price,
                 'your_cost' => (float) $p->reseller_price,
                 'suggested_selling_price' => $p->suggested_selling_price !== null ? (float) $p->suggested_selling_price : null,

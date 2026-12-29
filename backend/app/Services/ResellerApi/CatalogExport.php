@@ -79,7 +79,7 @@ final class CatalogExport
                     'Variant Inventory Policy' => 'deny', 'Variant Fulfillment Service' => 'manual', 'Variant Price' => $price, 'Variant Compare At Price' => $compare,
                     'Variant Requires Shipping' => true, 'Variant Taxable' => false, 'Variant Image' => $v['image'] && ! str_starts_with($v['image'], 'data:') ? $v['image'] : ''];
                 if ($i === 0) {
-                    $r += ['Title' => $p['name'], 'Body (HTML)' => $p['description_html'] ?? '', 'Vendor' => $vendor ?: ($p['brand']['name'] ?? 'Aziz Bazar'), 'Type' => $type, 'Tags' => $tags,
+                    $r += ['Title' => $p['name'], 'Body (HTML)' => $p['description_html'] ?? '', 'Vendor' => $vendor ?: ($p['brand']['name'] ?? ''), 'Type' => $type, 'Tags' => $tags,
                         'Published' => true, 'SEO Title' => $p['name'], 'SEO Description' => mb_substr($p['short_description'] ?: $p['description_text'], 0, 320), 'Status' => 'active'];
                 }
                 if (isset($imgs[$i])) { $r += ['Image Src' => $imgs[$i]['url'], 'Image Position' => $i + 1, 'Image Alt Text' => $imgs[$i]['alt']]; }
@@ -108,7 +108,7 @@ final class CatalogExport
             $sizes = array_values(array_unique(array_filter(array_column($vs, 'size'))));
             $colors = array_values(array_unique(array_filter(array_column($vs, 'color'))));
             $base = ['SKU' => $p['sku'], 'Name' => $p['name'], 'Published' => 1, 'Is featured?' => 0, 'Visibility in catalog' => 'visible', 'Short description' => $p['short_description'] ?? '',
-                'Description' => $p['description_html'] ?? '', 'Tax status' => 'none', 'Categories' => $cats, 'Tags' => 'Aziz Bazar', 'Images' => $imgs, 'Meta: _azb_product_id' => $p['id']];
+                'Description' => $p['description_html'] ?? '', 'Tax status' => 'none', 'Categories' => $cats, 'Tags' => '', 'Images' => $imgs, 'Meta: _azb_product_id' => $p['id']];
             if (! $vs) {
                 $tracked = $p['total_stock'] !== null;
                 $rows[] = $base + ['Type' => 'simple', 'In stock?' => $p['in_stock'] ? 1 : 0, 'Stock' => $tracked ? (int) $p['total_stock'] : '', 'Manage stock?' => $tracked ? 1 : 0,

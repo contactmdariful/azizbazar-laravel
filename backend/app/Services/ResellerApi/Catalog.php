@@ -2,6 +2,7 @@
 
 namespace App\Services\ResellerApi;
 
+use App\Support\DescriptionCleaner;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +69,9 @@ final class Catalog
         return $rows->map(function ($p) use ($images, $variants, $cats, $brands, $packaging) {
             $vs = $variants[$p->id] ?? [];
             $cost = (float) $p->reseller_price;
-            $desc = $p->description_html ?: $p->description_en;
+            // Never pass this shop's name, number or ordering lines on to a reseller's website.
+            $desc = DescriptionCleaner::clean($p->description_html ?: $p->description_en) ?: null;
+            $name = DescriptionCleaner::cleanName((string) $p->name_en);
             $hl = is_string($p->highlights ?? null) ? (json_decode($p->highlights, true) ?: []) : ($p->highlights ?? []);
             $stock = array_sum(array_column($vs, 'stock'));
             $sku = $p->sku ?: 'AZB-' . strtoupper(substr(str_replace('-', '', $p->id), 0, 8));
@@ -76,14 +79,14 @@ final class Catalog
                 'id' => $p->id,
                 'sku' => $sku,
                 'slug' => $p->slug,
-                'name' => $p->name_en,
-                'short_description' => $p->short_description,
+                'name' => $name,
+                'short_description' => self::text(DescriptionCleaner::clean($p->short_description)) ?: null,
                 'description_html' => $desc,
                 'description_text' => self::text($desc),
                 'highlights' => array_values(array_filter(array_map('strval', is_array($hl) ? $hl : []))),
                 'categories' => ($cats[$p->id] ?? collect())->map(fn ($c) => ['id' => $c->id, 'name' => $c->name_en, 'slug' => $c->slug, 'parent_id' => $c->parent_id])->values()->all(),
                 'brand' => isset($brands[$p->brand_id ?? '']) ? ['id' => $brands[$p->brand_id]->id, 'name' => $brands[$p->brand_id]->name, 'slug' => $brands[$p->brand_id]->slug] : null,
-                'images' => ($images[$p->id] ?? collect())->values()->map(fn ($i, $k) => ['url' => self::absUrl($i->image_url), 'alt' => $i->alt_text ?: $p->name_en, 'position' => $k + 1])->all(),
+                'images' => ($images[$p->id] ?? collect())->values()->map(fn ($i, $k) => ['url' => self::absUrl($i->image_url), 'alt' => DescriptionCleaner::cleanName((string) ($i->alt_text ?: $name)), 'position' => $k + 1])->all(),
                 'video_url' => $p->video_url ?: null,
                 'retail_price' => self::num($p->price),
                 'compare_price' => self::num($p->compare_price),
