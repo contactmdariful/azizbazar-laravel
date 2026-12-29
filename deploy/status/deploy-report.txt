@@ -1,11 +1,13 @@
-# Deploy report 2026-12-29T19:13:43Z commit 311e587
+# Deploy report 2026-12-29T19:21:17Z commit f7fdd37
 DOCROOT=azizbazar.com
   errors: ~
   messages: ~
   status: 1
 PHP_HANDLER: 2 ea-php83 lines in .htaccess
 
-   INFO  Nothing to migrate.  
+   INFO  Running migrations.  
+
+  2026_12_30_000020_clean_product_descriptions ................. 350.91ms DONE
 
 
    INFO  Configuration cached successfully.  
@@ -17,7 +19,7 @@ PHP_HANDLER: 2 ea-php83 lines in .htaccess
    INFO  Events cached successfully.  
 
 FAVICON: saved favicon (100407 bytes)
-MIGRATIONS: 130 ran
+MIGRATIONS: 131 ran
 CRON=installed (live)
 INSTALL_OK
 exit=0
