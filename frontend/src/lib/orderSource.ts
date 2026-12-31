@@ -59,7 +59,7 @@ export const CHANNEL_LABEL: Record<string, string> = {
   facebook_ad: 'Facebook ad', facebook: 'Facebook', instagram: 'Instagram', google_ad: 'Google ad', google: 'Google',
   tiktok_ad: 'TikTok ad', tiktok: 'TikTok', youtube: 'YouTube', messenger: 'Messenger', whatsapp: 'WhatsApp', call: 'Phone call',
   comment: 'Page comment', email: 'Email', sms: 'SMS', referral: 'Other website', direct: 'Direct / unknown', manual: 'Staff (manual)', other: 'Other',
-  reseller: 'Reseller',
+  reseller: 'Reseller', android_app: 'Android app',
 };
 
 export const MANUAL_CHANNELS = ['messenger', 'whatsapp', 'call', 'comment', 'manual', 'other'] as const;

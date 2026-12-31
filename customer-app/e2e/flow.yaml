@@ -1,0 +1,61 @@
+# Runs the real Android build against a throw-away server: browse, search, add to cart, order, see the order.
+appId: com.azizbazar.shop
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: "Boys Kurta Set", timeout: 120000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 01-home
+- tapOn: "শপ"
+- extendedWaitUntil: { visible: "4টি পণ্য", timeout: 30000 }
+- takeScreenshot: 02-shop
+- tapOn: { id: "search" }
+- inputText: "kurta"
+- hideKeyboard
+- extendedWaitUntil: { visible: "1টি পণ্য", timeout: 15000 }
+- tapOn: "Boys Kurta Set"
+- extendedWaitUntil: { visible: "কার্টে রাখুন", timeout: 30000 }
+- takeScreenshot: 03-product
+- tapOn: "কার্টে রাখুন"
+- scrollUntilVisible: { element: "রিভিউ লিখুন" }
+- takeScreenshot: 04-product-lower
+- tapOn: "Open cart"
+- extendedWaitUntil: { visible: "সাবটোটাল", timeout: 20000 }
+- takeScreenshot: 05-cart
+- tapOn: "অর্ডার করুন.*"
+- extendedWaitUntil: { visible: "ডেলিভারির ঠিকানা", timeout: 20000 }
+- tapOn: { id: "name" }
+- inputText: "Emulator Customer"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "phone" } }
+- tapOn: { id: "phone" }
+- inputText: "01712345678"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "address" } }
+- tapOn: { id: "address" }
+- inputText: "House 1 Road 2 Mirpur Dhaka"
+- hideKeyboard
+- scrollUntilVisible: { element: "ঢাকার ভিতরে" }
+- tapOn: "ঢাকার ভিতরে"
+- takeScreenshot: 06-checkout
+- tapOn: "অর্ডার কনফার্ম করুন.*"
+- extendedWaitUntil: { visible: "ধন্যবাদ! অর্ডার পেয়েছি", timeout: 60000 }
+- takeScreenshot: 07-success
+- tapOn: "অর্ডার দেখুন"
+- extendedWaitUntil: { visible: "ডেলিভারি ঠিকানা|অপেক্ষমাণ", timeout: 30000 }
+- takeScreenshot: 08-order
+- back
+- extendedWaitUntil: { visible: "আমার অর্ডার", timeout: 20000 }
+- takeScreenshot: 09-orders
+- tapOn: "অ্যাকাউন্ট"
+- extendedWaitUntil: { visible: "লগইন / রেজিস্টার", timeout: 20000 }
+- takeScreenshot: 10-account
+- tapOn: "লগইন / রেজিস্টার"
+- extendedWaitUntil: { visible: "পাসওয়ার্ড দিয়ে", timeout: 20000 }
+- takeScreenshot: 11-login
+# Closed and opened again: the order is still listed on this phone.
+- stopApp
+- launchApp: { stopApp: false }
+- extendedWaitUntil: { visible: "Boys Kurta Set", timeout: 90000 }
+- tapOn: "অর্ডার"
+- extendedWaitUntil: { visible: "ORD-.*", timeout: 30000 }

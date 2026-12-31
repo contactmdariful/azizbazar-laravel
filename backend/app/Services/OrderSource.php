@@ -13,7 +13,7 @@ final class OrderSource
     public const MANUAL = ['messenger', 'whatsapp', 'call', 'comment', 'manual', 'other'];
 
     public const ALL = ['facebook_ad', 'facebook', 'instagram', 'google_ad', 'google', 'tiktok_ad', 'tiktok', 'youtube',
-        'messenger', 'whatsapp', 'call', 'comment', 'email', 'sms', 'referral', 'direct', 'manual', 'other', 'reseller'];
+        'messenger', 'whatsapp', 'call', 'comment', 'email', 'sms', 'referral', 'direct', 'manual', 'other', 'reseller', 'android_app'];
 
     private const TAGS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'campaign_id', 'adset_id', 'ad_id'];
 
@@ -72,6 +72,9 @@ final class OrderSource
         $med = strtolower((string) ($t['utm_medium'] ?? ''));
         $paid = (bool) preg_match('/^(paid|cpc|ppc|ads?|paid_?social|cpm|sponsored)$/', $med) || ! empty($t['ad_id']) || ! empty($t['adset_id']);
         $isFb = (bool) preg_match('/^(facebook|fb|meta|ig|instagram|an|msg|messenger)$/', $src);
+        if ($src === 'android_app') {
+            return 'android_app';
+        }
         if ($src === 'messenger' || $src === 'msg') {
             return 'messenger';
         }
