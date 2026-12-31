@@ -6,9 +6,10 @@ import { router } from 'expo-router';
 import { imageUrl } from '@/lib/api';
 import { taka } from '@/lib/format';
 import { blocksOf } from '@/lib/html';
-import { isBogoActive } from '@/lib/rules';
-import { stockOf, type Product } from '@/lib/shop';
-import { Icon, Row, T } from '@/ui';
+import { useCart } from '@/lib/cart';
+import { isBogoActive, tiersOf } from '@/lib/rules';
+import { colorsOf, stockOf, type Product } from '@/lib/shop';
+import { Button, Icon, Row, Sheet, T, useUi } from '@/ui';
 import { C, R, shadow } from './theme';
 
 export const off = (p: { price: number; compare_price?: number | null }) => (p.compare_price && p.compare_price > p.price ? Math.round(((p.compare_price - p.price) / p.compare_price) * 100) : 0);
@@ -21,22 +22,46 @@ export function Photo({ uri, style, contain }: { uri?: string; style?: any; cont
 
 export const ProductCard = memo(function ProductCard({ p, width }: { p: Product; width: number }) {
   const sold = stockOf(p) === 0;
+  const cart = useCart();
+  const { toast } = useUi();
+  const [pick, setPick] = useState<'cart' | 'buy'>();
+  const colors = colorsOf(p).filter((c) => stockOf(p, c.name) !== 0);
+  const open = () => router.push(`/product/${p.slug}`);
+  const add = (buy: boolean, color?: string) => {
+    cart.add({ productId: p.id, slug: p.slug, name: p.name_en, base: p.price, price: p.price, qty: 1, color, image: p.images[0], tiers: tiersOf(p.quantity_tiers) });
+    setPick(undefined);
+    if (buy) router.push('/checkout'); else toast('কার্টে যোগ হয়েছে');
+  };
+  // Like the website: with more than one colour the customer chooses first.
+  const choose = (buy: boolean) => (colors.length > 1 ? setPick(buy ? 'buy' : 'cart') : add(buy, colors[0]?.name));
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={p.name_en} onPress={() => router.push(`/product/${p.slug}`)} style={({ pressed }) => [s.card, { width }, pressed && { opacity: 0.85 }]}>
-      <View>
-        <Photo uri={p.images[0]} style={{ width: '100%', aspectRatio: 1 }} />
-        {off(p) > 0 && <View style={s.off}><T size={11} weight="800" color={C.white}>{`-${off(p)}%`}</T></View>}
-        {sold && <View style={s.sold}><T size={12} weight="800" color={C.white}>স্টক শেষ</T></View>}
+    <View style={[s.card, { width }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={p.name_en} onPress={open} style={({ pressed }) => [{ flexGrow: 1 }, pressed && { opacity: 0.85 }]}>
+        <View>
+          <Photo uri={p.images[0]} style={{ width: '100%', aspectRatio: 1 }} />
+          {off(p) > 0 && <View style={s.off}><T size={11} weight="800" color={C.white}>{`${off(p)}% ছাড়`}</T></View>}
+          {sold && <View style={s.sold}><T size={12} weight="800" color={C.white}>স্টক শেষ</T></View>}
+        </View>
+        <View style={{ padding: 10, paddingBottom: 8, gap: 4 }}>
+          <T size={13} weight="600" lines={2} style={{ minHeight: 36 }}>{p.name_en}</T>
+          <Row gap={6}>
+            <T size={16} weight="800" color={C.orange}>{taka(p.price)}</T>
+            {off(p) > 0 && <T size={12} color={C.faint} style={{ textDecorationLine: 'line-through' }}>{taka(p.compare_price)}</T>}
+          </Row>
+          <T size={11} weight="700" color={C.green}>{off(p) > 0 ? `সাশ্রয় ${taka(p.compare_price! - p.price)}` : ' '}</T>
+          {(p.free_delivery || isBogoActive(p)) && <T size={11} weight="700" color={C.green}>{isBogoActive(p) ? 'একটি কিনলে একটি ফ্রি' : 'ফ্রি ডেলিভারি'}</T>}
+        </View>
+      </Pressable>
+      <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 6 }}>
+        <Button small kind="outline" title="কার্টে রাখুন" icon="cart-outline" disabled={sold} onPress={() => choose(false)} />
+        <Button small title="এখনই অর্ডার করুন" disabled={sold} onPress={() => choose(true)} />
       </View>
-      <View style={{ padding: 10, gap: 4 }}>
-        <T size={13} weight="600" lines={2} style={{ minHeight: 36 }}>{p.name_en}</T>
-        <Row gap={6}>
-          <T size={16} weight="800" color={C.orange}>{taka(p.price)}</T>
-          {off(p) > 0 && <T size={12} color={C.faint} style={{ textDecorationLine: 'line-through' }}>{taka(p.compare_price)}</T>}
-        </Row>
-        {(p.free_delivery || isBogoActive(p)) && <T size={11} weight="700" color={C.green}>{isBogoActive(p) ? 'একটি কিনলে একটি ফ্রি' : 'ফ্রি ডেলিভারি'}</T>}
-      </View>
-    </Pressable>
+      {pick && (
+        <Sheet open onClose={() => setPick(undefined)} title="রঙ বাছাই করুন">
+          {colors.map((c) => <Button key={c.name} kind="outline" title={c.name} onPress={() => add(pick === 'buy', c.name)} />)}
+        </Sheet>
+      )}
+    </View>
   );
 });
 

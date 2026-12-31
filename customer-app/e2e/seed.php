@@ -32,4 +32,16 @@ foreach ([['Boys Kurta Set', 650, 850, 'Clothing', 'a.png'], ['Glass Water Bottl
 DB::table('banners')->insert(['id' => $id(), 'image_url' => '/e2e/hero.jpg', 'is_active' => 1, 'sort_order' => 0]);
 DB::table('footer_settings')->delete();
 DB::table('footer_settings')->insert(['id' => $id(), 'contact_phone' => '01700000000', 'whatsapp_number' => '01700000000']);
+// The extras an admin can fill in, so the emulator run shows them.
+$kurta = DB::table('products')->where('slug', 'boys-kurta-set')->value('id');
+$bottle = DB::table('products')->where('slug', 'glass-water-bottle')->value('id');
+DB::table('products')->where('id', $kurta)->update([
+    'highlights' => json_encode(['নরম সুতি কাপড়', 'ধোয়ার পর রং ঠিক থাকে']), 'warranty_text' => '৭ দিনের রিপ্লেসমেন্ট',
+    'offer_ends_at' => now()->addDays(2)->utc()->format('Y-m-d H:i:s'), 'cross_sell_ids' => json_encode([$bottle]),
+    'faqs' => json_encode([['q' => 'সাইজ কীভাবে বুঝব?', 'a' => 'বয়স অনুযায়ী সাইজ বেছে নিন।']]),
+]);
+foreach (['announcement_bar' => ['text' => 'পণ্য হাতে পেয়ে টাকা দিন', 'is_active' => true], 'purchase_info' => ['cash_on_delivery' => true, 'delivery_days_dhaka' => '১-২ দিন', 'delivery_days_outside' => '৩-৪ দিন']] as $key => $value) {
+    DB::table('site_settings')->where('key', $key)->delete();
+    DB::table('site_settings')->insert(['id' => $id(), 'key' => $key, 'value' => json_encode($value)]);
+}
 echo "seeded\n";

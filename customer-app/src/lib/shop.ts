@@ -6,12 +6,16 @@ import type { AdvanceRule, Category, Zone } from './rules';
 export interface Variant { id: string; stock: number; color?: { name: string; hex_code?: string | null } | null }
 export interface Product {
   id: string; name_en: string; slug: string; price: number; compare_price?: number | null; video_url?: string | null;
-  is_featured?: boolean; created_at: string; free_delivery?: boolean; bogo_enabled?: boolean; bogo_free_product_id?: string | null; bogo_ends_at?: string | null;
+  is_featured?: boolean; created_at: string; free_delivery?: boolean; quantity_tiers?: unknown; bogo_enabled?: boolean; bogo_free_product_id?: string | null; bogo_ends_at?: string | null;
   images: string[]; variants: Variant[]; categoryIds: string[];
 }
-export interface ProductFull extends Product { description: string; specs: { spec_key: string; spec_value: string }[]; quantity_tiers?: unknown }
+export interface ProductFull extends Product {
+  description: string; specs: { spec_key: string; spec_value: string }[];
+  short_description?: string | null; highlights?: string[] | null; offer_ends_at?: string | null;
+  warranty_text?: string | null; warranty_terms?: string | null; faqs?: { q: string; a: string }[] | null; cross_sell_ids?: string[] | null;
+}
 
-const LIST = 'id, name_en, slug, price, compare_price, video_url, is_featured, created_at, free_delivery, bogo_enabled, bogo_free_product_id, bogo_ends_at, product_images (*), product_variants (*, color:colors(*)), product_categories (category_id)';
+const LIST = 'id, name_en, slug, price, compare_price, video_url, is_featured, created_at, free_delivery, quantity_tiers, bogo_enabled, bogo_free_product_id, bogo_ends_at, product_images (*), product_variants (*, color:colors(*)), product_categories (category_id)';
 
 const shape = (p: any): Product => ({
   ...p, price: Number(p.price), compare_price: p.compare_price ? Number(p.compare_price) : null,
@@ -46,7 +50,7 @@ export const useProduct = (slug: string) => useQuery({
   queryFn: async (): Promise<ProductFull | null> => {
     const d = await db<any>({ table: 'products', select: '*, product_images (*), product_variants (*, color:colors(*)), product_categories (category_id), product_specifications (*)', eq: { slug, is_active: true }, single: true });
     if (!d) return null;
-    return { ...shape(d), description: d.description_html || d.description_en || '', specs: d.product_specifications ?? [], quantity_tiers: d.quantity_tiers };
+    return { ...shape(d), description: d.description_html || d.description_en || '', specs: d.product_specifications ?? [] };
   },
 });
 
@@ -65,11 +69,13 @@ export interface Settings {
   site_info?: { name_en?: string; phone?: string; email?: string; address?: string };
   advance_payment_config?: AdvanceRule;
   payment_gateway?: { is_enabled?: boolean };
+  announcement_bar?: { text?: string; is_active?: boolean };
+  purchase_info?: { cash_on_delivery?: boolean; check_before_pay?: boolean; delivery_days_dhaka?: string; delivery_days_outside?: string; return_policy?: string };
 }
 export const useSettings = () => useQuery({
   queryKey: ['settings'],
   queryFn: async () => {
-    const rows = await db<{ key: string; value: any }[]>({ table: 'site_settings', in: { key: ['shipping_rates', 'site_info', 'advance_payment_config', 'payment_gateway'] } });
+    const rows = await db<{ key: string; value: any }[]>({ table: 'site_settings', in: { key: ['shipping_rates', 'site_info', 'advance_payment_config', 'payment_gateway', 'announcement_bar', 'purchase_info'] } });
     return Object.fromEntries((rows ?? []).map((r) => [r.key, r.value])) as Settings;
   },
 });

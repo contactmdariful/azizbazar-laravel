@@ -23,14 +23,14 @@ export const Card = ({ children, style, onPress }: { children: ReactNode; style?
   ? <Pressable accessibilityRole="button" onPress={onPress} android_ripple={{ color: '#0A55E014' }} style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }, style]}>{children}</Pressable>
   : <View style={[s.card, style]}>{children}</View>;
 
-export function Button({ title, onPress, kind = 'primary', icon, busy, disabled, small, style }: {
-  title: string; onPress: () => void; kind?: 'primary' | 'blue' | 'outline' | 'danger' | 'plain'; icon?: IconName; busy?: boolean; disabled?: boolean; small?: boolean; style?: StyleProp<ViewStyle>;
+export function Button({ title, onPress, kind = 'primary', icon, busy, disabled, small, style, testID }: {
+  title: string; onPress: () => void; kind?: 'primary' | 'blue' | 'outline' | 'danger' | 'plain'; icon?: IconName; busy?: boolean; disabled?: boolean; small?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const bg = kind === 'primary' ? C.orange : kind === 'blue' ? C.blue : kind === 'outline' || kind === 'danger' ? C.white : 'transparent';
   const fg = kind === 'primary' || kind === 'blue' ? C.white : kind === 'danger' ? C.red : C.blue;
   const off = disabled || busy;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
       android_ripple={{ color: '#ffffff33' }}
       style={({ pressed }) => [s.button, small && s.buttonSmall, { backgroundColor: bg, borderWidth: kind === 'outline' || kind === 'danger' ? 1 : 0, borderColor: kind === 'danger' ? '#F2C4C4' : C.line, opacity: off ? 0.5 : pressed ? 0.85 : 1 }, style]}>
       {busy ? <ActivityIndicator color={fg} /> : <>

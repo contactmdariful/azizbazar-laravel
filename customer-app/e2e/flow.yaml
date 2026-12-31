@@ -13,16 +13,21 @@ appId: com.azizbazar.shop
 - inputText: "kurta"
 - hideKeyboard
 - extendedWaitUntil: { visible: "1টি পণ্য", timeout: 15000 }
-- tapOn: "Boys Kurta Set"
-- extendedWaitUntil: { visible: "কার্টে রাখুন", timeout: 30000 }
-- takeScreenshot: 03-product
+# The buttons on the card itself.
+- scrollUntilVisible: { element: "কার্টে রাখুন" }
 - tapOn: "কার্টে রাখুন"
-- scrollUntilVisible: { element: "রিভিউ লিখুন" }
+- extendedWaitUntil: { visible: "কার্টে যোগ হয়েছে", timeout: 10000 }
+- takeScreenshot: 02b-card-buttons
+- tapOn: "Boys Kurta Set"
+- extendedWaitUntil: { visible: { id: "product-add" }, timeout: 30000 }
+- takeScreenshot: 03-product
+- tapOn: { id: "product-add" }
+- scrollUntilVisible: { element: "রিভিউ লিখুন", timeout: 60000 }
 - takeScreenshot: 04-product-lower
 - tapOn: "Open cart"
 - extendedWaitUntil: { visible: "সাবটোটাল", timeout: 20000 }
 - takeScreenshot: 05-cart
-- tapOn: "অর্ডার করুন.*"
+- tapOn: "অর্ডার করুন · .*"
 - extendedWaitUntil: { visible: "ডেলিভারির ঠিকানা", timeout: 20000 }
 - tapOn: { id: "name" }
 - inputText: "Emulator Customer"

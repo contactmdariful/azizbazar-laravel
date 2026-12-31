@@ -6,9 +6,10 @@ import { db, SITE } from '@/lib/api';
 import { MAX_QTY, useCart } from '@/lib/cart';
 import { day, taka } from '@/lib/format';
 import { isBogoActive, tiersOf, unitPrice } from '@/lib/rules';
-import { colorsOf, stockOf, useProduct, useProducts, useReviews } from '@/lib/shop';
+import { colorsOf, stockOf, useProduct, useProducts, useReviews, useSettings } from '@/lib/shop';
 import { Badge, Button, Card, Empty, Failed, Field, Icon, Line, Loading, Row, Screen, Sheet, T, useUi } from '@/ui';
 import { Description, Photo, ProductCard, off, useCardWidth } from '@/ui/shop';
+import { Faq, Highlights, OfferTimer, PurchaseInfo, CrossSell } from '@/ui/extras';
 import { C, R } from '@/ui/theme';
 
 const Stars = ({ value, size = 14, onPick }: { value: number; size?: number; onPick?: (n: number) => void }) => (
@@ -67,6 +68,7 @@ export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const query = useProduct(String(slug));
   const all = useProducts();
+  const settings = useSettings();
   const cache = useQueryClient();
   const cart = useCart();
   const { toast } = useUi();
@@ -105,8 +107,8 @@ export default function ProductScreen() {
       onRefresh={() => { void cache.invalidateQueries({ queryKey: ['reviews', p.id] }); return query.refetch(); }}
       footer={soldOut ? <Button title="স্টক শেষ" disabled onPress={() => {}} /> : (
         <Row gap={10}>
-          <Button kind="outline" title="কার্টে রাখুন" icon="cart-outline" onPress={() => add(false)} style={{ flex: 1 }} />
-          <Button title="অর্ডার করুন" icon="flash-outline" onPress={() => add(true)} style={{ flex: 1 }} />
+          <Button testID="product-add" kind="outline" title="কার্টে রাখুন" icon="cart-outline" onPress={() => add(false)} style={{ flex: 1 }} />
+          <Button title="এখনই অর্ডার করুন" onPress={() => add(true)} style={{ flex: 1 }} />
         </Row>
       )}>
       <View style={{ marginHorizontal: -16, marginTop: -16, backgroundColor: C.white }}>
@@ -128,6 +130,15 @@ export default function ProductScreen() {
           <Badge tone="gray" icon="cash-outline" text="ক্যাশ অন ডেলিভারি" />
         </Row>
       </Card>
+
+      <Highlights product={p} />
+      <OfferTimer endsAt={p.offer_ends_at} />
+      {p.free_delivery && (
+        <Card style={{ borderColor: C.green }}>
+          <Row gap={10}><Icon name="bicycle" size={24} color={C.green} /><View style={{ flex: 1 }}><T size={16} weight="800" color={C.green}>ফ্রি ডেলিভারি!</T><T size={12} color={C.muted}>সারা বাংলাদেশে কোনো ডেলিভারি চার্জ নেই</T></View></Row>
+        </Card>
+      )}
+      <PurchaseInfo info={settings.data?.purchase_info} />
 
       {free && (
         <Card onPress={() => router.push(`/product/${free.slug}`)} style={{ borderColor: C.orange }}>
@@ -173,6 +184,8 @@ export default function ProductScreen() {
       {!!p.description && <Card><T size={16} weight="800">পণ্যের বিবরণ</T><Description source={p.description} /></Card>}
       {p.specs.length > 0 && <Card><T size={16} weight="800">স্পেসিফিকেশন</T>{p.specs.map((s, i) => <Line key={i} label={s.spec_key} value={s.spec_value} />)}</Card>}
       {!!p.video_url && <Button kind="outline" title="ভিডিও দেখুন" icon="play-circle-outline" onPress={() => void Linking.openURL(p.video_url!)} />}
+      <Faq product={p} />
+      <CrossSell ids={p.cross_sell_ids} all={all.data ?? []} />
       <Reviews productId={p.id} />
       {related.length > 0 && (
         <View style={{ gap: 10 }}>

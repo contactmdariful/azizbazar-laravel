@@ -4,9 +4,9 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SITE } from '@/lib/api';
 import { branchIds, type Category } from '@/lib/rules';
-import { useBanners, useCategories, useProducts, type Product } from '@/lib/shop';
+import { useBanners, useCategories, useProducts, useSettings, type Product } from '@/lib/shop';
 import { Failed, Loading, Row, Screen, T } from '@/ui';
-import { Photo, ProductCard, SearchButton, useCardWidth } from '@/ui/shop';
+import { Grid, Photo, ProductCard, SearchButton, useCardWidth } from '@/ui/shop';
 import { C, R } from '@/ui/theme';
 
 /** A banner or category link from the website, opened as the matching app screen. */
@@ -68,6 +68,8 @@ export default function Home() {
   const products = useProducts();
   const categories = useCategories();
   const banners = useBanners();
+  const settings = useSettings();
+  const notice = settings.data?.announcement_bar;
   const all = products.data ?? [];
   const cats: Category[] = categories.data ?? [];
   const roots = cats.filter((c) => !c.parent_id);
@@ -83,6 +85,9 @@ export default function Home() {
             <Image source={require('../../../assets/logo.png')} style={{ width: 40, height: 40 }} />
             <View style={{ flex: 1 }}><T size={20} weight="800" color={C.blueDeep}>Aziz Bazar</T><T size={12} color={C.muted}>সেরা দামে অনলাইন শপিং</T></View>
           </Row>
+          {!!notice?.is_active && !!notice.text && (
+            <View style={{ backgroundColor: C.blueDeep, borderRadius: R.sm, paddingHorizontal: 12, paddingVertical: 8 }}><T size={12} weight="600" color={C.white} center lines={2}>{notice.text}</T></View>
+          )}
           <SearchButton />
         </View>
       }>
@@ -99,7 +104,15 @@ export default function Home() {
       )}
       {products.isLoading && <Loading />}
       {products.isError && !products.data && <Failed error={products.error} retry={() => products.refetch()} />}
-      <Shelf title="বাছাই করা পণ্য" products={featured} onAll={() => open()} />
+      {featured.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <Row between>
+            <T size={18} weight="800">বাছাই করা পণ্য</T>
+            <Pressable accessibilityRole="button" accessibilityLabel="All products" hitSlop={10} onPress={() => open()}><T size={13} weight="800" color={C.blue}>সব দেখুন</T></Pressable>
+          </Row>
+          <Grid products={featured} />
+        </View>
+      )}
       <Shelf title="নতুন এসেছে" products={all.slice(0, 10)} onAll={() => open()} />
       {groups.map((g) => <Shelf key={g.c.id} title={g.c.name_en} products={g.list.slice(0, 10)} onAll={() => open(g.c.slug)} />)}
     </Screen>
