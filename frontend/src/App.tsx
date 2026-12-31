@@ -77,7 +77,6 @@ const NotFound = lazyRetry(() => import("./pages/NotFound"));
 const Page = lazyRetry(() => import("./pages/Page"));
 const ContactUs = lazyRetry(() => import("./pages/ContactUs"));
 const AboutUs = lazyRetry(() => import("./pages/AboutUs"));
-const Install = lazyRetry(() => import("./pages/Install"));
 
 // Lazy load all admin pages
 const AdminLogin = lazyRetry(() => import("./pages/admin/Login"));
@@ -193,7 +192,7 @@ const App = () => (
                     <Route path="/about" element={<Navigate to="/about-us" replace />} />
                     {["shipping-policy","return-policy","privacy-policy","terms-conditions"].map((s) => <Route key={s} path={`/${s}`} element={<Navigate to={`/page/${s}`} replace />} />)}
                     <Route path="/contact" element={<Navigate to="/contact-us" replace />} />
-                    <Route path="/install" element={<Install />} />
+                    <Route path="/install" element={<Navigate to="/" replace />} />
                     <Route path="/developers" element={<DeveloperDocs />} />
                     <Route path="/reseller/register" element={<ResellerRegister />} />
                     <Route path="/reseller/login" element={<ResellerLogin />} />

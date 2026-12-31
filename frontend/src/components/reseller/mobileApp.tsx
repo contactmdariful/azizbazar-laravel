@@ -30,7 +30,6 @@ function useResellerHomeScreen(active: boolean) {
   useEffect(() => {
     if (!active) return;
     const changes: [string, string, string][] = [
-      ['link[rel="manifest"]', 'href', '/reseller.webmanifest'],
       ['link[rel="apple-touch-icon"]', 'href', '/reseller-icon.png'],
       ['meta[name="apple-mobile-web-app-title"]', 'content', 'AB Reseller'],
     ];
@@ -40,7 +39,14 @@ function useResellerHomeScreen(active: boolean) {
       el?.setAttribute(attr, value);
       return () => { if (before) el?.setAttribute(attr, before); };
     });
-    return () => undo.forEach((restore) => restore());
+    // The shop itself has no web app manifest (no "Install app" prompt); only these steps add one.
+    const added = ([['link', { rel: 'manifest', href: '/reseller.webmanifest' }], ['meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }]] as const)
+      .map(([tag, attrs]) => {
+        const el = document.createElement(tag);
+        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+        return document.head.appendChild(el);
+      });
+    return () => { undo.forEach((restore) => restore()); added.forEach((el) => el.remove()); };
   }, [active]);
 }
 
